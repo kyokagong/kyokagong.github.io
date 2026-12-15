@@ -62,5 +62,44 @@
     });
   }
 
-  document.addEventListener('DOMContentLoaded', initLightbox);
+  function initVideoFacades() {
+    var facades = document.querySelectorAll('[data-video-src]');
+    if (!facades.length) return;
+
+    facades.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var src = btn.getAttribute('data-video-src');
+        if (!src) return;
+
+        var video = document.createElement('video');
+        video.controls = true;
+        video.autoplay = true;
+        video.playsInline = true;
+        video.setAttribute('playsinline', '');
+        if (btn.hasAttribute('data-video-loop')) {
+          video.loop = true;
+        }
+        var poster = btn.getAttribute('data-video-poster');
+        if (poster) {
+          video.poster = poster;
+        }
+
+        var source = document.createElement('source');
+        source.src = src;
+        source.type = 'video/mp4';
+        video.appendChild(source);
+
+        btn.parentNode.replaceChild(video, btn);
+        var playPromise = video.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(function () {});
+        }
+      });
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    initLightbox();
+    initVideoFacades();
+  });
 })();

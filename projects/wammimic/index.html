@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="跨本体 WamMimic — 基于 cosmos-predict2、MorphMimic 与二阶段 WAM+Mimic 训练实现语音控制人形机器人执行指定任务">
+  <meta name="description" content="跨本体 WamMimic — 基于 GROOT-N1.7、MorphMimic 与二阶段 WAM+Mimic 训练实现语音控制人形机器人执行指定任务">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://kyokagong.github.io/projects/wammimic/">
   <meta property="og:type" content="article">
@@ -13,7 +13,8 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
   <link rel="stylesheet" href="../../assets/css/profile.css">
 </head>
 <body>
@@ -48,7 +49,7 @@
         <span class="project-date">2026.09 – 至今</span>
         <div class="tag-list">
           <span class="tag tag-accent">Embodied AI</span>
-          <span class="tag">Cosmos-Predict2</span>
+          <span class="tag">GROOT-N1.7</span>
           <span class="tag">MorphMimic</span>
           <span class="tag">WAM</span>
           <span class="tag">Humanoid</span>
@@ -77,7 +78,7 @@
       <section class="article-section">
         <h2>核心技术方案</h2>
         <ul class="highlight-list">
-          <li><strong>Cosmos-Predict2 人体五点与末端预测</strong>：基于 <code>cosmos-predict2</code> 预测 human 五点（双手腕、胯、双脚踝）+ 末端执行器；将 Human 5 点送给下游 Mimic 模型，末端执行器直接执行，从而操控机器人完成指定任务。</li>
+          <li><strong>GROOT-N1.7 人体五点与末端预测</strong>：基于 <code>GROOT-N1.7</code> 预测 human 五点（双手腕、胯、双脚踝）+ 末端执行器；将 Human 5 点送给下游 Mimic 模型，末端执行器直接执行，从而操控机器人完成指定任务。</li>
           <li><strong>Model-based MorphMimic 优化</strong>：下游 Mimic 模型选用 model-based 的 <code>morphmimic</code>，并额外引入位置限制等优化约束，提升动作跟踪与稳定性。</li>
           <li><strong>二阶段训练策略</strong>：WAM 与 Mimic 先分别基于各自数据独立训练，再利用 WAM 的预测输出数据对 Mimic 进行针对性微调，对齐上下游分布。</li>
         </ul>
@@ -151,44 +152,104 @@
       <section class="article-section">
         <h2>实机与跨本体演示视频</h2>
         <div class="media-frame">
-          <video controls playsinline preload="metadata" poster="../../assets/media/rpent_q1_heart-poster.jpg">
-            <source src="../../assets/media/rpent_q1_heart.mp4" type="video/mp4">
-          </video>
+          <button
+            type="button"
+            class="video-facade"
+            data-video-src="../../assets/media/rpent_q1_heart.mp4"
+            data-video-poster="../../assets/media/rpent_q1_heart-poster.jpg"
+            aria-label="播放 Rpen 调用演示视频"
+          >
+            <img src="../../assets/media/rpent_q1_heart-poster.jpg" alt="Rpen 调用演示视频封面" loading="lazy">
+            <span class="video-play-btn" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <span>点击加载并播放（0.8 MB）</span>
+            </span>
+          </button>
           <div class="media-caption">Rpen 调用演示：启元 Q1 比心动作调用与执行流程</div>
         </div>
 
         <div class="media-frame" style="margin-top: 18px;">
-          <video controls playsinline preload="metadata" poster="../../assets/media/wammimic-demo-poster.jpg">
-            <source src="../../assets/media/wammimic-demo.mp4" type="video/mp4">
-          </video>
+          <button
+            type="button"
+            class="video-facade"
+            data-video-src="../../assets/media/wammimic-demo.mp4"
+            data-video-poster="../../assets/media/wammimic-demo-poster.jpg"
+            aria-label="播放跨本体 WamMimic 全身运控实机演示视频"
+          >
+            <img src="../../assets/media/wammimic-demo-poster.jpg" alt="跨本体 WamMimic 全身运控实机演示视频封面" loading="lazy">
+            <span class="video-play-btn" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <span>点击加载并播放（8.3 MB）</span>
+            </span>
+          </button>
           <div class="media-caption">跨本体 WamMimic 全身运控实机演示视频</div>
         </div>
 
         <div class="media-frame" style="margin-top: 18px;">
-          <video controls playsinline preload="metadata" poster="../../assets/media/q1-dance1-poster.jpg">
-            <source src="../../assets/media/q1-dance1.mp4" type="video/mp4">
-          </video>
+          <button
+            type="button"
+            class="video-facade"
+            data-video-src="../../assets/media/q1-dance1.mp4"
+            data-video-poster="../../assets/media/q1-dance1-poster.jpg"
+            aria-label="播放跨本体实机演示 启元 Q1 Dance1 视频"
+          >
+            <img src="../../assets/media/q1-dance1-poster.jpg" alt="启元 Q1 Dance1 实机演示封面" loading="lazy">
+            <span class="video-play-btn" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <span>点击加载并播放（3.7 MB）</span>
+            </span>
+          </button>
           <div class="media-caption">跨本体实机演示（启元 Q1）：Dance1 全身运控动作</div>
         </div>
 
         <div class="media-frame" style="margin-top: 18px;">
-          <video controls playsinline preload="metadata" poster="../../assets/media/bumi-dance1-poster.jpg">
-            <source src="../../assets/media/bumi-dance1.mp4" type="video/mp4">
-          </video>
+          <button
+            type="button"
+            class="video-facade"
+            data-video-src="../../assets/media/bumi-dance1.mp4"
+            data-video-poster="../../assets/media/bumi-dance1-poster.jpg"
+            aria-label="播放跨本体实机演示 Bumi Dance1 视频"
+          >
+            <img src="../../assets/media/bumi-dance1-poster.jpg" alt="Bumi Dance1 实机演示封面" loading="lazy">
+            <span class="video-play-btn" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <span>点击加载并播放（3.6 MB）</span>
+            </span>
+          </button>
           <div class="media-caption">跨本体实机演示（Bumi）：Dance1 全身运控动作</div>
         </div>
 
         <div class="media-frame" style="margin-top: 18px;">
-          <video controls playsinline preload="metadata" poster="../../assets/media/v7_4robots_dance1_subject2_and_flip360-poster.jpg">
-            <source src="../../assets/media/v7_4robots_dance1_subject2_and_flip360.mp4" type="video/mp4">
-          </video>
+          <button
+            type="button"
+            class="video-facade"
+            data-video-src="../../assets/media/v7_4robots_dance1_subject2_and_flip360.mp4"
+            data-video-poster="../../assets/media/v7_4robots_dance1_subject2_and_flip360-poster.jpg"
+            aria-label="播放跨本体仿真对比 Dance1 Subject2 & Flip360 视频"
+          >
+            <img src="../../assets/media/v7_4robots_dance1_subject2_and_flip360-poster.jpg" alt="4 本体仿真对比 Dance1 Subject2 & Flip360 封面" loading="lazy">
+            <span class="video-play-btn" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <span>点击加载并播放（8.5 MB）</span>
+            </span>
+          </button>
           <div class="media-caption">跨本体仿真对比（Q1 / Bumi / G1 / X2）：Dance1 Subject2 &amp; Flip360</div>
         </div>
 
         <div class="media-frame" style="margin-top: 18px;">
-          <video controls playsinline preload="metadata" poster="../../assets/media/v9_4robots_motiondecode_dance_Unintentional_d0a5e41f-poster.jpg">
-            <source src="../../assets/media/v9_4robots_motiondecode_dance_Unintentional_d0a5e41f.mp4" type="video/mp4">
-          </video>
+          <button
+            type="button"
+            class="video-facade"
+            data-video-src="../../assets/media/v9_4robots_motiondecode_dance_Unintentional_d0a5e41f.mp4"
+            data-video-poster="../../assets/media/v9_4robots_motiondecode_dance_Unintentional_d0a5e41f-poster.jpg"
+            aria-label="播放跨本体仿真对比 Sim2Real-v9 MotionDecode Dance 视频"
+          >
+            <img src="../../assets/media/v9_4robots_motiondecode_dance_Unintentional_d0a5e41f-poster.jpg" alt="Sim2Real-v9 MotionDecode Dance 4 本体对比封面" loading="lazy">
+            <span class="video-play-btn" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <span>点击加载并播放（2.3 MB）</span>
+            </span>
+          </button>
           <div class="media-caption">跨本体仿真对比（Sim2Real-v9 26k · Q1 / Bumi / G1 / X2）：MotionDecode Dance</div>
         </div>
       </section>

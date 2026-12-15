@@ -40,7 +40,7 @@
 
 | 项目 | 方向 | 源码 |
 |:---|:---|:---|
-| [跨本体 WamMimic](./projects/wammimic/index.html) | Cosmos-Predict2 / MorphMimic / WAM | [wammimic](https://github.com/kyokagong/wammimic) · [embodied_edge](https://github.com/kyokagong/embodied_edge) |
+| [跨本体 WamMimic](./projects/wammimic/index.html) | GROOT-N1.7 / MorphMimic / WAM | [wammimic](https://github.com/kyokagong/wammimic) · [embodied_edge](https://github.com/kyokagong/embodied_edge) |
 | [给 RLInf 添加人形机器人本体能力](./projects/rlinf-humanoid-embodiments/index.html) | RLInf / Humanoid | [RLinf (feat/berkerley-humanoid)](https://github.com/kyokagong/RLinf/tree/feat/berkerley-humanoid) |
 | [在 RLInf 上集成更多算法](./projects/rlinf-algorithms/index.html) | RLInf / BFM-zero / P-BFM / RPO | [RLinf](https://github.com/kyokagong/RLinf/tree/feat/berkerley-humanoid) · [EmbodiedBein](https://github.com/kyokagong/EmbodiedBein) |
 | [Berkeley Humanoid Lite × RLInf 全栈实践](./projects/berkeley-humanoid-lite-rlinf/index.html) | Humanoid / VLA / Isaac Lab | [RLinf (feat/berkerley-humanoid)](https://github.com/kyokagong/RLinf/tree/feat/berkerley-humanoid) |
