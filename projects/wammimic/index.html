@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="跨本体 WamMimic — 基于 GROOT-N1.7、MorphMimic 与二阶段 WAM+Mimic 训练实现语音控制人形机器人执行指定任务">
+  <meta name="description" content="跨本体 WamMimic — 基于 Cosmos-Policy、MorphMimic 与二阶段 WAM+Mimic 训练实现语音控制人形机器人执行指定任务">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://kyokagong.github.io/projects/wammimic/">
   <meta property="og:type" content="article">
@@ -49,7 +49,7 @@
         <span class="project-date">2026.09 – 至今</span>
         <div class="tag-list">
           <span class="tag tag-accent">Embodied AI</span>
-          <span class="tag">GROOT-N1.7</span>
+          <span class="tag">Cosmos-Policy</span>
           <span class="tag">MorphMimic</span>
           <span class="tag">WAM</span>
           <span class="tag">Humanoid</span>
@@ -78,7 +78,7 @@
       <section class="article-section">
         <h2>核心技术方案</h2>
         <ul class="highlight-list">
-          <li><strong>GROOT-N1.7 人体五点与末端预测</strong>：基于 <code>GROOT-N1.7</code> 预测 human 五点（双手腕、胯、双脚踝）+ 末端执行器；将 Human 5 点送给下游 Mimic 模型，末端执行器直接执行，从而操控机器人完成指定任务。</li>
+          <li><strong>Cosmos-Policy 人体五点与末端预测</strong>：基于 <code>cosmos-policy</code> 预测 human 五点（双手腕、胯、双脚踝）+ 末端执行器；将 Human 5 点送给下游 Mimic 模型，末端执行器直接执行，从而操控机器人完成指定任务。</li>
           <li><strong>Model-based MorphMimic 优化</strong>：下游 Mimic 模型选用 model-based 的 <code>morphmimic</code>，并额外引入位置限制等优化约束，提升动作跟踪与稳定性。</li>
           <li><strong>二阶段训练策略</strong>：WAM 与 Mimic 先分别基于各自数据独立训练，再利用 WAM 的预测输出数据对 Mimic 进行针对性微调，对齐上下游分布。</li>
         </ul>
