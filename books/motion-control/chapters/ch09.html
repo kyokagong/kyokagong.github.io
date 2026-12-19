@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 9 章 P-BFM：感知型无监督人形行为基础模型：地形无关意图 $B(x)$ + 机载 D435i 深度视觉 + 显式根指令 ERI 的三维地形零样本自适应 | 《运控》人形机器人全身运动控制指南">
+  <title>第 9 章 P-BFM：感知型无监督人形行为基础模型 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch09.html" class="active">第9章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">行为基础模型</a> / 第 9 章
+          </div>
+          <h1>第 9 章 P-BFM：感知型无监督人形行为基础模型</h1>
+          <div class="chapter-epigraph">
+            仅靠 40 条平地动捕先验，通过“后向网络盲视锁意图、前向与策略看 8 帧深度适应地形”的非对称解耦，让同一平地意图零样本自适应楼梯、乱石与离散平台。
+            <cite>—— 上海理工大学 · 清华大学 · RoboParty Lab · 浙江大学 · 哈工大</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">行为基础模型</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">非对称地形解耦无监督 FB-RL + 5 类保守双集成评论家 + 机载深度感知</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">Unitree G1 29-DoF（开源仓库亦支持 RP1 24-DoF）；纯地形全身通行（无手部抓取）；50 Hz</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-full">● 8-GPU DDP 训练/推理/ONNX 开源（权重需自训）</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://arxiv.org/abs/2610.15833" target="_blank" rel="noopener">论文 ↗</a>
+            <a class="quick-pill-link" href="https://github.com/Roboparty/P-BFM" target="_blank" rel="noopener">官方代码仓库 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>网络张量维度（473D + 256D + 256D）、8 帧 $18\times 32$ 深度管线、5 类双集成评论家与 ERI 奖励全部核验自论文 <code>arXiv:2610.15833</code> Table 1–3；最新核实官方已于 <code>Roboparty/P-BFM</code>（CC BY-NC 4.0）开源完整 8-GPU 训练、数据下载、三类推理与 ONNX 导出代码（未直接打包预训练权重）。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>P-BFM（Perceptive Behavioral Foundation Model）</strong>直击“感知型通用人形控制”最核心的组合爆炸痛点：盲视 BFM（BFM-Zero / UFO）一遇楼梯或离散砖块便绊倒；而传统感知跑酷/模仿（如 PMT）需要为每种地形单独生成或适配动作轨迹，一旦遇到未见动作与地形组合恢复率暴跌至 <strong>0.5%</strong>。</p>
+          <p>P-BFM 提出极具洞察力的<strong>解耦架构</strong>：将全身控制拆分为<strong>“地形无关的行为意图（Terrain-Agnostic Intent）”</strong>与<strong>“地形条件化的物理实现（Terrain-Conditioned Execution）”</strong>，同时引入<strong>显式根节点指令（ERI）</strong>根除无监督潜空间控制在障碍前的偏航和原地踏步。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <p>P-BFM 广泛采用 Pre-LN Residual MLP 与超球面潜空间 $\mathbb{S}_{16}^{255}$（$d=256, r=16$），核心由五大模块协同构成：</p>
+          <ul>
+            <li><strong>地形无关后向网络 $B_\phi(x)$</strong>：极简双仿射层 $527 \to 256 \to 256$（$\ell_2$ 归一至 16），<strong>严格禁止输入深度图、高程图或指令</strong>，保证同一平地动作或平地奖励在任意地形下映射为完全相同的潜向量 $z$。</li>
+            <li><strong>共享深度视觉编码器（CNN + GRU）</strong>：3 层共享 CNN 处理 8 帧 $18\times 32$ 深度图（通道 16-32-64 → 512 → 256）送入单层单向 GRU（每次前向零初始化防长程隐藏态漂移），输出 $h_t^v \in \mathbb{R}^{256}$。</li>
+            <li><strong>可部署速度估计器 $E_\eta(o_t^p, h_t^v)$</strong>：MLP $721 \to 512 \to 256 \to 3$，融合本体与深度特征实时估计航向系 3D 根线速度 $\hat{\mathbf{v}}_t^{\mathrm{yaw}}$（输入 Actor 时施加 <code>stop-gradient</code>）。</li>
+            <li><strong>感知策略 Actor $\pi_\theta$</strong>：双分支（$u_t\in\mathbb{R}^{473}$ 与 $[u_t,z_t]\in\mathbb{R}^{729}$）拼接视觉 $h_t^v$ 经 6 个 2048 宽残差块输出 29-DoF（开源仓库亦支持 RP1 24-DoF）。</li>
+            <li><strong>五大保守双集成特权评论家</strong>（每类 Ensemble = 2）：前向 $F_\psi$（2048 宽）、风格 $Q_D$（1024）、物理辅助 $Q_A$（2048）、ERI 航向 $Q_H$（1024）与平面速度 $Q_V$（1024）。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>网络模块</th><th>结构规格</th><th>视觉 / 地形可见性</th><th>部署状态</th></tr></thead>
+    <tbody>
+      <tr><td>后向意图网 $B_\phi(x)$</td><td>Linear $527\to 256\to 256$ ($\mathbb{S}_{16}^{255}$)</td><td><strong>严格零地形/零视觉</strong></td><td>按需编码平地意图 $z$</td></tr>
+      <tr><td>深度编码器 CNN+GRU</td><td>3 层 CNN (16-32-64) + 256D 单层 GRU</td><td>8 帧 $18\times 32$ 量化深度图</td><td>50 Hz 板载 CPU 运行</td></tr>
+      <tr><td>速度估计器 $E_\eta$</td><td>ELU MLP $721\to 512\to 256\to 3$</td><td>融合本体与 $h_t^v$</td><td>50 Hz 板载运行（输出加 <code>sg</code>）</td></tr>
+      <tr><td>感知策略 Actor $\pi_\theta$</td><td>双分支 + 6 残差块 (w=2048) $\to$ 29D</td><td>融合 $u_t, z_t, h_t^v$</td><td>50 Hz 板载 CPU 核心部署</td></tr>
+      <tr><td>5 类双集成评论家</td><td>$F_\psi, Q_D, Q_A, Q_H, Q_V$（各 2 集成）</td><td>享 1209D 特权（含 273D 地形高程）</td><td>仅训练期</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>部署期 Actor 接收总计 <strong>985 维</strong>精密对齐张量，其深度预处理与 <strong>ERI（Explicit Root Instructions）</strong>是真机成功的关键：</p>
+          <ul>
+            <li><strong>ERI 正交指令</strong>：仅约束水平航向 $c_{h,t} = m_{h,t}[1-\cos\Delta\psi_t, \sin\Delta\psi_t]^\top$（2D）与水平平面速度 $c_{v,t} = [m_{v,t}R(-\psi_t)\mathbf{v}_{t,xy}^\star, m_{v,t}]^\top$（3D），<strong>完全释放垂直 $z$ 轴与腿部抬高自由度</strong>交由深度视觉自主决定步高与落脚点。</li>
+            <li><strong>8 帧抗噪深度流</strong>：跨越 <strong>0.7 s</strong>（每 5 帧采 1 帧，帧延迟随机化 $\delta\in\{0,1\}$），截断 $[0, 2.5]\,\mathrm{m}$，无缩放裁剪至 <strong>$18\times 32$</strong> + $3\times 3$ 高斯滤波 + <code>uint8</code> 量化，叠加外参随机化（平移 $\pm 1\,\mathrm{cm}$、俯仰 $\pm 10^\circ$），完美弥合 D435i 真机空洞与抖动。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>Actor 输入子块</th><th>精确维度</th><th>详细构成</th></tr></thead>
+    <tbody>
+      <tr><td>本体当前 + 历史</td><td>465D</td><td>64D 当前本体 + 29D $a_{t-1}$ + 4 步 $(64+29)$ 历史 = 372D</td></tr>
+      <tr><td>ERI 根指令 + 估计速度</td><td>8D</td><td>2D 航向指令 $c_h$ + 3D 平面速度/掩码 $c_v$ + 3D $\text{sg}(\hat{\mathbf{v}}_t^{\text{yaw}})$</td></tr>
+      <tr><td>意图潜变量 $z_t$</td><td>256D</td><td>由平地动作/目标/奖励经盲视 $B_\phi$ 生成（跟踪取 8 步均值）</td></tr>
+      <tr><td>时序深度视觉特征 $h_t^v$</td><td>256D</td><td>8 帧 $18\times 32$ 深度图经共享 CNN+GRU 聚合</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <ul>
+            <li><strong>零地形示教、10 小时快速预训练</strong>：在 <strong>MJLab（MuJoCo 3.8）</strong> 上用 <strong>8 张 NVIDIA H200 GPU 仅需 ~10 小时</strong>（1,024 并行环境，<strong>192,020,480 环境步</strong>，$\gamma=0.98$）。</li>
+            <li><strong>数据与 7×10 地形矩阵</strong>：动作先验仅使用 <strong>40 条平地 LaFAN1 序列</strong>；机器人直接在 $50\,\mathrm{m}\times 35\,\mathrm{m}$ 的 <strong>7 大地形族 × 10 难度等级</strong>（平地、6 cm Perlin 崎岖、最高 20 cm 正/倒金字塔楼梯、$\pm 10\,\mathrm{cm}$ 离散平台、$11.31^\circ$ 斜坡、15 cm 箱障）上在线交互探索。</li>
+            <li><strong>梯度流解耦</strong>：$\mathcal{L}_{\mathrm{est}}$ 监督更新 $E_\eta$ 与共享视觉编码器；$\hat{\mathbf{v}}_t^{\mathrm{yaw}}$ 进 Actor 截断梯度防污染速度语义，但策略梯度仍通过 $h_t^v$ 端到端塑造任务敏感的视觉特征。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p>采用保守双集成（$Q_X^- = \min(Q_{X,1}, Q_{X,2})$）与自适应量纲平衡 $\alpha = \operatorname{sg}(\langle |Q_{\mathrm{FB}}^-| \rangle)$ 联合优化 Actor 与速度估计器：</p>
+          <div class="math-block">
+            $$\mathcal{L}_{\mathrm{actor}} = -\langle Q_{\mathrm{FB}}^- \rangle - \alpha\Big[0.01\langle Q_D^-\rangle + 0.02\langle Q_A^-\rangle + 0.002\langle Q_H^-\rangle_{m_H} + 0.002\langle Q_V^-\rangle_{m_V}\Big] + \mathcal{L}_{\mathrm{est}}$$
+          </div>
+          <ul>
+            <li><strong>ERI 正交奖励</strong>：$r_{H,t} = -m_{h,t}[1-\cos(\psi_{t+1}^\star-\psi_{t+1})]$，$r_{V,t} = -m_{v,t}\ell_{\mathrm{Huber}}(\|\mathbf{v}_{t+1,xy}^{\mathrm{sim}}-\mathbf{v}_{t,xy}^\star\|_2 / 0.5)$。</li>
+            <li><strong>六维物理辅助惩罚 $Q_A$</strong>（按运行标准差归一化）：
+              $$r_A^{\mathrm{raw}} = -0.1 c_{\mathrm{rate}} - 10 c_{\mathrm{limit}} - c_{\mathrm{impact}} - 4 c_{\mathrm{slip}} - c_{\mathrm{ankle}} - 2 c_{\mathrm{stumble}}$$
+              其中 <strong>足端水平绊倒碰撞 $c_{\mathrm{stumble}}$</strong> 强力迫使机器人利用深度视觉主动高抬腿跨越台阶与砖块。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>未见动作跨 7 类地形断层领先</strong>：在 994 条未见 SOMA 动作 × 7 类地形（34.8 万回合 + 7.9 万抗扰回合）大考中，P-BFM 5 秒抗扰恢复率达 <strong>RR@5s = 61.4%</strong>（类别均衡达 <strong>69.50%</strong>），大幅碾压盲视 UFO（16.6%）与轨迹适配基线 PMT（<strong>0.5%</strong>）；航向误差低至 <strong>$6.7^\circ$</strong>（UFO $28.9^\circ$、PMT $84.4^\circ$），足滑仅 <strong>0.026 cm</strong>。</li>
+            <li><strong>ERI 消融铁证</strong>：去航向指令后航向误差从 $6.9^\circ$ 恶化至 $19.3^\circ$、恢复率腰斩至 20.7%；去平面速度指令后恢复率跌至 22.4% 并在台阶前出现原地踏步。</li>
+            <li><strong>G1 + D435i 纯板载真机闭环</strong>：板载 CPU 50 Hz 零样本实现跨楼梯遥操作（含手脚触地与跌倒自起）、平地奖励零样本爬楼梯、以及障碍旁被猛踹时借助深度视觉顺势踏阶稳住身体。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>跨 7 类地形指标（Unseen 994 SOMA）</th><th>P-BFM</th><th>UFO（盲视 BFM）</th><th>PMT（感知轨迹适配）</th></tr></thead>
+    <tbody>
+      <tr><td>关节位置误差 $E_{\text{jpos}}$ (rad ↓)</td><td><strong>0.13</strong></td><td>0.16</td><td>0.46</td></tr>
+      <tr><td>根速度误差 $E_{\text{vel}}^{\text{root}}$ (m/s ↓)</td><td><strong>0.21</strong></td><td>0.37</td><td>0.86</td></tr>
+      <tr><td>航向误差 $E_{\text{head}}^{\text{root}}$ (° ↓)</td><td><strong>6.7°</strong></td><td>28.9°</td><td>84.4°</td></tr>
+      <tr><td>足端滑移 FS (cm ↓)</td><td><strong>0.026</strong></td><td>0.066</td><td>0.205</td></tr>
+      <tr><td>5 秒抗扰恢复率 RR@5s (↑)</td><td><strong>61.4%</strong>（均衡 69.5%）</td><td>16.6%</td><td><strong>0.5%</strong></td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>仅用 40 条平地动捕即涌现跨 7 大复杂地形的零样本全身自适应，彻底免去地形专属示范数据。</li>
+              <li>ERI 指令正交约束水平航向与速度、释放垂直抬脚自由度，根治无监督控制在复杂地形上的偏航与卡滞。</li>
+              <li>8 帧量化 D435i 深度 + 板载速度估计器实现 100% 纯机载真机闭环，8× H200 10 小时训练且代码完整开源。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>专注于三维地形通行与姿态转换，尚不支持动态物体抓取交互或极高直梯/悬空顶棚多接触攀爬。</li>
+              <li>行为多样性仍受限于 40 条平地动作先验。</li>
+              <li>开源仓库（CC BY-NC 4.0）未直接附带预训练 Checkpoint，复现需自行完成 8 卡训练。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>100% 纯机载全闭环</strong>：仅需机载关节编码器 + IMU + 头部 Intel RealSense D435i 深度相机（真机 480×270 @ 60 Hz 裁剪量化至 $18\times 32$），速度估计器、CNN+GRU 与 Actor 全部在板载 CPU 上 50 Hz 实时运行，完全不依赖外部动捕或 LiDAR。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">P-BFM: Perceptive Behavioral Foundation Models for Humanoid Control via Unsupervised RL</span>
+              <span class="oss-badge oss-full">● arXiv 论文</span>
+            </div>
+            <a class="repo-card-url" href="https://arxiv.org/abs/2610.15833" target="_blank" rel="noopener">https://arxiv.org/abs/2610.15833 ↗</a>
+            <p class="repo-card-desc">完整披露网络张量、ERI 数学构造与 7×10 地形基准（项目主页：roboparty.github.io/P-BFM）。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">Roboparty/P-BFM (8-GPU 训练、推理与 ONNX 导出)</span>
+              <span class="oss-badge oss-full">● CC BY-NC 4.0 代码开源</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/Roboparty/P-BFM" target="_blank" rel="noopener">https://github.com/Roboparty/P-BFM ↗</a>
+            <p class="repo-card-desc">【最新核实已开源】基于 MJLab (MuJoCo 3.8)，完整开源 8 卡 DDP 训练、数据脚本、三类推理入口、ONNX 导出及 G1 (29-DoF) / RP1 (24-DoF) 配置；权重需自训。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch08.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 8 章 I-BFM：交互式无监督人形行为基础模型</span>
+          </a>
+          <a href="ch10.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 10 章 BeJEPA：双预测器 JEPA 世界锚定人形行为世界模型</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 4 章 SONIC：规模化统一 Token 全身动作跟踪基础模型：NVIDIA GEAR 以 611 小时数据、42M 网络与 FSQ 统一接口打造通用低层小脑 | 《运控》人形机器人全身运动控制指南">
+  <title>第 4 章 SONIC：规模化统一 Token 全身动作跟踪基础模型 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch04.html" class="active">第4章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">动作跟踪与蒸馏</a> / 第 4 章
+          </div>
+          <h1>第 4 章 SONIC：规模化统一 Token 全身动作跟踪基础模型</h1>
+          <div class="chapter-epigraph">
+            把动作数据、网络容量与并行 PPO 推向工业级规模，用 64 维 FSQ 通用运动 Token 一举打通机器人轨迹、SMPL 人体、三点 VR、实时运动规划器与上层 VLA。
+            <cite>—— NVIDIA GEAR Lab (GR00T Whole-Body Control)</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">动作跟踪与蒸馏</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">单阶段大规模非对称 PPO + 多模态 FSQ 通用运动 Token 联合训练</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">Unitree G1 29-DoF 全身关节（50 Hz TensorRT ~1–2 ms）；VLA 灵巧手 14-DoF 独立并行</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-full">● 训练/部署/权重/288h数据开源</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://arxiv.org/abs/2511.07820" target="_blank" rel="noopener">论文 ↗</a>
+            <a class="quick-pill-link" href="https://github.com/NVlabs/GR00T-WholeBodyControl" target="_blank" rel="noopener">官方代码仓库 ↗</a>
+            <a class="quick-pill-link" href="https://huggingface.co/datasets/bones-studio/seed" target="_blank" rel="noopener">开源数据集 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>网络层宽、FSQ 64D 设计、611 h / 21k GPU-h 规模与 99.6% / 23.2 mm 基准取自论文 <code>arXiv:2511.07820</code>；训练代码、C++ TensorRT 部署栈、预训练权重及 BONES-SEED (288 h) 子集均已对照 <code>NVlabs/GR00T-WholeBodyControl</code> 核验（双许可：Apache-2.0 代码 + NVIDIA Open Model License 权重）。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>SONIC</strong>（<em>Supersizing Motion Tracking for Natural Humanoid Whole-Body Control</em>）是 NVIDIA GEAR 团队对“人形运控 Scaling Law”的里程碑式验证。此前的人形跟踪策略要么靠逐技能手工奖励拼接，要么受限于模型与数据规模难以消化长尾人体动作；同时，手柄、三点 VR、人类视频、文本生成与上层 VLA 各自输出不同格式指令，底层控制器难以统一承接。</p>
+          <p>SONIC 的解法是<strong>“规模化动作跟踪 + 统一 FSQ 运动 Token 空间”</strong>：通过 611 小时多模态数据与 42M 大网络把几乎所有平地人类全身运动压缩进一个安全、自然、可执行的 64 维离散 Token 流形，任何上层系统只需输出 Token 或任一模态参考即可直接驱动同一台低层控制器。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <p>SONIC 采用<strong>三编码器 → 共享 FSQ 量化瓶颈 → 双解码器</strong>架构，模型容量从 1.2M 一路扩展验证至 <strong>42M 参数</strong>：</p>
+          <ul>
+            <li><strong>三模态编码器</strong>（各 4 层 MLP <code>[2048, 1024, 512, 512]</code>）：分别处理机器人全关节参考 $E_r(g_r)$、人体 SMPL 动作 $E_h(g_h)$ 与“稀疏上身三点 + 下身机器人动作”混合指令 $E_m(g_m)$。</li>
+            <li><strong>FSQ（Finite Scalar Quantization）统一潜空间</strong>：摒弃易发生码本坍缩（Codebook Collapse）的 VQ-VAE，无需可学习码本与 Commitment Loss，经 Straight-Through Estimator（STE）直接反传 PPO 梯度。编码输出经 FSQ 映射为 <strong>64 维通用运动 Token</strong>（消融证实 Token 维度比离散级别数对精度影响更显著）。</li>
+            <li><strong>双解码器</strong>：超宽深控制解码器 $D_c(z, s_t^p) \to \mathbb{R}^{29}$（<code>[4096×2, 2048×2, 1024×2, 512×2]</code>）负责 50 Hz 闭环输出 29-DoF 关节目标；训练期辅助参考解码器 $D_r(z) \to \hat{g}_r$ 强迫 Token 保留完整运动语义，且 $E_h + D_r$ 天然构成隐式人体→机器人重定向器。</li>
+            <li><strong>上层 MotionBricks 规划器</strong>：在 Token 空间做 Masked Token Prediction（按余弦调度迭代补全 0.8–2.4 s 未来段，10 Hz 运行、单次 ~12 ms），根轨迹经临界阻尼弹簧平滑。对接 VLA（如 GR00T）时采用 <strong>64D 运动 Token + 14D 独立灵巧手</strong>并行接口。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>子模块</th><th>网络结构与容量</th><th>运行频率 / 延迟</th><th>部署状态</th></tr></thead>
+    <tbody>
+      <tr><td>三模态编码器 $E_r / E_h / E_m$</td><td>MLP <code>[2048, 1024, 512, 512]</code> → 64D FSQ</td><td>按需调用</td><td>依接口选用对应编码器</td></tr>
+      <tr><td>控制解码器 $D_c(z, s_t^p)$</td><td>MLP <code>[4096,4096,2048,2048,1024,1024,512,512]</code>（至 42M）</td><td>50 Hz（Orin TRT <strong>1–2 ms</strong>）</td><td>核心常驻部署</td></tr>
+      <tr><td>参考解码器 $D_r(z)$ &amp; Critic</td><td>$D_r$: <code>[2048,1024,512,512]</code>；Critic 同 $D_c$</td><td>仅训练期</td><td>部署移除</td></tr>
+      <tr><td>上层 MotionBricks 规划器</td><td>Token 空间 Masked Prediction + 临界阻尼根平滑</td><td>10 Hz（单次 ~12 ms）</td><td>可选上层交互规划</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>SONIC 的部署观测设计对真机极其友好——<strong>完全不需要脆弱的基座线速度估计器，也不需要全局绝对坐标 $(x,y)$</strong>：</p>
+          <div class="math-block">
+            $$s_t^p = \big(q,\; \dot{q},\; \omega,\; g,\; a_{t-1}\big)_{t-9:t} \in \mathbb{R}^{930} \quad (10\text{ 帧} \times 93\text{D})$$
+          </div>
+          <p>所有本体与命令特征均表达在<strong>机器人局部坐标系（Position-Free / Robot-Local）</strong>，旋转统一采用连续 Rot6D。训练期采用严格非对称 Actor-Critic：Actor 仅看带噪板载本体与参考命令，Critic 额外享有根部线速度、全连杆位姿与无噪特权状态。</p>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>输入接口</th><th>时间窗口与帧间隔</th><th>输入内容</th><th>参考坐标系</th></tr></thead>
+    <tbody>
+      <tr><td>本体感知历史 $s_t^p$</td><td>过去 10 帧（0.20 s @ 50 Hz）</td><td>29 $q$ + 29 $\dot{q}$ + 3 $\omega$ + 3 重力 $g$ + 29 $a_{t-1}$ = 930D</td><td>机器人局部系（无全局 $x,y$，无 $v_b$）</td></tr>
+      <tr><td>Robot Encoder $g_r$</td><td>未来 10 帧，$\Delta t=0.1\text{ s}$（前瞻 <strong>1.0 s</strong>）</td><td>机器人全关节与相对根运动参考</td><td>局部相对系 + Rot6D</td></tr>
+      <tr><td>Human Encoder $g_h$</td><td>未来 10 帧，$\Delta t=0.02\text{ s}$（前瞻 <strong>0.2 s</strong>）</td><td>人体 3D 关节点 / SMPL 姿态序列</td><td>局部相对系 + Rot6D</td></tr>
+      <tr><td>Hybrid Encoder $g_m$</td><td>当前上身 + 未来 10 帧下身</td><td>头部 + 双手三点稀疏上身 + 下身机器人动作</td><td>局部相对系</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <ul>
+            <li><strong>单阶段大规模端到端 PPO</strong>：摒弃多专家分治蒸馏，在 <strong>128 张 GPU</strong> 上以每卡 4,096 并行环境、每环境 rollout 24 步联合训练，总计消耗约 <strong>21,000 GPU-h</strong>（PPO 5 epochs / 4 minibatches，$\gamma=0.99, \lambda=0.95$, clip 0.2，Actor LR $2\times 10^{-5}$，Critic LR $10^{-3}$，最大梯度范数 0.1）。</li>
+            <li><strong>611 小时超大规模动作库</strong>：原始 ~700 小时动捕经 GMR 与 PyRoki 重定向至 G1 并剔除楼梯/坐姿等非平地片段，沉淀 <strong>611 小时、100M+ 帧、317,189 片段、8,447 个动作子类别</strong>。</li>
+            <li><strong>鲁棒性关键——目标命令随机化</strong>：除常规摩擦/CoM/外力扰动与失败率自适应采样外，刻意对参考动作的位置、姿态、速度与关节角施加噪声抖动，确保下游不完美的生成规划器或 VR 遥操输入也能稳定执行。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p>SONIC 的 PPO 奖励由全身高斯核跟踪项与五类安全正则组成，其中头、双腕、双踝末端权重最高（典型核尺度 $0.3\,\mathrm{m}$）：</p>
+          <div class="math-block">
+            $$r_{\mathrm{body\text{-}pos}} = \exp\!\left(-\frac{1}{|\mathcal{B}|}\sum_b \frac{\|p_{t,b}^{p,\mathrm{rel}} - p_{t,b}^{g,\mathrm{rel}}\|^2}{0.3^2}\right)$$
+          </div>
+          <p>正则项覆盖动作变化率、关节越界、非期望自接触、头/腕高角速度与脚部落地加速度惩罚。同时通过四项联合损失端到端对齐多模态 FSQ 空间：</p>
+          <div class="math-block">
+            $$\mathcal{L} = \mathcal{L}_{\mathrm{ppo}} + \underbrace{\|D_r(z_r)-g_r\|^2 + \|D_r(z_h)-g_r\|^2 + \|D_r(z_m)-g_r\|^2}_{\mathcal{L}_{\mathrm{recon}}} + \underbrace{\|z_r-z_h\|^2 + \|z_r-z_m\|^2 + \|z_m-z_h\|^2}_{\mathcal{L}_{\mathrm{token}}} + \underbrace{\|E_r(D_r(z_h)) - z_r\|^2}_{\mathcal{L}_{\mathrm{cycle}}}$$
+          </div>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>局部跟踪精度跃升</strong>：在极具挑战的 held-out AMASS OOD 基准上，42M SONIC 取得 <strong>99.6% 跟踪成功率</strong>（大幅领先 BeyondMimic 94.3% 与 Any2Track 58.3%），局部关键点误差 <strong>MPJPE-L 降至 23.2 mm</strong>（较 BeyondMimic 39.1 mm 降低 41%）。</li>
+            <li><strong>完整多频真机工程栈</strong>：底层电机流 500 Hz + 操作输入 100 Hz + 策略推理 50 Hz（Jetson Orin TensorRT + CUDA Graph 单步仅 <strong>1–2 ms</strong>）+ 运动规划 10 Hz（~12 ms），完整打通全身/三点 VR 遥操作、文本/视频/音乐驱动与 GR00T VLA 接入。</li>
+            <li><strong>成为 2026 年整个领域的“标尺基线”</strong>：后续 SuperMimic、Anchor 1、BeJEPA、PartyMimic 及升级版 <a href="ch19.html">SuperSONIC</a> 均以 SONIC 为核心对照对象。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>评估基准 / 维度</th><th>SONIC (42M)</th><th>主要对比基线</th></tr></thead>
+    <tbody>
+      <tr><td>Held-out AMASS 成功率</td><td><strong>99.6%</strong></td><td>BeyondMimic 94.3% · Any2Track 58.3%</td></tr>
+      <tr><td>Held-out AMASS MPJPE-L</td><td><strong>23.2 mm</strong></td><td>BeyondMimic 39.1 mm（降幅 ~41%）</td></tr>
+      <tr><td>20 s 长序列世界全局误差（BeJEPA 跨测）</td><td>AMASS $\text{MPJPE}_L$ 49.7 mm / $\text{MPJPE}_G$ <strong>531.5 mm</strong></td><td>局部极准但全局漂移大（BeJEPA-MPC 219.5 mm）</td></tr>
+      <tr><td>5 集零样本留出均值（PartyMimic 跨测）</td><td>55.1 mm（21,000 GPU-h）</td><td>PartyMimic 37.4 mm（单卡 4090 28 min）</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>单一统一模型覆盖 8,447 类自然人类行为，FSQ 64D 接口优雅打通 VR/视频/规划器/VLA 全生态。</li>
+              <li>Actor 零基座线速度估计依赖、Position-Free 纯本体运行，真机抗漂移与工程部署成熟度极高。</li>
+              <li>官方完整开源训练代码、C++ TensorRT 部署栈、预训练权重及 288 h BONES-SEED 数据子集。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>满血从零训练需 128 GPU / 21,000 GPU-h，中小团队难以复刻全量从头训练。</li>
+              <li>纯局部 Position-Free 表征不锁死世界绝对坐标，20 秒长程或精细全身操作易累积厘米至分米级位移漂移。</li>
+              <li>聚焦平地自由运动，不含复杂 3D 地形穿越、强物理接触抗阻与主动摔倒爬起（已在 SuperSONIC 中全面补齐）。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>板载可观性极佳（纯本体即可跑满 50 Hz）</strong>：部署端仅需 29 关节编码器与机载 IMU（角速度 + 重力方向），彻底省去易发散的基座线速度估计与外部动捕。若需执行对世界绝对坐标敏感的定点操作，需在其外层叠加视觉/VLA 闭环或参考 Anchor 1 / SuperSONIC 的全局误差与意图机制。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">SONIC: Supersizing Motion Tracking for Natural Humanoid Whole-Body Control</span>
+              <span class="oss-badge oss-full">● arXiv 论文</span>
+            </div>
+            <a class="repo-card-url" href="https://arxiv.org/abs/2511.07820" target="_blank" rel="noopener">https://arxiv.org/abs/2511.07820 ↗</a>
+            <p class="repo-card-desc">详细论述 611 小时数据清洗、42M 规模化缩放规律、FSQ 消融与 MotionBricks 规划器（项目主页：nvlabs.github.io/GEAR-SONIC）。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">NVlabs/GR00T-WholeBodyControl (GEAR-SONIC)</span>
+              <span class="oss-badge oss-full">● Apache-2.0 + NV Open Model</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/NVlabs/GR00T-WholeBodyControl" target="_blank" rel="noopener">https://github.com/NVlabs/GR00T-WholeBodyControl ↗</a>
+            <p class="repo-card-desc">完整包含 <code>gear_sonic/</code> 训练微调栈、<code>gear_sonic_deploy/</code> C++ TRT 部署与 VR 遥操、<code>motionbricks/</code> 及预训练权重。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">Hugging Face: bones-studio/seed</span>
+              <span class="oss-badge oss-full">● 开源动作集</span>
+            </div>
+            <a class="repo-card-url" href="https://huggingface.co/datasets/bones-studio/seed" target="_blank" rel="noopener">https://huggingface.co/datasets/bones-studio/seed ↗</a>
+            <p class="repo-card-desc">142,000+ 条重定向人形动作（约 288 小时）公开子集，成为 SuperMimic / MorphMimic / PartyMimic 的共同标准训练库。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch03.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 3 章 BeyondMimic：高动态动作跟踪与状态-潜动作引导扩散</span>
+          </a>
+          <a href="ch05.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 5 章 Humanoid-GPT：百专家蒸馏与因果 Transformer 序列控制</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

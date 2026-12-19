@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 3 章 BeyondMimic：高动态动作跟踪与状态-潜动作引导扩散：零逐动作调参的高动态跟踪配方 + 测试时可微代价引导的生成式控制 | 《运控》人形机器人全身运动控制指南">
+  <title>第 3 章 BeyondMimic：高动态动作跟踪与状态-潜动作引导扩散 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch03.html" class="active">第3章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">动作跟踪与蒸馏</a> / 第 3 章
+          </div>
+          <h1>第 3 章 BeyondMimic：高动态动作跟踪与状态-潜动作引导扩散</h1>
+          <div class="chapter-epigraph">
+            阶段一用 10 Hz 低刚度建模与极简统一奖励把空翻/旋风踢稳定送上 G1 真机，阶段二把专家蒸馏为状态-潜动作扩散先验，在去噪中注入可微代价实现零样本任务组合。
+            <cite>—— Hybrid Robotics (UC Berkeley) · Stanford · Simon Fraser University</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">动作跟踪与蒸馏</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">阶段一：Model-Free PPO 动作跟踪；阶段二：条件 VAE + 状态-潜动作 Classifier-Guided 扩散</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">Unitree G1 29-DoF 全身关节（无手部耦合）；阶段一 50 Hz（&lt;1 ms），阶段二 25 Hz</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-partial">◐ 阶段一训练与真机部署开源（扩散未开源）</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://arxiv.org/abs/2508.08241" target="_blank" rel="noopener">论文 ↗</a>
+            <a class="quick-pill-link" href="https://github.com/HybridRobotics/whole_body_tracking" target="_blank" rel="noopener">训练代码 ↗</a>
+            <a class="quick-pill-link" href="https://github.com/HybridRobotics/motion_tracking_controller" target="_blank" rel="noopener">部署代码 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>阶段一 160D 观测、统一奖励核、早停条件与 C++/ROS 2 部署栈均已核验自 <code>HybridRobotics/whole_body_tracking</code> 与 <code>motion_tracking_controller</code>；阶段二条件 VAE（32D）与 19.8M Transformer 引导扩散部分为<strong>论文报告（主仓库未完整开源）</strong>。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>BeyondMimic</strong> 致力于同时打通人形运控的两道关卡：一是如何让机器人在真实物理世界稳定复现侧手翻、旋风踢、冲刺起跳等极高动态的人类动作而<strong>不必为每个动作手工调参</strong>；二是如何把这些高质量跟踪能力转化为可零样本响应速度、路点、关键帧与避障等开放任务的通用控制器。</p>
+          <ul>
+            <li><strong>打破世界绝对跟踪的漂移脆性</strong>：用“锚点相对追踪”替代刚性世界坐标对齐，允许无害的平面平移与偏航缓慢漂移，把控制力集中在身体内部姿态与动量协调上。</li>
+            <li><strong>解决原始动作空间扩散失真</strong>：直接对 PD 关节目标做扩散容易在脚底触地冲击处产生高频尖峰；先经条件 VAE 压缩到 32D 连续潜动作空间，再由轻量高频解码器结合最新本体状态实时解码，兼顾生成灵活性与闭环抗扰。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <p>BeyondMimic 采用清晰的<strong>两阶段解耦架构</strong>，在 Unitree G1 29-DoF 上刻意将低层阻抗/PD 控制器的关节自然频率设为约 <strong>10 Hz</strong>（$\tau = K_p(a_t - q) - K_d\dot{q}$），以此在跟踪精度、传感器噪声抑制、碰撞顺应性与电机齿轮寿命之间取得最佳折中。</p>
+          <ul>
+            <li><strong>阶段一（运动跟踪 PPO 专家，50 Hz）</strong>：轻量级 ELU MLP <code>[512, 256, 128]</code>，部署期导出 ONNX 在 CPU 上单步推理 <strong>&lt; 1 ms</strong>。</li>
+            <li><strong>阶段二（条件 VAE + 状态-潜动作扩散，25 Hz，论文级）</strong>：条件 VAE 的编解码器均为 ELU MLP <code>[2048, 1024, 512]</code>，将策略动作压缩为 <strong>32 维连续潜动作 $z \in \mathbb{R}^{32}$</strong>；扩散骨干为 <strong>19.8M 参数 Transformer Encoder</strong>（6 层、8 头、Embedding 512 维、20 步去噪），在 25 Hz 下以滚动时域方式执行。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>模块</th><th>网络结构与参数量</th><th>运行频率</th><th>开源状态</th></tr></thead>
+    <tbody>
+      <tr><td>阶段一 Actor / Critic</td><td>ELU MLP <code>[512, 256, 128]</code></td><td>50 Hz（ONNX CPU &lt; 1 ms）</td><td>完整开源（训练 + C++/ROS 2 部署）</td></tr>
+      <tr><td>阶段二条件 VAE（$E / D$）</td><td>ELU MLP <code>[2048, 1024, 512]</code>，潜空间 $\mathbb{R}^{32}$</td><td>解码器结合最新本体实时解码</td><td>仅论文披露</td></tr>
+      <tr><td>阶段二引导扩散骨干</td><td>Transformer Encoder（6L / 8H / d=512，<strong>19.8M</strong>，20 步去噪）</td><td>25 Hz 滚动重规划</td><td>仅论文披露</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>阶段一完全不堆叠多帧历史，而是把全部关键跟踪信息紧凑编码在 <strong>160 维单帧观测</strong>中：</p>
+          <div class="math-block">
+            $$o = \big[\psi,\; e_{\mathrm{anchor}},\; \mathcal{V}_{\mathrm{imu}},\; \theta - \theta^0,\; \dot{\theta},\; a_{\mathrm{last}}\big] \in \mathbb{R}^{160}$$
+          </div>
+          <p>核心坐标系设计为<strong>锚点中心相对系（Anchor-Centered Frame）</strong>：选定骨盆或躯干为锚点，仅保留锚点相对目标误差 $e_{\mathrm{anchor}}$，其余所有目标刚体参考均变换至“当前锚点水平中心、偏航对齐、保留真实高度”的局部系 $T_b^{\mathrm{des}} = \mathcal{A}(T_b^{\mathrm{ref}}, T_{\mathrm{anchor}})$。阶段二扩散轨迹窗口为 <strong>4 步历史 + 当前 + 16 步未来</strong>（25 Hz 下前瞻 <strong>0.64 s</strong>）：$\tau = [s_{t-4}, z_{t-4}, \dots, s_{t+16}, z_{t+16}]$。</p>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>观测字段（阶段一 G1 29-DoF）</th><th>精确维度</th><th>物理含义与坐标系</th></tr></thead>
+    <tbody>
+      <tr><td><code>command</code> ($\psi = [\theta^{\text{ref}}, \dot{\theta}^{\text{ref}}]$)</td><td>58D (29+29)</td><td>参考关节角与关节速（充当相位进度提示，非死跟踪目标）</td></tr>
+      <tr><td><code>motion_anchor_pos_b</code> + <code>ori_b</code></td><td>9D (3+6)</td><td>锚点相对 3D 位置 + Rot6D 连续旋转误差</td></tr>
+      <tr><td><code>base_lin_vel</code> + <code>base_ang_vel</code></td><td>6D (3+3)</td><td>基座线速度（需状态估计器）与 IMU 角速度</td></tr>
+      <tr><td><code>joint_pos_rel</code> + <code>joint_vel</code> + <code>last_action</code></td><td>87D (29×3)</td><td>相对默认角关节位置、关节速度与上一拍动作</td></tr>
+      <tr><td>阶段一总计（标准 / 去状态估计版）</td><td><strong>160D / 154D</strong></td><td>极端接触动作可移除 3D 锚点位置与 3D 基座线速得 154D</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <ul>
+            <li><strong>阶段一（Isaac Lab v2.1.0 PPO）</strong>：每环境 rollout 24 步，最大迭代 30,000，LR $10^{-3}$，clip 0.2，熵系数 0.005，$\gamma=0.99, \lambda=0.95$。引入<strong>自适应失败率采样（Adaptive Sampling）</strong>：按时间分桶统计失败率并用衰减卷积向相邻片段扩散，优先从最易摔倒的起跳/落地瞬间重置，掌握后回归均匀采样防遗忘。强调<strong>重物理建模、轻盲目域随机</strong>（精确建模反射惯量、PD 与延迟，仅适度随机摩擦 $[0.3,1.6]/[0.3,1.2]$、恢复系数 $[0,0.5]$、关节偏置 $\pm 0.01\,\mathrm{rad}$ 与周期速度推扰）。</li>
+            <li><strong>阶段二（VAE + $x_0$-扩散 + 测试时引导）</strong>：仅采集专家/VAE 稳定运行 ≥5 s 的真实闭环轨迹（配矢状面左右镜像增强）；VAE 以 LR $5\times 10^{-4}, \beta=0.01$ 训练；扩散模型对状态与潜动作独立采样噪声级别做 $x_0$-prediction（batch 512, LR $10^{-4}$）。部署时每步去噪沿 $\nabla_\tau \log p(\tau|\tau^*) = \nabla_\tau \log p(\tau) - \nabla_\tau G(\tau)$ 注入可微任务代价梯度，仅解码执行首步潜动作。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p>阶段一最令人惊艳的贡献在于<strong>全动作库通用的极简奖励结构</strong>——仅由 4 个刚体高斯核跟踪项与 3 个通用正则项构成：</p>
+          <div class="math-block">
+            $$r(\bar{e}_s, \sigma_s) = \exp\!\left(-\frac{\bar{e}_s}{\sigma_s^2}\right), \qquad r = \sum_{s\in\{p,R,v,\omega\}} r(\bar{e}_s, \sigma_s) - 10\,r_{\mathrm{limit}} - 0.1\,r_{\mathrm{smooth}} - 0.1\,r_{\mathrm{contact}}$$
+          </div>
+          <ul>
+            <li><strong>四项核尺度 $\sigma_s$</strong>：刚体位置 <strong>0.3 m</strong>、旋转 <strong>0.4 rad</strong>、线速度 <strong>1.0 m/s</strong>、角速度 <strong>3.14 rad/s</strong>。</li>
+            <li><strong>早停条件（源码核验）</strong>：锚点高度偏差 $|z_{\text{ref}}-z_{\text{rob}}| > 0.25\,\mathrm{m}$ 或锚点投影重力姿态偏差超阈（$&gt;0.8$）时立即终止。</li>
+            <li><strong>阶段二测试时可微引导代价 $G(\hat{\tau}_t)$</strong>：
+              <ul>
+                <li>摇杆速度：$G_{\mathrm{js}} = \frac{1}{2}\sum_{i=0}^H \|V_{xy,i}(\hat{\tau}_t) - g_v\|^2$；</li>
+                <li>路点导航：$G_{\mathrm{wp}} = \sum_i (1-e^{-2d_i})\|P_{xy,i}-g_p\|^2 + e^{-2d_i}\|V_{xy,i}\|^2$；</li>
+                <li>SDF 避障：$G_{\mathrm{sdf}} = \sum_i \sum_b B(\mathrm{SDF}(P_{b,i})-r_b, \delta)$（碰撞球 Relaxed Barrier，可直接与 $G_{\mathrm{wp}}$ 相加实现导航+避障零样本组合）。</li>
+              </ul>
+            </li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>奠定现代 Mimic 奖励与物理建模标准</strong>：其 10 Hz 低刚度建模、锚点相对系与 4 核 + 3 正则奖励直接被后续 <a href="ch11.html">SuperMimic</a>、<a href="ch12.html">MorphMimic</a>、<a href="ch13.html">PartyMimic</a> 等几乎全部可微世界模型工作沿用为基线标准。</li>
+            <li><strong>高动态真机表现</strong>：Unitree G1 零样本真机完成冲刺跑、单腿跳、侧手翻与旋风踢；阶段一在外部 held-out AMASS 基准达 <strong>94.3% 成功率 / 39.1 mm MPJPE-L</strong>。</li>
+            <li><strong>生成式 MPC 雏形</strong>：阶段二无需任何下游任务 RL 重训，在 20 步扩散去噪内靠 $-\nabla G(\tau)$ 组合速度、路点、关键帧补全与 SDF 避障。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>评估项</th><th>指标数值</th><th>备注</th></tr></thead>
+    <tbody>
+      <tr><td>LAFAN1 / 高动态单动作专家</td><td>最高 100% 稳定跟踪</td><td>零逐动作奖励调参，直接真机迁移</td></tr>
+      <tr><td>Held-out AMASS 横向基准（SONIC 评测）</td><td>成功率 94.3% · MPJPE-L 39.1 mm</td><td>单/小集合专家强基线，次于 42M 统一模型 SONIC (99.6%)</td></tr>
+      <tr><td>部署延迟与频率</td><td>阶段一 &lt; 1 ms (50 Hz) / 阶段二 25 Hz</td><td>阶段一纯 CPU ONNX 运行；阶段二前瞻 0.64 s</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>阶段一物理建模精准、奖励极其简洁，开源训练与 C++/ROS 2 真机部署工程质量高，是入门与复现的绝佳基准。</li>
+              <li>高动态动作保真度出色，10 Hz 低刚度 PD 兼顾抗冲击与硬件齿轮寿命。</li>
+              <li>阶段二测试时梯度引导支持多目标代价直接相加组合，无需针对每个组合任务重新训练策略。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>阶段一本质仍是单动作或小集合专家，动作数扩展到十万级时总算力线性爆炸。</li>
+              <li>阶段二扩散代码与权重未在官方主仓库完整开源，复现门槛高。</li>
+              <li>扩散预测时域仅 0.64 s 且频率降至 25 Hz；4 步历史易诱发步态循环惯性，过大引导权重会在模式切换时破坏平衡。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p>默认 160D 观测显式包含 <code>base_lin_vel</code>（3D）与 <code>motion_anchor_pos_b</code>（3D），真机需配备 <strong>500 Hz 广义动量观测器 + 卡尔曼滤波器</strong>，在极端空翻或大幅离地接触场景下还需接入 <strong>LiDAR-Inertial Odometry</strong>（或切换为移除这 6 维的 154D 纯本体变体）。避障引导还需外部环境提供可查询的 SDF 场。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">BeyondMimic: From Motion Tracking to Versatile Humanoid Control via Guided Diffusion</span>
+              <span class="oss-badge oss-partial">◐ arXiv 论文</span>
+            </div>
+            <a class="repo-card-url" href="https://arxiv.org/abs/2508.08241" target="_blank" rel="noopener">https://arxiv.org/abs/2508.08241 ↗</a>
+            <p class="repo-card-desc">完整介绍阶段一通用高动态跟踪配方与阶段二条件 VAE + 19.8M 状态-潜动作引导扩散架构（项目主页：beyondmimic.github.io）。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">HybridRobotics/whole_body_tracking</span>
+              <span class="oss-badge oss-partial">◐ 仅开源阶段一训练</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/HybridRobotics/whole_body_tracking" target="_blank" rel="noopener">https://github.com/HybridRobotics/whole_body_tracking ↗</a>
+            <p class="repo-card-desc">基于 Isaac Lab v2.1.0 的阶段一动作跟踪 PPO 完整训练代码（不含阶段二 VAE 与引导扩散）。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">HybridRobotics/motion_tracking_controller</span>
+              <span class="oss-badge oss-full">● 真机部署开源</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/HybridRobotics/motion_tracking_controller" target="_blank" rel="noopener">https://github.com/HybridRobotics/motion_tracking_controller ↗</a>
+            <p class="repo-card-desc">基于 legged_control2 的 C++ / ROS 2 ONNX CPU 50 Hz 推理管线，支持 MuJoCo Sim-to-Sim 与 Unitree G1 真机部署。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch02.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 2 章 Newton：GPU 并行与可微多求解器物理仿真引擎</span>
+          </a>
+          <a href="ch04.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 4 章 SONIC：规模化统一 Token 全身动作跟踪基础模型</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

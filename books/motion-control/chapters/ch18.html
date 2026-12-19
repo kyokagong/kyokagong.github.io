@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 18 章 SparseToBody：智能体稀疏全身控制与多机操作自动编译：四川大学 / 美团 LongCat — PlanSpec DSL + 跨四机确定性 C² 李群编译 + 阻尼 PD-ILC 驱动 12 机 699-DoF | 《运控》人形机器人全身运动控制指南">
+  <title>第 18 章 SparseToBody：智能体稀疏全身控制与多机操作自动编译 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch18.html" class="active">第18章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">接触规划与大一统</a> / 第 18 章
+          </div>
+          <h1>第 18 章 SparseToBody：智能体稀疏全身控制与多机操作自动编译</h1>
+          <div class="chapter-epigraph">
+            0 臂/腿 IK、0 粘滞焊接作弊——上层多模态代理仅编写构型无关 PlanSpec 与物理验收谓词，经四级确定性李群编译器与冻结 DeploySparse5 在严格库仑摩擦 MuJoCo 4.0 中打通 4 款五指人形单机 52/52 及 12 机 699-DoF 0 摔倒合奏。
+            <cite>—— 四川大学 · 美团 LongCat Team</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">接触规划与大一统</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">离线可微 WM 后训练冻结 DeploySparse5 + Agentic PlanSpec DSL + 确定性 FK/C² 编译器 + 两级无梯 PD-ILC/重编译自修复</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">4 款五指人形 50–69 DoF（1.42× 身高跨度：G1/RP1/A3U/H2）；主体 28–29 DoF 归 WBC，五指 22–40 DoF 独立旁路；50 Hz / 500 Hz</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-paper">○ 论文与交互主页公开（GitHub Harness 与 HF 权重 Coming soon）</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://arxiv.org/abs/2612.09664" target="_blank" rel="noopener">论文 ↗</a>
+            <a class="quick-pill-link" href="https://chongyang-99.github.io/SparseToBody/" target="_blank" rel="noopener">官方交互主页 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong><code>DeploySparse5</code> 五项后训练、Eq. (2) $k=0$ 锁定/$k\ge 1$ 限幅防漂移前瞻、跨四机确定性四级编译、Kim–Kim–Shin $\mathrm{SO}(3)$ 累积 B 样条、阻尼 PD-ILC 及 6 阶 22 任务（52/52 &amp; 12 机 699-DoF）数据全部取自论文 <code>arXiv:2612.09664</code>；经 Web 核查，官方 GitHub 代码与 HF ONNX 权重尚处 Coming soon（上游底座为开源 PartyMimic / SuperMimic）。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>SparseToBody（SParseToBody / S-Party）</strong>把 <a href="ch13.html">PartyMimic</a> 的 51D 跨形态稀疏接口推向了<strong>全自动多构型、多智能体物理移动操作生成</strong>的新高度，专注攻克三项难题：</p>
+          <ul>
+            <li><strong>消除“高维关节规划”与“跨构型重录遥操”</strong>：让前沿多模态大模型彻底远离 50–69 个底层关节，只需在物体局部系编写构型无关的语义技能规范 <code>PlanSpec</code>。</li>
+            <li><strong>彻底杜绝仿真合成的物理作弊</strong>：禁用手臂/腿部在线 IK 覆盖与抓取粘滞焊接（Sticky Welds），所有 22 项任务必须在固定库仑摩擦的 MuJoCo 4.0（500 Hz）中从 $t=0$ 无中断完整通过物理验收。</li>
+            <li><strong>打破单机与机械奇异点壁垒</strong>：一套 DSL 同时兼容 1.29 m 到 1.83 m（1.42× 身高跨度）、含 RP1 缺腰俯仰和 H2 $+16^\circ$ 反向踝的 4 款五指人形，并扩展至 12 机 699-DoF 并发。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <ul>
+            <li><strong>Stage 2a 智能体规划侧</strong>：前沿多模态代理（Claude Opus 5.5 / Gemini 4 Neon / LongCat 2.5）输出 <code>PlanSpec</code> $\mathcal{T} = \{(\tau_k, \mathcal{W}_k^{\text{obj}}, \mathbf{h}_k, \mathcal{C}_k, \psi_k)\}$，含 4 类原语、物体局部路标、五指协同（<code>flat-palm</code> / <code>power wrap</code> / <code>pinch</code> / <code>hook</code>）、多机同步屏障与物理验收谓词 $\psi_k$。</li>
+            <li><strong>Stage 2b 四级跨形态确定性编译器（零在线臂/腿 IK）</strong>：① 掌心→手腕反推 + 臂长球面限幅；② <strong>分高度解析姿态</strong>（中低高度优先直腿髋铰链前倾 $\theta_{\text{pel}}=0.86\theta_{\text{tor}}$，天然兼容无腰俯仰的 RP1；贴地 $\le 0.20\,\mathrm{m}$ 切分腿半跪）；③ <strong>反向踝补偿</strong>（检测 $|\theta_{\text{rest}}|>8^\circ$ 为 H2 $+16^\circ$ 反向踝注入胫骨屈曲，将抬脚净空由 ~7 cm 提至 <strong>27–31 cm</strong>）；④ Ray-OBB 避障插桩。再以 <strong>Kim–Kim–Shin $\mathrm{SO}(3)$ 累积三次 B 样条</strong>（5 步牛顿法收至 $&lt;10^{-13}\,\mathrm{rad}$，无翻转锁死）与 $0.18\,\mathrm{s}$ ZMP 预观合成 50 Hz $C^2$ 连续轨迹。</li>
+            <li><strong>Stage 1 冻结 50 Hz <code>DeploySparse5</code> + 旁路五指手</strong>：按机基于 PartyMimic/SuperMimic 后训练并冻结 ONNX 控主体 28–29 DoF；五指手 $\mathbf{q}_t^{\text{hand}}$（22–40 DoF）独立旁路直驱 PD。多机并发用单机本地碰撞组隔离同时保留真实机间/机物刚体接触。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>支持的 4 款五指异构人形</th><th>身高 / 站立骨盆 $z_0$</th><th>主体 + 五指总 DoF</th><th>核心机械差异与编译器解析应对</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Unitree G1 + Inspire</strong></td><td>1.29 m / 0.76 m</td><td>29 + 24 = <strong>53 DoF</strong></td><td>标准全尺寸基准；矮小身材可由队友搬凳助登 1.17 m</td></tr>
+      <tr><td><strong>RoboParty RP1 + DH116S</strong></td><td>1.36 m / 0.78 m</td><td><strong>28</strong> + 22 = <strong>50 DoF</strong></td><td>缺 <code>waist_pitch</code>；编译器用直腿髋铰链前倾解析代偿</td></tr>
+      <tr><td><strong>AgiBot A3 Ultra + OmniHand</strong></td><td>1.74 m / 1.07 m</td><td>29 + 32 = <strong>61 DoF</strong></td><td>大身高大负载；负责五幕巡回推 +94° 铰链门与抬桌</td></tr>
+      <tr><td><strong>Unitree H2 + Dex5</strong></td><td>1.83 m / 1.01 m</td><td>29 + 40 = <strong>69 DoF</strong></td><td>含 <strong>+16° 反向踝</strong>；胫骨屈曲补偿将抬脚净空提至 27–31 cm</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>跨 4 款不同身高与手部构型的机器人，<code>DeploySparse5</code> 的稀疏关键点指令张量维度严格统一为 <strong>51D × 11 步（$k\in\{-1,0,\dots,9\}$，前瞻 0.18 s）= 561D</strong>。其最精妙的接触保护设计是 <strong>Eq. (2) “冻结 $k=0$、仅对 $k\ge 1$ 叠加限幅防漂移反馈”</strong>：</p>
+          <div class="math-block">
+            $$\hat{\mathbf{p}}_{t+k}^{\mathrm{xy}} = \mathbf{p}_{t+k}^{\mathrm{xy}} + \mathrm{clip}_{\pm v_{\max}}\!\Big(k_p\big(\mathbf{p}_t^{\mathrm{ref,xy}} - \mathbf{p}_t^{\mathrm{sim,xy}}\big)\Big)\, k\Delta t, \qquad k \ge 1$$
+          </div>
+          <p>保持当前帧 $k=0$ 绝对不变，防止刚体接触瞬间修改位置破坏真实碰撞几何，仅在未来帧按斜坡平滑拉回水平漂移。</p>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>数据通道</th><th>维度 / 格式</th><th>来源与依赖说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>DeploySparse5</code> 稀疏前瞻窗</td><td>11 步 × 51D = <strong>561D</strong></td><td>5 点 $\mathrm{SE}(3)$ (骨盆/双腕/双踝 45D) + 躯干 $\mathrm{SO}(3)$ (6D)，Eq. (2) 仅修正 $k\ge 1$</td></tr>
+      <tr><td>旁路五指协同 $\mathbf{q}_t^{\text{hand}}$</td><td>22 / 24 / 32 / 40 DoF</td><td>由 <code>PlanSpec</code> 协同原语编译，独立旁路直驱手部 PD</td></tr>
+      <tr><td>规划与纠偏特权依赖</td><td>仿真 $\mathbf{p}_t^{\text{sim,xy}}$ + 精准 3D OBB/铰链</td><td>Stage-1 仿真生成依赖；底层策略本体输入本身纯本体可观</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <ul>
+            <li><strong>离线 <code>DeploySparse5</code> 后训练</strong>：继承 PartyMimic / SuperMimic 可微世界模型 + 32 步 BPTT + Muon 底座，在真实 MoCap 基础上混合 6-DoF 随机关键点扰动与专门合成的<strong>静姿保持、深蹲、窄站距、单腿悬停</strong>片段（打破传统 MoCap 策略“一动腕就滑脚”的强耦合）。</li>
+            <li><strong>生成期“两级零梯度自修复闭环”</strong>：
+              <ol>
+                <li><strong>内层快速数值修复（$N_{\text{in}}\le 4$）——参考空间阻尼 PD-ILC</strong>：不改网络权重、不解 IK，直接根据前轮实测误差与阻尼项在局部时间窗更新稀疏参考曲线，并过<strong>零相位低通滤波器 $\mathcal{F}[\cdot]$</strong> 维持严格 50 Hz $C^2$ 光滑性；</li>
+                <li><strong>外层智能体符号修复</strong>：4 轮内仍未过谓词 $\psi_k$ 时，将结构化物理诊断（失败谓词、时间窗、量纲偏差）+ 渲染失败关键帧回传多模态代理重写 <code>PlanSpec</code> 重编译；最终强制从 $t=0$ 无重置完整回放验收。</li>
+              </ol>
+            </li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <ul>
+            <li><strong>离线 <code>DeploySparse5</code> 后训练五项损失重配</strong>：① 放宽稠密全关节模仿权重（解绑动态姿）；② 收紧双腕与双踝空间位姿核；③ <strong>放宽水平骨盆跟踪容差</strong>（允许控制器自主微移骨盆稳住双脚）；④ 新增<strong>支撑脚抗滑移惩罚</strong>；⑤ 新增<strong>跟踪精度门控静止阻尼</strong>消除悬停微颤。</li>
+            <li><strong>在线以可执行物理谓词 $\psi_k$ 取代标量奖励</strong>：显式校验直立度 $&gt;0.99$、支撑滑移 $&lt;0.01$、目标铰链角、质心包络与零穿模，由内层阻尼 PD-ILC 与外层符号重编译驱动收敛。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>6 阶 22 项零作弊任务全程 0 摔倒</strong>：在严格刚体库仑摩擦 $\mu=[1.0, 0.005, 0.0001]$ 的 MuJoCo 4.0（500 Hz）中，Tier 1–3 单机 13 项技能跨 4 款人形斩获 <strong>52/52 满贯</strong>（含脚踩踏板垃圾桶、踩延音踏板弹钢琴、10 指高尔夫推杆、叠叠乐精推与 <strong>66-DoF 空中五指魔方拨转</strong>；无编译/修复基线 Can Grasp 与 Pedal Bin 均 0/4 → 4/4）。</li>
+            <li><strong>史无前例的多机异构并发规模</strong>：Tier 4 双机 4.3 m/s 滑箱传接、凌空递送与 A3U 搬凳助矮小 G1 触达 1.17 m；Tier 5 <strong>4 机 233-DoF</strong> 完成 91.9 s 五幕巡回（累计 <strong>31,282 次真实刚体接触</strong>、推开铰链门 <strong>+94°</strong>）；Tier 6 扩展至 <strong>12 机 699-DoF</strong> 32.4 s 圣诞派对全程 0 摔倒。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>能力天梯（MuJoCo 4.0 固定摩擦，0 IK/粘滞）</th><th>覆盖规模</th><th>核心量化成绩</th></tr></thead>
+    <tbody>
+      <tr><td>Tier 1 基础标定（12 原语 × 4 机）</td><td>4 款 50–69 DoF</td><td>位置误差 <strong>0.48–2.04 cm</strong> · 姿态 <strong>0.98–5.44°</strong></td></tr>
+      <tr><td>Tier 2–3 单机移动操作 &amp; 五指微操作</td><td>12 任务 × 4 机</td><td><strong>52 / 52 满贯（0 摔倒）</strong>；H2 抬脚净空 7→<strong>27–31 cm</strong></td></tr>
+      <tr><td>Tier 4–5 双机 &amp; 4 机协同（233 DoF）</td><td>8 多机场景</td><td>4 机编队误差 2.95–6.98 cm；91.9 s 五幕 <strong>31,282 接触 / +94° 推门</strong></td></tr>
+      <tr><td>Tier 6 十二机混编圣诞派对</td><td><strong>12 机 699 DoF</strong></td><td>32.4 s 3 分区并行弹琴/递送/群舞/搬运，<strong>0 摔倒</strong>（腕误 4.1–15.7 cm）</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>彻底淘汰臂/腿 IK 覆盖与粘滞抓取，在严格刚体摩擦物理下实现零人类示教自动化操作合成。</li>
+              <li>构型无关 PlanSpec + 四级确定性李群编译器优雅吞并 1.42× 身高差、缺腰俯仰与反向踝奇异点，单机 52/52 并可扩展至 12 机 699-DoF。</li>
+              <li>阻尼 PD-ILC 与外层 Agent 符号诊断构成高效的无梯度自修复闭环，天然适合作为 Stage-2 视觉 VLA 数据工厂。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>目前属 Stage-1 纯 MuJoCo 仿真验证，尚无物理真机实证（VLA 蒸馏与 Real-to-Sim-to-Real 留待 Stage-2）。</li>
+              <li>重负载与快速群舞下腕部滞后达 15.7–17.5 cm，离线靠 PD-ILC 迭代补回但在真机开环风险较高。</li>
+              <li>仅限刚体与位置协同五指（无指尖触觉/柔性体），且官方 Harness 代码与 <code>DeploySparse5</code> ONNX 权重暂未公开。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p>底层冻结 <code>DeploySparse5</code> 本身 100% 纯本体可观（IMU + 编码器），但当前 Stage-1 生成闭环中的 <strong>Eq. (2) 全局水平防漂移反馈 $\mathbf{p}_t^{\mathrm{sim,xy}}$</strong> 与 <strong>Stage 2 精准 3D OBB/铰链状态</strong> 均来自仿真特权。真机落地需走两条路径之一：① 补齐 VILO/AprilTag 全局锚定与 RGB-D 场景重建；② 用本引擎批量合成无作弊数据蒸馏为端到端纯视觉 VLA。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">SParseToBody: Automated Loco-Manipulation Generation via Agentic Sparse Whole-Body Control</span>
+              <span class="oss-badge oss-paper">○ arXiv 论文</span>
+            </div>
+            <a class="repo-card-url" href="https://arxiv.org/abs/2612.09664" target="_blank" rel="noopener">https://arxiv.org/abs/2612.09664 ↗</a>
+            <p class="repo-card-desc">完整披露 <code>DeploySparse5</code> 后训练、Eq. (2) 11 步防漂移前瞻、四级编译器与 6 阶 22 任务基准。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">SparseToBody Official Project Page &amp; Interactive 3D Rollouts</span>
+              <span class="oss-badge oss-paper">○ 主页公开 · 代码 Coming soon</span>
+            </div>
+            <a class="repo-card-url" href="https://chongyang-99.github.io/SparseToBody/" target="_blank" rel="noopener">https://chongyang-99.github.io/SparseToBody/ ↗</a>
+            <p class="repo-card-desc">提供 Web Live Studio 与 22 项任务（含 12 机 699-DoF）完整 3D 回放；GitHub Harness 与 HF 权重处于 Coming soon 状态（上游底座为开源 PartyMimic）。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch17.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 17 章 ATLAS：单人类视频双速测试时自适应智能体线束</span>
+          </a>
+          <a href="ch19.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 19 章 SuperSONIC：全能感知人形移动操作三层大一统</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

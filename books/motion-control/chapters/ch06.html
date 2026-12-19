@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 6 章 Anchor 1：面向全身操作的五点校准与误差解耦小脑：源策未来（Archon Robotics）面向精细全身操作的毫米级锚定 System 0 基座 | 《运控》人形机器人全身运动控制指南">
+  <title>第 6 章 Anchor 1：面向全身操作的五点校准与误差解耦小脑 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch06.html" class="active">第6章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">动作跟踪与蒸馏</a> / 第 6 章
+          </div>
+          <h1>第 6 章 Anchor 1：面向全身操作的五点校准与误差解耦小脑</h1>
+          <div class="chapter-epigraph">
+            彻底弃用在线全关节 IK 重定向，以 0.06 s 极短前瞻校准五点参考、千小时离线分布塑形与“绕过编码器直通解码器的显式误差 + 近端重建头”，把全身操作全局误差压降 30%–80%。
+            <cite>—— Archon Robotics (源策未来) · Hongyang Li / Tianyu Li / Yu Qiao 等</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">动作跟踪与蒸馏</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">1,081 h 离线配对分布塑形 PPO + 解耦显式误差反馈 + 在线近端目标重建头</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">Unitree G1 29-DoF（严格止步手腕）；12-DoF 灵巧手走独立并行旁路；50 Hz 策略 / 500 Hz PD</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-partial">◐ 推理/部署/遥操开源 + v0 权重（训练未开源）</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://arxiv.org/abs/2611.00193" target="_blank" rel="noopener">论文 ↗</a>
+            <a class="quick-pill-link" href="https://github.com/ArchonRobotics/anchor" target="_blank" rel="noopener">官方代码仓库 ↗</a>
+            <a class="quick-pill-link" href="https://huggingface.co/ArchonRobotics/anchor" target="_blank" rel="noopener">预训练权重 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>方法机制、1,081 h 数据分布、0.06 s 五点规格与真机/仿真基准取自论文 <code>arXiv:2611.00193</code>；最新核实官方已于 <code>ArchonRobotics/anchor</code>（Apache-2.0）及 Hugging Face（CC BY-NC 4.0）开源完整 MuJoCo/Isaac Sim/TensorRT 部署栈、遥操数采工具与预训练权重 <code>anchor_1_release_v0</code>（上游 RL 训练代码与 1,081 h 私有动捕未开源）。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p>通用动作跟踪器（如 SONIC）擅长“观赏性全身动作模仿”，但在对末端几厘米偏差和脚底微滑极度敏感的<strong>人形全身操作（Whole-Body Manipulation）</strong>任务中会暴露出三大致命短板：</p>
+          <ol>
+            <li><strong>在线全关节重定向的畸变与冗余剥夺</strong>：在线 IK（GMR/PyRoki/Mink）引入几何误差与延迟，且强行锁死肘、膝、腰的内部冗余，剥夺机器人自主调重心保精度的空间。</li>
+            <li><strong>纯稀疏五点训练的逆解病态</strong>：直接拿稀疏点训 RL 容易涌现双脚打滑、膝盖内扣或踮脚悬浮等捷径解。</li>
+            <li><strong>编码器—误差耦合（Encoder-Feedback Entanglement）</strong>：把跟踪误差塞进运动编码器会被量化器抹平高频纠偏信号，更导致上层 VLA 直接输出运动 Token 时缺少实时闭环误差——在论文实测中，耦合误差变体的真机自主操作成功率直接暴跌至 <strong>0%</strong>。</li>
+          </ol>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <p><strong>Anchor 1</strong> 作为全身智能（WBI）的 <strong>System 0（小脑）</strong>，通过四模块解耦闭环根治上述痛点：</p>
+          <ul>
+            <li><strong>纯净运动编码器 $E$ + 量化器 $Q$</strong>：$E(\bm{x}_t)$ <strong>严禁输入跟踪误差</strong>，仅编码纯净校准五点参考，经量化器 $Q$ 压出纯粹的运动意图 Token $\bm{z}_t$。</li>
+            <li><strong>在线近端目标重建头 $D_{\text{recon}}(\bm{z}_t) \to \hat{H}_5'$</strong>：与 SONIC 仅在训练期使用参考解码器不同，Anchor 1 在<strong>上层 VLA 直接下发 Token 的自主部署模式下实时在线运行 $D_{\text{recon}}$</strong>，实时还原近端五点目标，供系统计算显式误差。</li>
+            <li><strong>误差直通控制解码器 $D_{\text{ctrl}}(\bm{z}_t, \bm{s}_t^p, \bm{e}_{\text{track},t}) \to \mathbb{R}^{29}$</strong>：将实测 FK 算出的双腕与双踝显式笛卡尔跟踪误差 $\bm{e}_{\text{track}}$ <strong>完全绕过 $E/Q$ 直通解码器</strong>，50 Hz 输出 29-DoF 关节目标交 500 Hz 底层 PD 执行。</li>
+            <li><strong>手部并行旁路耦合</strong>：Anchor 1 严格止步于双腕（29-DoF）；对接上层 VLA（如微调 GR00T N1.7 输出 57D Action Chunk）时，45D 五点目标进 Anchor 1，12D 双手开合指令走独立并行旁路直通灵巧手控制器。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>模块</th><th>输入 / 输出边界</th><th>核心设计意义</th><th>部署模式</th></tr></thead>
+    <tbody>
+      <tr><td>运动编码器 $E$ + 量化器 $Q$</td><td>180D 纯净校准五点 $\to$ 运动 Token $\bm{z}_t$</td><td>杜绝误差污染运动流形</td><td>Sparse 遥操模式运行；Token 模式由上层直给</td></tr>
+      <tr><td>近端目标重建头 $D_{\text{recon}}$</td><td>$\bm{z}_t \to \hat{H}_5'$（近端五点目标）</td><td>受 PPO 策略梯度优化，为 VLA Token 模式提供误差基准</td><td><strong>Token 自主部署模式实时在线运行</strong></td></tr>
+      <tr><td>控制解码器 $D_{\text{ctrl}}$</td><td>$\bm{z}_t$ + 本体历史 + 直通显式误差 $\bm{e}_{\text{track}} \to 29\text{D}$</td><td>绕过量化瓶颈保留高频毫米级纠偏力</td><td>50 Hz 常驻（底层 500 Hz PD）</td></tr>
+      <tr><td>并行灵巧手旁路</td><td>12D 手部指令（双手各 6 DoF）</td><td>与全身平衡解耦，避免手指维度拖累 WBC 探索</td><td>独立并行透传</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>Anchor 1 彻底抛弃在线关节空间重定向，仅对人体 5 个空间锚点 $\mathcal{A} = \{\text{pelvis}, \text{l\_wrist}, \text{r\_wrist}, \text{l\_ankle}, \text{r\_ankle}\}$ 做一次性固定几何比例校准（骨盆/腿长比 $s_{\text{leg}}$、肩基座对齐 + 臂长比 $s_{\text{arm}}$、固定旋转偏置 $R_{\text{offset},i}$），得到校准五点参考 $H_5'$：</p>
+          <ul>
+            <li><strong>极短前瞻跟手窗口</strong>：单帧 <strong>45D</strong>（5 点 × [3D 位置 + 6D Rot6D]），输入仅需 <strong>4 帧滚动窗口 $\{0, 20, 40, 60\}\,\mathrm{ms}$</strong>（总 <strong>180D</strong>，前瞻仅 <strong>0.06 s</strong>，是 SONIC-SMPL 0.18 s 的 1/3），大幅降低遥操视觉—动作延迟。</li>
+            <li><strong>双坐标系模式</strong>：<strong>Global Mode</strong> 初始对齐后保留世界基准，显式误差直接反映世界系毫米级偏移、死锁双脚不滑步；<strong>Re-locate Mode</strong> 每步以当前骨盆重定位，适合无全局里程计的长距移动。</li>
+            <li><strong>直通显式跟踪误差</strong>：$\bm{e}_t = \bm{s}_{\text{target},t}^{\text{wrist/ankle}} \ominus \bm{s}_{\text{FK},t}^{\text{wrist/ankle}}$，用实时编码器正运动学（FK）算出当前腕/踝位姿与目标差值，直通 $D_{\text{ctrl}}$。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>输入通路</th><th>维度 / 前瞻规格</th><th>来源与梯度处理</th></tr></thead>
+    <tbody>
+      <tr><td>稀疏参考窗 $\bm{x}_t$（进 $E$）</td><td>4 帧 × 45D = <strong>180D</strong>（0.06 s 前瞻）</td><td>固定几何校准 $H_5'$，零在线 IK</td></tr>
+      <tr><td>本体感知历史 $\bm{s}_t^p$（进 $D_{\text{ctrl}}$）</td><td>多帧关节 $q,\dot{q}$、IMU 角速度/重力与上步动作</td><td>纯机载编码器 + IMU</td></tr>
+      <tr><td>显式误差直通 $\bm{e}_{\text{track}}$（进 $D_{\text{ctrl}}$）</td><td>双腕 + 双踝 3D 位置与旋转误差</td><td>Sparse 模式用外部 $H_5'$；Token 模式用 $D_{\text{recon}}(\bm{z}_t)$，实测位姿加 <code>stop-gradient</code></td></tr>
+      <tr><td>离线配对全关节 $R$（仅训练期）</td><td>29 关节 + 14 关键刚体轨迹</td><td>仅喂 Critic 与 Reward 做分布塑形，Actor 永不直接读取</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <ul>
+            <li><strong>千小时离线配对分布塑形（Offline Distribution Curation）</strong>：汇总 <strong>406,222 段动作（1,081 小时 / 1.168 亿帧，含镜像）</strong>，其中 <strong>~77% 为自采全身操作动捕</strong>、~23% 来自 AMASS + OMOMO。离线生成时间对齐的全关节参考 $R$，经自动化物理筛查（剔除穿模/浮空/滑步/力矩尖峰）与人工专家偏置复核（偏好稳固踏地、屈膝降重心姿态）。训练时 Actor 只看稀疏 $H_5'$，Reward 与 Critic 使用高质量全关节 $R$，兼得“稀疏接口冗余”与“优雅稳固姿态”。</li>
+            <li><strong>关键梯度拓扑</strong>：在单阶段 MuJoCo 非对称 PPO 中，允许 <strong>PPO 策略梯度直接穿过显式误差公式 $\bm{e}_{\text{track}}^{\text{recon}} = \hat{H}_5' \ominus \mathrm{sg}(\bm{s}_{\text{robot}})$ 反向传播回 $D_{\text{recon}}$</strong>，逼迫重建头输出“最利于控制稳定纠偏”的近端目标，同时用 $\mathrm{sg}(E(H_5'))$ 保护 Token 空间不被物理扰动污染。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p>Anchor 1 采用四项联合目标端到端训练（各 $\lambda$ 具体标量数值与 PPO 分项权重论文未逐一公开）：</p>
+          <div class="math-block">
+            $$\mathcal{L} = \mathcal{L}_{\text{PPO}} + \lambda_{\text{near}}\big\|\hat{H}_5' - H_5'\big\|_2^2 + \lambda_{\text{future}}\mathcal{L}_{\text{future}} + \lambda_{\text{cycle}}\big\|E(\hat{H}_5') - \mathrm{sg}(E(H_5'))\big\|_2^2$$
+          </div>
+          <ul>
+            <li><strong>$\mathcal{L}_{\text{PPO}}$</strong>：基于离线筛选后的 29 关节 + 14 刚体配对全关节参考 $R$ 计算跟踪、接触与稳定奖励。</li>
+            <li><strong>$\mathcal{L}_{\text{near}}$（近端重建损失）</strong>：保证 Token 模式下 $D_{\text{recon}}$ 还原的近端五点目标达到毫米级保真。</li>
+            <li><strong>$\mathcal{L}_{\text{future}}$（未来运动预测损失）</strong>：迫使 Token 蕴含超出 0.06 s 短窗的未来速度与动量趋势。</li>
+            <li><strong>$\mathcal{L}_{\text{cycle}}$（循环一致性损失）</strong>：屏蔽误差通道重新编码 $\hat{H}_5'$，防止策略梯度将重建目标拉离原运动流形。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>全局精度全面领跑</strong>：在 20,782 样本三轨基准及 Unitree G1 真机评测中，全局跟踪误差相比主流基线降低 <strong>30% – 80%</strong>；真机 51 点 Reachability 测试中手腕全局误差仅 <strong>44.58 mm</strong>、脚踝 <strong>35.70 mm</strong>（均比 SONIC-SMPL 降 <strong>73%</strong>），10 cm 严格达标率领先最强基线 <strong>+41.2 个百分点</strong>。</li>
+            <li><strong>遥操数采效率暴增 4.8×</strong>：真机踢箱（Box Kicking）成功率从 SONIC v1.1 的 37.50% 跃升至 <strong>98.03%</strong>，有效数采速度从 9 demos/hr 提升至 <strong>43 demos/hr</strong>；捡拖鞋达 <strong>97.37% / 62 demos/hr</strong>。</li>
+            <li><strong>打破 VLA Token 自主操作 0% 魔咒</strong>：编码器耦合误差变体自主踢箱与捡拖鞋真机成功率均为 <strong>0%</strong>，Anchor 1 凭借“重建头 + 误差直通解码器”一举拉升至 <strong>90%</strong> 与 <strong>45%</strong>，并能在空中稳定连续书写 <code>"ANCHOR"</code>。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>评测场景（Unitree G1）</th><th>Anchor 1</th><th>主要对比基线</th></tr></thead>
+    <tbody>
+      <tr><td>真机 Reachability（51 点够取）</td><td>腕 <strong>44.58 mm</strong> · 踝 <strong>35.70 mm</strong></td><td>MimicLite v1.1 (53.59 / 50.40 mm)；比 SONIC-SMPL 降 73%</td></tr>
+      <tr><td>真机 In-house（72 段全身操作）</td><td>腕 <strong>75.69 mm</strong> · 踝 <strong>70.52 mm</strong>（7/8 项第一）</td><td>次优基线腕 ~105 mm（降 28%）、踝 ~115 mm（降 39%）</td></tr>
+      <tr><td>MuJoCo 显式误差消融（15,342 段）</td><td>完整版 Global/Local SR：<strong>88.7% / 88.4%</strong></td><td>移除直通误差暴跌至 70.9% / 61.7%（-17.8 / -26.7 pp）</td></tr>
+      <tr><td>真机遥操数采 &amp; VLA Token 自主踢箱</td><td>遥操 <strong>98.03% (43/hr)</strong> · VLA Token <strong>90%</strong></td><td>SONIC v1.1 遥操 37.5% (9/hr) · 耦合误差变体 VLA <strong>0%</strong></td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>免在线全关节 IK、仅 0.06 s 前瞻，遥操跟手性与末端锚定精度位列当前公开方案第一梯队。</li>
+              <li>“误差直通解码器 + 在线近端重建头”架构设计极具启发价值，被后续 PartyMimic 与 ATLAS 横评实证有效。</li>
+              <li>最新已开源 Apache-2.0 仿真/C++/TensorRT 推理部署管线、PICO/Noitom 遥操数采工具及预训练 v0 权重。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>目前仅在 Unitree G1 单一构型上验证，尚不具备跨构型共享能力。</li>
+              <li>不含视觉地形感知、多指力/触觉闭环与无轨迹远距移动/倒地自恢复（依赖上层连续近端参考）。</li>
+              <li>上游 1,081 h 私有操作动捕库与无模型 PPO 训练代码未开源，且预训练权重为 CC BY-NC 4.0 非商业协议。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>双模式机载可观性区分</strong>：① <code>Re-locate（相对模式）</code> 100% 纯机载可跑（关节编码器 FK + IMU），完全无需外置传感器；② <code>Global Mode（全局锚定模式）</code> 需要世界系骨盆 6-DoF 位姿——论文 Table 1 真机测试使用外部青瞳视觉动捕提供真值；脱离动捕室落地时，定点作业可用支撑脚 FK + 接触切换或桌面 AprilTag PnP 建工作空间全局系，长距离移动则需接入 LiDAR/LIO 或单目 VILO 里程计。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">Anchor 1: Precise and Stable Humanoid Control for Whole-Body Manipulation</span>
+              <span class="oss-badge oss-partial">◐ arXiv 论文</span>
+            </div>
+            <a class="repo-card-url" href="https://arxiv.org/abs/2611.00193" target="_blank" rel="noopener">https://arxiv.org/abs/2611.00193 ↗</a>
+            <p class="repo-card-desc">完整阐述 1,081 h 分布塑形、校准五点、解耦显式误差反馈与三轨基准（官方主页：archon.tech/research/anchor1）。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">ArchonRobotics/anchor (推理、仿真与遥操部署栈)</span>
+              <span class="oss-badge oss-partial">◐ Apache-2.0 部署开源</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/ArchonRobotics/anchor" target="_blank" rel="noopener">https://github.com/ArchonRobotics/anchor ↗</a>
+            <p class="repo-card-desc">【最新核实已开源】包含 MuJoCo / Isaac Sim 仿真、C++/Python/TensorRT 推理部署、PICO / Noitom PN Link 遥操与数采工具；不含上游 RL 训练代码。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">Hugging Face: ArchonRobotics/anchor (anchor_1_release_v0)</span>
+              <span class="oss-badge oss-partial">◐ CC BY-NC 4.0 权重</span>
+            </div>
+            <a class="repo-card-url" href="https://huggingface.co/ArchonRobotics/anchor" target="_blank" rel="noopener">https://huggingface.co/ArchonRobotics/anchor ↗</a>
+            <p class="repo-card-desc">提供 <code>anchor_1_release_v0_policy.tar.gz</code>（含 encoder / decoder / FK / config）、<code>anchor_planner.tar.gz</code> 与资产包。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch05.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 5 章 Humanoid-GPT：百专家蒸馏与因果 Transformer 序列控制</span>
+          </a>
+          <a href="ch07.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 7 章 BFM-Zero：无监督可提示人形行为基础模型</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

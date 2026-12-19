@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 15 章 SuperVisualMimic：地形感知可微世界模型单阶段视觉跑酷：Yale / MIT / UCSD / USyd — 48 刚体探针 + 50/50 联合训练 + 解耦深度渲染单卡数小时端到端视觉跑酷 | 《运控》人形机器人全身运动控制指南">
+  <title>第 15 章 SuperVisualMimic：地形感知可微世界模型单阶段视觉跑酷 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch15.html" class="active">第15章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">可微世界模型</a> / 第 15 章
+          </div>
+          <h1>第 15 章 SuperVisualMimic：地形感知可微世界模型单阶段视觉跑酷</h1>
+          <div class="chapter-epigraph">
+            彻底甩掉多阶段教师-学生 DAgger 蒸馏与部署期参考动作：用 48 个身体中心地形探针、50/50 特权跟踪与深度视觉联合训练及 sg[R] 解耦渲染，单卡 1.3–7.6 h 炼成 16 技能端到端深度视觉跑酷。
+            <cite>—— Yale University · MIT · UC San Diego · University of Sydney</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">可微世界模型</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">48 探针地形可微世界模型 + 50/50 跟踪/视觉单阶段联合 BPTT + <code>sg[R]</code> 解耦深度渲染</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">Unitree G1 29-DoF（0 手指，支持双足+双手撑箱+手膝攀爬+背部翻滚多部位接触）；50 Hz</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-full">● Apache-2.0 全量开源 + 浏览器实时演示（真机结果待发布）</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://arxiv.org/abs/2612.23596" target="_blank" rel="noopener">论文 ↗</a>
+            <a class="quick-pill-link" href="https://github.com/SuperVisualMimic/SuperVisualMimic" target="_blank" rel="noopener">官方代码仓库 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>48 探针公式、50/50 联合与 <code>sg[R]</code> 梯度夹角验证、PHP5/Parkour16 与跨 4 引擎数据取自论文 <code>arXiv:2612.23596</code>；训练栈、数据集下载脚本与全部基线复现已核验自 <code>SuperVisualMimic/SuperVisualMimic</code>（Apache-2.0）。<strong>明确标注：截至 2026-12 尚未发布真实 G1 硬件实测。</strong>
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>SuperVisualMimic</strong> 直面高动态视觉人形跑酷（跨栏、撑箱跃、1.34 m 高墙滚翻落地）的训练效率死结：一方面，多阶段特权教师 + DAgger 蒸馏管线（如 PHP）需耗费 <strong>40.8 GPU-h</strong>（先训 5 个教师再蒸馏学生）且蒸馏有损；另一方面，直接跑单阶段端到端视觉 PPO（无论 Model-Free 20.8 h 还是 Model-Based 11.2 h）在 16 类跑酷基准上均几乎 <strong>0 成功（≤ 2/185）</strong>。</p>
+          <p>团队通过三把手术刀——<strong>48 个身体中心地形探针、50/50 特权/视觉单阶段联合训练、以及 <code>sg[R]</code> 解耦深度渲染求导</strong>——在单张 GPU 上仅用 1.3–7.6 小时即打通纯深度视觉、零参考部署的高速跑酷闭环。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <ul>
+            <li><strong>48 探针地形感知世界模型 $f_\omega$</strong>：<code>3 × 2048</code> MLP（LayerNorm + GELU），接收完整状态、动作、DR 上下文与 <strong>192D 身体中心地形探针 $\phi(s_t)$</strong>，输出下一状态与软终止概率（纯运动学黑盒 MLP，无显式接触力分解）。</li>
+            <li><strong>单阶段双编码器 + 共享运动解码器</strong>：
+              <ul>
+                <li><strong>视觉编码器 $E_\theta^v(I_t, c_t, h_t)$（部署保留）</strong>：3 层 CNN（<code>16-32-64</code>, stride 2, ELU）→ 128D，拼接 15D 方向指令与 930D 本体历史经 MLP <code>[2048,1024,512,256]→32D tanh</code>；</li>
+                <li><strong>特权跟踪器编码器 $E_\theta^m(g_t)$（仅训练期）</strong>：编码未来参考动作 → 32D tanh，为共享解码器保驾护航；</li>
+                <li><strong>共享解码器 $D_\theta(z_t, h_t)$（部署保留）</strong>：<code>[2048,1024,512,256]→29D</code> 关节目标，导出单一 ONNX 50 Hz 闭环运行（零参考、零 WM）。</li>
+              </ul>
+            </li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>组件</th><th>网络结构</th><th>训练期角色</th><th>部署去留</th></tr></thead>
+    <tbody>
+      <tr><td>48 探针地形 WM $f_\omega$</td><td><code>3×2048</code> LN+GELU MLP</td><td>8 步拟合 + 32 步想象（触箱 8 步误差仅 0.37 cm）</td><td>部署移除</td></tr>
+      <tr><td>特权跟踪编码器 $E_\theta^m$</td><td><code>[2048,1024,512,256]→32D</code></td><td>50% 环境稳住共享解码器并提供 <code>sg(z^m)</code> 对齐靶</td><td>部署移除</td></tr>
+      <tr><td>视觉编码器 $E_\theta^v$</td><td>3 层 CNN (16-32-64→128D) + 4 层 MLP (→32D)</td><td>50% 环境消费 $58\times 87$ 深度图端到端 BPTT</td><td><strong>部署保留 (50 Hz)</strong></td></tr>
+      <tr><td>共享解码器 $D_\theta$</td><td><code>[2048,1024,512,256]→29D</code></td><td>跨跟踪与视觉共享同一全身运动原语流形</td><td><strong>部署保留 (50 Hz)</strong></td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p><strong>核心几何表示——48 个身体中心 3D 地形探针 $\phi(s_t) \in \mathbb{R}^{192}$</strong>：在 Unitree G1 全部碰撞球心与胶囊端点布设 $P=48$ 个探针，每步由 FK 与已知静态长方体地形（每环境 $\le 16$ 盒）解析计算有符号距离 $d_p$ 与距离衰减的机体系法向（截断半径 $\rho=0.25\,\mathrm{m}$）：</p>
+          <div class="math-block">
+            $$c_p = \mathrm{clip}\!\left(\frac{d_p}{\rho}, -1, 1\right),\qquad \bm{f}_p = \Big[\,c_p,\;\mathrm{clip}(1-c_p, 0, 1)\,R(s)^\top \bm{n}_p\,\Big] \in \mathbb{R}^4$$
+          </div>
+          <p>相比 2.5D 高程图，3D 刚体探针完整刻画垂直墙面、箱侧撑手与躯干滚翻接触几何，同时保持严格的局部 <code>SE(2)</code> 不变性。</p>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>输入通道</th><th>精确规格</th><th>延迟 / 噪声 / 坐标系</th></tr></thead>
+    <tbody>
+      <tr><td>单视角深度图 $I_t$（部署）</td><td><strong>$58\times 87$</strong> (5,046 px)，裁剪 $[0.3, 3.0]\text{ m}$</td><td><strong>延迟 3–4 步 (60–80 ms)</strong>，含自身胶囊遮挡、$\pm 3\text{ cm}$ 噪声、空洞与外参扰动</td></tr>
+      <tr><td>离散方向指令 $c_t$（部署）</td><td><strong>15D one-hot</strong>（12 有效指令）</td><td>站立 / 走与跑×(直行/$\pm 45^\circ$/$\pm 90^\circ$) / 后退</td></tr>
+      <tr><td>本体历史 $h_t$（部署）</td><td>10 帧 × 93D = <strong>930D</strong></td><td>29 $q$ + 29 $\dot{q}$ + 3 $\omega$ + 3 $g$ + 29 $a_{t-1}$（<strong>不含 <code>v_b</code>，零里程计</strong>）</td></tr>
+      <tr><td>特权地形探针 $\phi(s_t)$（仅训练）</td><td>48 刚体点 × 4D = <strong>192D</strong></td><td>每步带梯度重算（不可截断，直接决定接触反力梯度）</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <ul>
+            <li><strong>50/50 单阶段联合训练</strong>：MuJoCo Warp 4,096 环境平分一半跑特权跟踪（不渲染深度图，省一半渲染开销）+ 一半跑深度视觉策略；32 步想象展开同样 50/50 划分。50/50 联合将达标速度提升 <strong>1.7×</strong>，并攻克 1.34 m 高墙滚翻（无跟踪器时 2/3 种子为 0/19，联合后 3/3 种子 $\ge 15/19$）。</li>
+            <li><strong>渲染梯度截断 <code>I_t = sg[R(s_hat)]</code></strong>：切断策略梯度向深度渲染器反传，仅令梯度穿透 $f_\omega, \phi(\hat{s}_t), h_t$——<strong>训练提速 2.2×（1.9 h vs. 4.2 h）</strong>，而实测梯度夹角仅 <strong>&lt; 8°</strong>、幅值差 ≤ 2.3%！</li>
+            <li><strong>Muon + 数据集规模</strong>：所有 MLP 矩阵用 Muon（比 Adam 省 <strong>1.6–2.2×</strong> 迭代），深度 CNN 保持 Adam。基于 Amazon FAR 开源 PHP 拓展构建 <code>php5</code>（296 条）与 <strong><code>parkour16</code>（1,618 条 / 6.8 h，16 类障碍 + 508 复合赛道）</strong>。单张 RTX PRO 6000 仅需 <strong>1.3–1.6 h（PHP5）/ 6.9–7.6 h（Parkour16）</strong>。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p>跟踪回报沿用 SuperMimic 全身参考指数核 + 软存活 + 终端特权 Critic（<strong>全程无显式速度跟踪奖励</strong>，却自发涌现 3.7–6.3% 极低稳态速度误差）；视觉想象轨迹叠加<strong>单向潜空间对齐损失</strong>防止训练后期共享解码器流形被拉扯崩坏：</p>
+          <div class="math-block">
+            $$\mathcal{L}_{\text{align}} = \frac{\beta}{d}\big\|z_t^v - \mathrm{sg}(z_t^m)\big\|_2^2 \qquad (\beta = 0.1,\; d = 32), \qquad \max_\theta\; J(\theta) - \mathcal{L}_{\text{align}}$$
+          </div>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>碾压多阶段蒸馏与单阶段 PPO</strong>：PHP5 单卡 <strong>1.3–1.6 GPU-h 拿下 40/40（100%）</strong>，彻底击败复现 PHP（40.8 GPU-h 仅 ~27/40）；Parkour16 仅 <strong>7.6 GPU-h 斩获 166.7/185（最佳种子 173/185）</strong>，而 DAgger &lt;130、Model-Free/Model-Based PPO 均 <strong>≤ 2/185</strong>。</li>
+            <li><strong>48 探针物理精度与轻尾接触梯度</strong>：触箱 8 步根误差仅 <strong>0.37 cm</strong>（高程图 0.58 cm、无地形 1.10 cm）；32 步接触下真实物理有限差分梯度 99 分位范数达中位数 <strong>346×</strong>，神经 WM 则被平滑在 <strong>6.6×</strong> 同时保持短时余弦 0.87–0.99。</li>
+            <li><strong>强泛化与跨 4 引擎零样本</strong>：99 条<strong>未见障碍组合对</strong>整条通关率 <strong>82.0%</strong>；单 ONNX 零样本跨 MuJoCo Warp (173) → MuJoCo CPU (165.7) → Genesis (157.3 / 原生 Madrona 154.3) → Isaac Sim PhysX (138.3 / 原生 RTX 135.0，原生相机仅掉 1.6–1.8 pp)。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>对比方法 / 跨引擎验证</th><th>PHP5 (/40)</th><th>Parkour16 (/185)</th><th>单卡训练耗时</th></tr></thead>
+    <tbody>
+      <tr><td>PHP（多阶段 5 教师 + DAgger 复现）</td><td>~27 / 40</td><td>DAgger &lt; 130 / 185</td><td>40.8 GPU-h (PHP5)</td></tr>
+      <tr><td>单阶段 Model-Free / Model-Based PPO</td><td>—</td><td><strong>≤ 2 / 185</strong></td><td>20.8 h / 11.2 h</td></tr>
+      <tr><td><strong>SuperVisualMimic (MuJoCo Warp)</strong></td><td><strong>40 / 40 (100%)</strong></td><td><strong>166.7 / 185（最高 173）</strong></td><td><strong>1.3–1.6 h / 7.6 h</strong></td></tr>
+      <tr><td>跨引擎零样本（Seed 2: CPU / Genesis / PhysX）</td><td>—</td><td>165.7 / 154.3 / 135.0</td><td>原生视觉掉点仅 1.6–1.8 pp；PhysX 物理掉 14.8 pp</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>单阶段单卡数小时炼成 16 技能高速人类级视觉跑酷，彻底省去数十小时多阶段教师-学生蒸馏。</li>
+              <li>部署期零参考动作、零 LiDAR、零 <code>v_b</code> 速度估计、零里程计，仅凭单颗低分辨率延迟深度图即可闭环起跳翻越。</li>
+              <li>Apache-2.0 全量开源（含数据集脚本、基线复现与浏览器实时 MuJoCo 交互演示）。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>截至 2026-12 尚未发布真实 Unitree G1 物理硬件实测，且跨 Isaac Sim PhysX 掉点 14.8 pp 暴露接触刚度敏感性。</li>
+              <li>世界模型不含显式接触力建模，1.34 m 高墙滚翻与高速撑箱直接上真机硬件冲击风险极高。</li>
+              <li>地形仅支持 ≤16 个长方体（不含悬空钻越或细窄直梯），仅响应 12 类离散方向，单帧前向深度无视觉记忆且单构型绑定 G1。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>与 Unitree G1 + 头戴 RealSense D435i 原生高度匹配（尚待真机实测）</strong>：部署仅需单颗 $58\times 87$ 深度相机（容忍 60–80 ms 延迟与 3 cm 噪声）+ 10 帧 93D 纯本体（不含 <code>v_b</code>）。但对无深度的纯单目 RGB 平台不直接适用，且上真机前建议补齐类似 <a href="ch14.html">TGI</a> 的接触冲击力惩罚。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">Super Visual Mimic: Learning Perceptive Humanoid Control in Hours</span>
+              <span class="oss-badge oss-full">● arXiv 论文</span>
+            </div>
+            <a class="repo-card-url" href="https://arxiv.org/abs/2612.23596" target="_blank" rel="noopener">https://arxiv.org/abs/2612.23596 ↗</a>
+            <p class="repo-card-desc">详述 48 探针地形世界模型、50/50 联合训练、<code>sg[R]</code> 梯度夹角与跨 4 引擎验证（主页含浏览器演示：supervisualmimic.github.io）。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">SuperVisualMimic/SuperVisualMimic (Apache-2.0 全量开源)</span>
+              <span class="oss-badge oss-full">● Apache-2.0 完整开源</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/SuperVisualMimic/SuperVisualMimic" target="_blank" rel="noopener">https://github.com/SuperVisualMimic/SuperVisualMimic ↗</a>
+            <p class="repo-card-desc">包含 MuJoCo Warp 完整训练代码、<code>uv run svm download</code> 一键下载 <code>php5/parkour16</code> 数据与全部基线复现；真机 G1 结果标注 Coming soon。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch14.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 14 章 TGI：地形接地想象可微世界模型感知运控</span>
+          </a>
+          <a href="ch16.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 16 章 ACP：基于注意力多接触规划的复杂地形全身机动</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 17 章 ATLAS：单人类视频双速测试时自适应智能体线束：UC Berkeley / NVIDIA ASPIRE / HKU / Stanford — 绕过 VLA 数据墙的 Fast+Slow 边试边学系统 | 《运控》人形机器人全身运动控制指南">
+  <title>第 17 章 ATLAS：单人类视频双速测试时自适应智能体线束 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch17.html" class="active">第17章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">接触规划与大一统</a> / 第 17 章
+          </div>
+          <h1>第 17 章 ATLAS：单人类视频双速测试时自适应智能体线束</h1>
+          <div class="chapter-epigraph">
+            彻底跳过需百条真机遥操的 System 1（VLA/WAM）：仅凭 1 段人类视频 + 1 句自然语言，在冻结 VLM 与冻结 System 0 之间架设 Fast 50 Hz 可微 MBRL + Slow 统计检验反思线束，在真机原地试错自我进化。
+            <cite>—— UC Berkeley · NVIDIA ASPIRE · HKU · Stanford (CoRL 2026 Workshop Best Demo)</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">接触规划与大一统</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">零机器人示教任务编译 + Fast 50 Hz 在线可微 MBRL / 无传感器导纳力环 + Slow 统计回放反思</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">冻结 System 0 控 29-DoF 至手腕（可插拔 6 款底座）；4 类末端（Dex3/夹爪/刚性掌/白板笔）独立旁路；50 Hz</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-paper">○ 论文与主页公开（核心源码未开源；默认底层 ScaleBFM 已开源）</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://arxiv.org/abs/2611.39194" target="_blank" rel="noopener">论文 ↗</a>
+            <a class="quick-pill-link" href="https://github.com/zengweishuai/ScaleBFM" target="_blank" rel="noopener">默认开源底层底座 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>Fast 52D/67D 张量、5 成员 $2\times 64$ 集成与精确事后目标增强、无传感器 7 关节力矩导纳力控公式、Slow McNemar/Holm 统计检验以及 SIMPLE 87/90 与 6 款 System 0 横评均取自论文 <code>arXiv:2611.39194</code>；经 Web 核查，核心线束源码尚未开源（仅默认 System 0 <code>ScaleBFM</code> 开源）。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>ATLAS（Agentic Test-time Learning and Adaptation System）</strong>（CoRL 2026 Workshop Best Demo Award）提出了一条极具颠覆性的系统路线：<strong>既然底层 System 0 全身跟踪器与顶层 System 2 多模态大模型已高度成熟，能否彻底砍掉需数百条真机遥操的 System 1（VLA/WAM），仅凭 1 段人类演示视频 + 1 句自然语言就在真机原地边试边学？</strong></p>
+          <ul>
+            <li><strong>攻克直接重定向的三大硬伤</strong>：① 物体位置/尺寸与演示不同导致抓空；② 跨构型与真机动力学失配令冻结 System 0 在接触前遗留 <strong>2.4–9.5 cm</strong> 系统性末端误差；③ 纯位置跟踪器无法做白板书写等恒力接触任务。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <p>ATLAS 将算力清晰切分为<strong>局域网外部 PC（低频异步感知 &amp; 双速学习）</strong>与<strong>机载 Jetson Orin NX（50 Hz 硬实时闭环）</strong>：</p>
+          <ul>
+            <li><strong>一次性任务编译（14–82 s）</strong>：人视频经 GVHMR + GMR 重定向至 G1；冻结 System 2（默认 <strong>Claude Opus 5.5</strong>，3 次独立调用一致性校验）输出严格受限的 <strong>8 字段闭词汇表规范</strong>（物体、接触特征、闭合方向/力度、终点状态）。</li>
+            <li><strong>外部 PC 异步栈</strong>：<strong>SAM 3</strong> 开放词汇分割头戴 RGB-D 定位 3D 接触点 $p^\star$（白板法向 8 Hz 拟合）；<strong>MotionBricks</strong> 规划接近行走；<strong>Qwen3-VL-4B</strong> + 几何抬升做进度裁判；后台运行 Fast MBRL 拟合与 Slow 离线统计反思（~61–69 s/轮）。</li>
+            <li><strong>机载 50 Hz 实时环</strong>：Attempt Frame 支撑腿 FK 里程计 + 轨迹平移 $n_t = c_t^{\text{ref}} + \alpha_t(p^\star - c_\tau^{\text{ref}})$ → <strong>Fast Actor $\pi_\phi$（<code>2×64 MLP</code>）</strong>输出有界增量 $\Delta u_t \le 5\,\mathrm{mm/step}$ → 可选<strong>正交无传感器表面力控层</strong> → <strong>冻结 System 0</strong>（默认 ScaleBFM，即插即用验证 Anchor 1 / Metatron / SONIC / CHIP / HERO 6 款）控 29-DoF，4 类末端执行器（Dex3 / 二指夹爪 / 刚性掌 / 白板笔）走独立旁路。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>层级与运行节点</th><th>核心模块与模型规格</th><th>运行频率 / 触发周期</th></tr></thead>
+    <tbody>
+      <tr><td>任务编译（外部 PC）</td><td>GVHMR + GMR + Claude Opus 5.5（3 次一致性校验 8 字段规范）</td><td>每任务离线 1 次（14–82 s）</td></tr>
+      <tr><td>Fast System（PC 训 / Orin 跑）</td><td>5 集成 <code>2×64</code> SiLU 动力学（配固定随机先验）+ <code>2×64</code> Actor</td><td>Orin 50 Hz 闭环；每次非摔尝试后 PC 更新</td></tr>
+      <tr><td>正交表面力控（Orin 可选）</td><td>切向 Fast MBRL + 法向 <strong>7 关节 PD 力矩力观测器</strong> (RMS 0.5 N) + 导纳环</td><td>Orin 50 Hz（白板写字）</td></tr>
+      <tr><td>Slow System（外部 PC 环外）</td><td>VLM 审阅历史帧改写 SAM 3 短语 / 裁判 + <strong>留出帧统计检验门控</strong></td><td>控制环外异步 ~61–69 s/轮</td></tr>
+      <tr><td>冻结 System 0（Orin NX）</td><td>ScaleBFM / Anchor 1 / Metatron / SONIC / CHIP / HERO (29-DoF)</td><td>Orin 50 Hz 冻结前向</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>Fast System 把 SuperMimic 的多步可微世界模型与 BPTT 思想<strong>巧妙降维搬到了真机 3D 肩部相对命令空间</strong>：将 FK 末端分解为 $c_t = b_t + h_t$，把肩部轨迹 $b_t$ 视为已知外生量，只预测肩相对末端增量 $\Delta\hat{h}_{t+1}$，让模型在 5 次试探后就能极速收敛：</p>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>Fast System 网络</th><th>精确张量维度</th><th>构成与安全限幅</th></tr></thead>
+    <tbody>
+      <tr><td>动力学集成 $f_\psi$</td><td><strong>52D</strong> → $\Delta\hat{h}_{t+1}\in\mathbb{R}^3$</td><td>相位 $\phi_t$ (1) + $h_t$ (3) + $\Delta h_t$ (3) + <strong>历史 9 帧命令 (27) + 未来 6 帧命令 (18)</strong></td></tr>
+      <tr><td>修正策略 Actor $\pi_\phi$</td><td><strong>62D (2轴) / 67D (3轴)</strong> → $\Delta u_t$</td><td>52D $z_t$ + 显式前瞻误差 $n_{t+k}-c_t\;(k\in\{0,5,10\})$ + 已生效/在途修正 $u_{\text{applied}}, u_{\text{inflight}}$</td></tr>
+      <tr><td>物理限幅护栏</td><td>步进 $\le 5\text{ mm/step}$</td><td>累积偏置向前 $\le 12\text{ cm}$、左右 $\pm 15\text{ cm}$、向下 $\le 5$–$10\text{ cm}$；闭合后 $\ge 10$ 步归零</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <ul>
+            <li><strong>Fast System（在线可微 MBRL，每会话从零冷启动）</strong>：先跑 5 次高斯激励（$\sigma=2\,\mathrm{mm/step}$）Warm-up 采集辨识数据；此后每次非摔倒尝试后（即便抓取失败）在外部 PC 跑 300 步 Adam 用<strong>多步自由滚动开环自回归损失</strong> + 真机增益先验 $\mathcal{N}(1,1)$ 拟合 $f_\psi$；再用<strong>精确事后目标增强（Exact Hindsight Goal Augmentation）</strong>（目标偏移 $+d$ 时命令同步 $+\alpha_t d$、历史修正反向 $-\alpha_t d$，总指令零误差不变，1 条真机轨迹精确复用为任意位置样本）沿孪生计算图（含单边饱和、延迟与防地板反射）跑 200 步 BPTT 更新 $\pi_\phi$。</li>
+            <li><strong>Slow System（环外统计验证防火墙）</strong>：VLM 提出 2–3 条候选 SAM 3 短语或成功判据，在新干净会话中确定性回放所有留出历史帧——仿真须通过 <strong>Exact McNemar 检验（Holm 校正 $p &lt; 0.05$）</strong>显著提召回且误检不升，真机须净有效检出严格上升或裁判假阳性不增、总误判严格下降，才允许热上线。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p><strong>1. Fast System Hold-Only 奖励</strong>（无需物体真值与成功标签，伸手阶段零位置罚，仅接触前悬停 Hold 阶段计分）：</p>
+          <div class="math-block">
+            $$r_t = -\frac{\|n_t - \hat{c}_t\|^2}{(2\,\mathrm{cm})^2} - 0.1\left\|\frac{\Delta u_t}{r_{\max}}\right\|^2$$
+          </div>
+          <p><strong>2. 正交无传感器表面力控环（白板书写）</strong>：法向压深按 7 关节 PD 力矩反推接触力 $F_t$ 与目标 $F^\star=2\,\mathrm{N}$ 做分段导纳调节（未接触 $F_t\le 0.95\,\mathrm{N}$ 以 $1\,\mathrm{mm}$ 前探、超 $4\,\mathrm{N}$ 回退，并跨尝试更新分段压深先验 $\bar{x}_k$ 限幅 $\pm 3\,\mathrm{cm}$）：</p>
+          <div class="math-block">
+            $$\bm{n}_t^{\text{cmd}} = \bm{n}_t + \bm{u}_t^{\parallel} + \big(\bar{x}_{k(t)} + w_t x_t\big)\bm{\nu}$$
+          </div>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>SIMPLE 基准单人类视频击败百示教 VLA</strong>：仅 1 段共享人类视频斩获 <strong>87/90 (96.7%)</strong>（XMovePick 29/30、XMoveBendPick 28/30、BendPick 30/30），力压每任务 100 条机器人示教微调的 $\Psi_0$ (84/90)、ACT (82/90)、DreamZero (57/90)、GR00T N1.6 (56/90) 与 $\pi_{0.5}$ (41/90，复合弯腰移动拾取 0/30)。</li>
+            <li><strong>G1 真机多任务全栈闭环</strong>：地面拾取单次成功率由 25.0% 提至 <strong>63.3%</strong>（<strong>5 次原地重试达 100% / 36/36</strong>）；投掷入桶 <strong>11/11</strong>；三尺寸搬箱 <strong>17/20 (85%)</strong>；10 分钟一镜到底白板连续 6 轮写完整 <code>"atlas"</code>（面内误差 $15.8\to \mathbf{2.5\,\mathrm{mm}}$，无力传感器贴板率 <strong>84%</strong> 持平真值传感器 83%）；并自主下室外楼梯捡薯片袋返程与开玻璃柜门。</li>
+            <li><strong>跨 6 款 System 0 即插即用大考</strong>：柜门拉动 Hold 误差全员从 2.4–7.5 cm 压至 <strong>0.18–2.84 cm</strong>，其中配 <strong>Anchor 1 表现最佳（开门 60/60、误差 1.8 mm；抓苹果 18/20、误差 7.6 mm）</strong>。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>基准 / 对比项</th><th>ATLAS (仅 1 段人类视频)</th><th>代表基线对照</th></tr></thead>
+    <tbody>
+      <tr><td>SIMPLE 三项任务总分 (/90)</td><td><strong>87 / 90 (96.7%)</strong></td><td>$\Psi_0$ 84 · ACT 82 · GR00T N1.6 56 · $\pi_{0.5}$ 41 (每任务 100 示教)</td></tr>
+      <tr><td>Unitree G1 真机地面拾取（3 物 × 20）</td><td>单次 <strong>63.3%</strong> · 5 次重试 <strong>100%</strong></td><td>无纠偏 25.0% · 常偏置 48.3% · RLS 38.3%</td></tr>
+      <tr><td>Slow 统计反思（真机 180 留出帧）</td><td>短语召回 18.9% → <strong>78.3%</strong> · 假阳性 42% → <strong>14%</strong></td><td>Holm 校正 $p &lt; 0.05$ 严格门控</td></tr>
+      <tr><td>跨 6 款 System 0 柜门误差</td><td><strong>Anchor 1: 0.18 cm (60/60)</strong> · ScaleBFM 59/60</td><td>无 Fast 前误差 2.4–7.5 cm；SONIC 53/60</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>零机器人示教、零离线任务训练，以单段人类视频和双速测试时自适应绕过重型 VLA 数据墙。</li>
+              <li>Fast 3D 命令可微 MBRL + 精确事后目标增强跨 6 款 System 0 普适收敛；无传感器力控打开表面作业新维度。</li>
+              <li>Slow System 引入精确统计检验离线回放防火墙，可解释且可靠地抑制 VLM 幻觉。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>Fast 模型按会话/步骤从零冷启动（必经 5 次 warm-up），尚无跨任务记忆复用；单视频高度泛化硬截断于 $\pm 15$–$20\text{ cm}$。</li>
+              <li>强依赖外部局域网 PC 与顶级闭源 VLM（换开源 Qwen3-VL-32B 搬箱从 75% 跌至 20%）；Slow 每轮 61–69 s。</li>
+              <li>外生肩部假设在重负载强惯性下受限；无自主防摔自愈；单次抓取 63% 依赖重试，且核心线束源码尚未开源。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>50 Hz 控制环纯本体，但系统级强依赖头戴 RGB-D + 外置 PC</strong>：机载 Orin NX 仅需编码器+IMU 即可跑完 FK 里程计、Fast Actor、无传感器关节力矩力控与 System 0；但目标 3D 锚定 $p^\star$、8 Hz 白板法向拟合、SAM 3 与双速后台学习均依赖<strong>头戴 RealSense RGB-D + 外部局域网 PC</strong>，且零外部动捕、零 LiDAR、零腕力传感器。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">ATLAS: Agentic Harness for Whole-Body Intelligence from Human Video</span>
+              <span class="oss-badge oss-paper">○ CoRL 2026 Best Demo</span>
+            </div>
+            <a class="repo-card-url" href="https://arxiv.org/abs/2611.39194" target="_blank" rel="noopener">https://arxiv.org/abs/2611.39194 ↗</a>
+            <p class="repo-card-desc">完整披露 Fast/Slow 双速公式、无传感器白板力控与 6 款 System 0 底座横评（主页：atlas-humanoid.github.io）。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">ScaleBFM (ATLAS 默认 System 0 开源底座)</span>
+              <span class="oss-badge oss-partial">◐ 底层 S0 开源 · 线束未放</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/zengweishuai/ScaleBFM" target="_blank" rel="noopener">https://github.com/zengweishuai/ScaleBFM ↗</a>
+            <p class="repo-card-desc">ATLAS 核心线束代码暂未公开；其默认 System 0 底座 ScaleBFM 及排第一的备选底座 Anchor 1 部署栈均已公开。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch16.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 16 章 ACP：基于注意力多接触规划的复杂地形全身机动</span>
+          </a>
+          <a href="ch18.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 18 章 SparseToBody：智能体稀疏全身控制与多机操作自动编译</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

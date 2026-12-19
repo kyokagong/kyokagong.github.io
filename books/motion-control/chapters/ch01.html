@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 1 章 MPC：模型预测控制（OCS2 / acados）：基于显式动力学与物理约束的有限时域滚动在线最优控制 | 《运控》人形机器人全身运动控制指南">
+  <title>第 1 章 MPC：模型预测控制（OCS2 / acados） | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch01.html" class="active">第1章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">经典与仿真</a> / 第 1 章
+          </div>
+          <h1>第 1 章 MPC：模型预测控制（OCS2 / acados）</h1>
+          <div class="chapter-epigraph">
+            每个控制周期都以当前估计状态为起点，在显式摩擦锥、压力中心与力矩边界内实时求解未来有限时域的最优轨迹，仅执行第一步并高频滚动重规划。
+            <cite>—— MIT Underactuated Robotics / ETH RSL (OCS2) / Freiburg &amp; KU Leuven (acados)</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">经典与仿真</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">在线最优控制（QP / SQP-RTI / iLQR / DDP / MPPI）</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">质心 6-DoF 动量 + 接触力（20–500 Hz）→ WBC 逆动力学全关节（200–1000 Hz）</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-full">● 完整开源（成熟工程栈）</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://github.com/leggedrobotics/ocs2" target="_blank" rel="noopener">开源框架 ↗</a>
+            <a class="quick-pill-link" href="https://github.com/acados/acados" target="_blank" rel="noopener">开源求解器 ↗</a>
+            <a class="quick-pill-link" href="https://underactuated.mit.edu/trajopt.html" target="_blank" rel="noopener">经典教程 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>数学框架取自 MIT Underactuated Robotics 与经典足式控制文献；求解器特性、实时频率与开源接口均已对照 <code>leggedrobotics/ocs2</code> 与 <code>acados/acados</code> 官方仓库核验。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>模型预测控制（Model Predictive Control, MPC）</strong>是机器人控制栈中最经典的<strong>有模型在线优化范式</strong>。与“离线训练一个端到端神经网络策略，部署期直接前向查表”的学习路线截然不同，MPC 在每一个控制周期都会读取最新状态估计 $\hat{x}_t$，基于显式物理动力学方程在未来有限时域 $N$ 内实时求解一个带约束的最优控制问题（OCP），只向执行器下发最优序列的第一步 $u_t = u_0^*(\hat{x}_t)$，并在下一周期根据新反馈重新滚动求解。</p>
+          <p>它主要解决两类传统反应式控制难以攻克的难题：</p>
+          <ul>
+            <li><strong>多物理约束的显式前瞻协同</strong>：人形机器人行走、蹲起与推拉必须同时满足关节限位、电机速度-力矩包络、足底压力中心（CoP）不翻边、库仑摩擦锥不打滑以及接触时序切换；MPC 能在动作发生前提前调节质心与动量。</li>
+            <li><strong>零数据依赖与强可解释闭环</strong>：不依赖海量人类动捕数据或黑盒奖励调参，约束触发与求解残差均可直接诊断。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <p>经典人形 MPC 并非单一网络，而是由低频规划到高频伺服的多层实时控制栈组成。由于全刚体浮动基动力学 $M(q)\ddot{q} + h(q,\dot{q}) = S^\top \tau + J_c(q)^\top \lambda$ 在高维接触切换下直接求解非线性规划（NLP）计算开销巨大，工程上最主流的方案是<strong>质心动力学（Centroidal Dynamics）MPC + 高频全身控制（WBC QP）</strong>的分层解耦：</p>
+          <div class="math-block">
+            $$m\ddot{c} = \sum_i f_i + mg, \qquad \dot{L}_c = \sum_i (r_i - c) \times f_i + \tau_i$$
+          </div>
+          <p>其中 MPC 仅优化质心位置 $c$、质心角动量 $L_c$ 与各支撑接触点的接触力/力矩 $(f_i, \tau_i)$；下游 200–1000 Hz 的全身控制 QP 再结合完整刚体模型与任务优先级，将 MPC 输出映射为全部执行关节的力矩或位置指令（可自然纳入双臂与末端执行器任务）。</p>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>控制层级</th><th>典型运行频率</th><th>核心输入</th><th>核心输出 / 职责</th></tr></thead>
+    <tbody>
+      <tr><td>步态与接触调度器（Mode Scheduler）</td><td>10 – 50 Hz</td><td>期望速度 / 路点指令</td><td>未来接触模式时序（哪只脚在何时支撑/摆动）</td></tr>
+      <tr><td>质心 / 全身 MPC（OCS2 / acados）</td><td>20 – 200 Hz<br>（acados 简化模型 100–500 Hz）</td><td>当前估计状态 $\hat{x}_t$、参考轨迹、接触时序</td><td>最优 CoM 轨迹、动量、接触力 $f_i$ 与足端轨迹</td></tr>
+      <tr><td>全身控制 WBC（逆动力学 QP）</td><td>200 – 1000 Hz</td><td>MPC 期望动量/接触力 + 全身运动学任务</td><td>满足摩擦锥与力矩限幅的全关节力矩 $\tau$ 或加速度 $\ddot{q}$</td></tr>
+      <tr><td>底层电机伺服环</td><td>1 – 10 kHz</td><td>关节力矩 / 位置 / 速度目标</td><td>电流闭环驱动执行器</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>MPC 没有“训练期特权状态”的概念，其每个控制周期直接消费部署端状态估计器输出的当前全状态初值 $x_0 = \hat{x}_t$ 与未来 $N$ 步参考：</p>
+          <ul>
+            <li><strong>坐标系语义</strong>：通常在<strong>世界/里程计坐标系（Global / Odometry Frame）</strong>中构建浮动基与支撑足位置约束，便于直接施加静态地面高度与摩擦锥限制。</li>
+            <li><strong>前瞻视界</strong>：每周期接收未来 $N$ 步参考轨迹 $r_{0:N-1}$ 与接触模式调度表（Mode Schedule）。</li>
+            <li><strong>外感知扩展</strong>：基础运动 MPC 仅需本体状态估计；跨地形与避障场景需外接高程图凸落脚点区域或环境 SDF 碰撞约束。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>输入通道</th><th>典型维度 / 物理含义</th><th>来源模块</th><th>关键敏感点</th></tr></thead>
+    <tbody>
+      <tr><td>状态初值 $\hat{x}_t$</td><td>浮动基 6-DoF 位姿/速度 + 质心动量 $h_{\text{com}}\in\mathbb{R}^6$ + 关节角 $q_j$</td><td>IMU + 编码器 + 足底接触 EKF / 广义动量观测器</td><td>基座线速度漂移或误判触地会导致 QP/NLP 瞬间不可行</td></tr>
+      <tr><td>决策控制量 $u_k$</td><td>各接触点 3D/6D 接触力 $f_i\in\mathbb{R}^{3n_c}$ + 关节速度 $\dot{q}_j$</td><td>优化器在线迭代变量</td><td>需与电机速度-力矩包络曲线匹配</td></tr>
+      <tr><td>参考与接触时序</td><td>未来 $N$ 步参考 $r_{0:N-1}$ + 支撑相位切换时间表</td><td>上层速度/路径规划器</td><td>固定步态时序限制大扰动下的非周期自发跨步</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <p>MPC 不需要离线 GPU 集群训练，其核心挑战在于<strong>毫秒级硬实时数值求解</strong>：</p>
+          <ul>
+            <li><strong>线性 MPC → 凸 QP</strong>：线性化动力学配二次代价与线性不等式，转化为严格凸二次规划 $\min_U \frac{1}{2}U^\top H U + f^\top U,\; G U \le w + E x_0$，可在微秒至毫秒级保证全局最优。</li>
+            <li><strong>非线性 MPC（NMPC）主流算法</strong>：<strong>SQP-RTI（Real-Time Iteration）</strong>（每周期仅跑 1 次 SQP 迭代配合热启动换取百赫兹闭环）、<strong>iLQR / DDP / SLQ</strong>（沿轨迹二次展开代价与一次展开动力学，反向 Riccati 递推同时得到前馈与局部反馈增益）、内点法（IPM）以及无导数并行采样法（MPPI / CEM）。</li>
+            <li><strong>五大硬实时工程技巧</strong>：① <strong>Warm Start</strong> 将上周期解前移一格 $\tilde{u}_k = u_{k+1}^*$；② <strong>Multiple Shooting（多重射击）</strong>把各节点状态作为决策变量改善不稳定系统条件数；③ <strong>Partial Condensing</strong> 压缩稀疏块结构 QP（<code>acados</code> + <code>HPIPM</code>/<code>BLASFEO</code>）；④ <strong>自动微分与代码生成</strong>（CasADi / CppAD / acados 自包含 C 代码）；⑤ <strong>安全后备（Fallback）</strong>在超时或 KKT 发散时切换上一步可行解或站立控制器。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p>MPC 的优化目标由有限时域最优控制问题（OCP）显式定义：</p>
+          <div class="math-block">
+            $$\begin{aligned}
+            \min_{x_{0:N},\,u_{0:N-1}}\quad & \sum_{k=0}^{N-1}\ell(x_k,u_k,r_k)+V_f(x_N)\\
+            \text{s.t.}\quad & x_0=\hat{x}_t,\quad x_{k+1}=f(x_k,u_k),\\
+            & g(x_k,u_k)\le 0,\quad h(x_k,u_k)=0,\quad x_N\in\mathcal{X}_f
+            \end{aligned}$$
+          </div>
+          <p>其中阶段代价 $\ell$ 惩罚姿态误差、速度误差、控制能耗与接触力突变；终端代价 $V_f$ 与终端集合 $\mathcal{X}_f$ 用于保障递归可行性与闭环稳定性。工程中必须严格处理三类核心物理约束：</p>
+          <ul>
+            <li><strong>线性化库仑摩擦锥</strong>：$|f_x|\le \mu f_z,\; |f_y|\le \mu f_z,\; f_z\ge 0$。</li>
+            <li><strong>压力中心（CoP）支撑多边形</strong>：约束足底合力作用点位于脚掌几何边界内，防止边缘翻转。</li>
+            <li><strong>软约束松弛（Slack）</strong>：对电机力矩硬限幅 $|\tau|\le \tau_{\max}(\dot{q})$ 保持硬约束，对碰撞或参考状态边界引入松弛变量 $g(x,u)\le s,\; s\ge 0,\; J \leftarrow J + \rho\|s\|_1$（OCS2 亦支持增广拉格朗日与 Relaxed Barrier）以防传感器微噪诱发无解。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>极速嵌入式求解</strong>：<code>acados</code> 结合 SQP-RTI、HPIPM 与 BLASFEO 代码生成，在简化质心模型上单次求解可低于 <strong>1 ms</strong>，闭环可达 <strong>100–500 Hz</strong>。</li>
+            <li><strong>工业级足式/人形闭环框架</strong>：ETH RSL 开源的 <code>OCS2</code> 原生集成 Pinocchio、CppAD、SLQ/SQP/IPM、切换系统接触调度（Switched-System Mode Schedule）及 ROS/ROS 2 实时 MRT 接口，长期作为 ANYmal 与多款双足/人形平台的基准栈。</li>
+            <li><strong>与现代学习范式的深度融合</strong>：滚动时域重规划思想正被直接吸收进新一代学习控制器中——例如 <a href="ch03.html">BeyondMimic</a> 的引导扩散、<a href="ch07.html">BFM-Zero</a> 的潜空间 DIAL-MPC 与 <a href="ch10.html">BeJEPA</a> 的冻结动力学在线精炼 <code>BeJEPA-MPC</code>。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>工具链 / 方案</th><th>典型求解算法</th><th>典型闭环频率</th><th>核心优势与适用定位</th></tr></thead>
+    <tbody>
+      <tr><td><code>acados</code>（C/Python/MATLAB）</td><td>SQP-RTI + HPIPM / BLASFEO + C 代码生成</td><td>100 – 500 Hz（简化模型 &lt; 1 ms）</td><td>极致低延迟嵌入式 OCP，需自行构建足式步态切换逻辑</td></tr>
+      <tr><td><code>OCS2</code>（ETH RSL, C++）</td><td>SLQ / DDP / iLQR / SQP / IPM</td><td>20 – 200 Hz（配 200–1000 Hz WBC）</td><td>原生支持切换接触系统、Pinocchio 质心模型、自碰撞与 ROS MRT</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>显式处理摩擦锥、压力中心（CoP）、关节/力矩限幅与碰撞避障，安全边界清晰可控。</li>
+              <li>高度可解释：求解超时、约束饱和或 KKT 发散均可精确定位，不依赖黑盒调参。</li>
+              <li>零动捕数据与零 GPU 训练门槛，开箱即可处理精确力控与推拉约束任务。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>对物理建模误差（质量偏置、地面摩擦、接触弹性、通信延迟）系统性敏感。</li>
+              <li>全刚体 29-DoF 多接触切换 NLP 计算昂贵，难以在机载算力上硬实时求解。</li>
+              <li>简化质心模型常导致固定质心高度、持续屈膝与动作机械生硬，难以覆盖杂技/翻滚等非周期全身动作。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>板载可观性要求高</strong>：MPC 本身不要求外部视觉，但对高频、低漂移的<strong>浮动基线速度 $\hat{v}_b$、姿态与足底接触状态估计</strong>极度敏感（通常需 500 Hz 以上的 IMU + 关节编码器 EKF 或广义动量观测器）。一旦发生剧烈打滑或落地冲击导致接触状态误判，优化器极易在单步内报不可行。</p>
+          <p><strong>最佳定位</strong>：精确力控作业、机器人底层安全过滤器（Safety Filter），或与学习型全身策略组合形成“RL 负责敏捷行为 + MPC 负责外层约束兜底”的混合架构。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">OCS2 — Optimal Control for Switched Systems (ETH RSL)</span>
+              <span class="oss-badge oss-full">● 完整开源 (BSD-3)</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/leggedrobotics/ocs2" target="_blank" rel="noopener">https://github.com/leggedrobotics/ocs2 ↗</a>
+            <p class="repo-card-desc">C++ 切换系统最优控制工具箱，内置 SLQ/DDP/SQP/IPM、Pinocchio/URDF、质心模型、自碰撞接口与 ROS/ROS 2 实时 MRT，广泛用于 legged_control 腿式/人形控制栈。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">acados — Fast Embedded Nonlinear Optimal Control</span>
+              <span class="oss-badge oss-full">● 完整开源 (BSD-2)</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/acados/acados" target="_blank" rel="noopener">https://github.com/acados/acados ↗</a>
+            <p class="repo-card-desc">基于 CasADi + HPIPM + BLASFEO 的高速嵌入式 NMPC 求解器与自包含 C 代码生成工具链（官方文档：docs.acados.org）。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">MIT Underactuated Robotics: Trajectory Optimization &amp; MPC</span>
+              <span class="oss-badge oss-full">● 免费教材</span>
+            </div>
+            <a class="repo-card-url" href="https://underactuated.mit.edu/trajopt.html" target="_blank" rel="noopener">https://underactuated.mit.edu/trajopt.html ↗</a>
+            <p class="repo-card-desc">Russ Tedrake 经典在线教材，系统讲透直接配点、多重射击、LQR/iLQR 与滚动时域控制理论基础。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="../index.html#comparison-table" class="pager-link pager-prev">
+            <span class="pager-label">← 返回总览</span>
+            <span class="pager-title">《运控》首页与 19 算法横向对比</span>
+          </a>
+          <a href="ch02.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 2 章 Newton：GPU 并行与可微多求解器物理仿真引擎</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

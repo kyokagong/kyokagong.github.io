@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 14 章 TGI：地形接地想象可微世界模型感知运控：ETH RSL — 已知静态地形精确可微查询 + 接触脉冲世界模型 + 低支撑边缘梯度截断 | 《运控》人形机器人全身运动控制指南">
+  <title>第 14 章 TGI：地形接地想象可微世界模型感知运控 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch14.html" class="active">第14章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">可微世界模型</a> / 第 14 章
+          </div>
+          <h1>第 14 章 TGI：地形接地想象可微世界模型感知运控</h1>
+          <div class="chapter-epigraph">
+            世界模型只学局部 SE(2) 不变的机器人物理响应，地形几何、FPM 高程图块与双 LiDAR 体素全部交给精确可微静态查询——把可微世界模型正式带出平地，快 PPO 4.9–6.1×。
+            <cite>—— ETH Zürich Robotic Systems Lab (Matthias Heyrman &amp; Marco Hutter)</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">可微世界模型</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">地形接地可微世界模型（含接触脉冲雅可比）+ 静态地形精确可微查询 + 事件门控梯度截断 BPTT</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">Unitree G1 29-DoF (2.5D & 3D，0 手指) / ANYmal-D 12-DoF (3D 攀爬)；50 Hz 策略 / 200 Hz PD</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-full">● MIT 完整开源（四大子包 + MuJoCo Sim2Sim + ONNX）</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://arxiv.org/abs/2611.41771" target="_blank" rel="noopener">论文 ↗</a>
+            <a class="quick-pill-link" href="https://github.com/leggedrobotics/terrain-grounded-imagination" target="_blank" rel="noopener">官方代码仓库 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>四大子包架构、<code>hist=1</code> 源码实情、<code>ImpulseWorldModel</code> 升级至 G1 2.5D（含 CoP 力矩界限）、4 cm STE 高程图与 Warp 双 LiDAR 体素核均<strong>逐行核验自官方开源仓库 <code>leggedrobotics/terrain-grounded-imagination</code></strong>；与 PPO 的定量对比和真机实验取自论文 <code>arXiv:2611.41771</code>。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><a href="ch11.html">SuperMimic</a> 与 <a href="ch13.html">PartyMimic</a> 将平地动作跟踪加速了上千倍，但始终停留在平地或盲视策略。如果强行让神经网络去预测三维复杂地形与高维 LiDAR 视觉输入，误差会在几步内指数雪崩；同时，在稀疏梅花桩和断沟边缘，微小动作就能决定踩稳还是踩空，导致 32 步 BPTT 解析梯度与真实有限差分余弦相似度暴跌至 <strong>0.48</strong>、跌倒率翻倍。</p>
+          <p>ETH RSL 提出的 <strong>TGI（Terrain-Grounded Imagination）</strong>抓住“仿真静态地形在训练前完全已知”的第一性原理：<strong>世界模型只学局部 <code>SE(2)</code> 不变的机器人自身动力学，一切地形特征、感知图块、奖励与软终止全部通过精确可微静态地形查询实时算出！</strong></p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <ul>
+            <li><strong>局部 <code>SE(2)</code> 不变结构化 <code>ImpulseWorldModel</code>（<code>3×1024</code> SiLU+LN）</strong>：网络在外侧解析刚体积分 $\hat{\mathbf{p}}_{t+1}=\hat{\mathbf{p}}_t+H(\hat{R}_t)\Delta p,\; \hat{R}_{t+1}=\hat{R}_t\exp(\Delta\theta)$ 保持严格平移/航向不变性。源码核实：最新开源代码不仅 ANYmal-D（13 接触刚体），连 <strong>G1 2.5D 也已升级为预测双足 6D 接触力旋量的 <code>ImpulseWorldModel</code></strong>，并在前向公式中硬编码四条物理定律：
+              $$\hat{s}_{t+1}\ominus \hat{s}_t = \Delta_f(x) + B(x)\,J_c(s_t)^\top \hat{W}$$
+              ① 间隙门控接触概率 $\hat{c}_k = \sigma((\epsilon_c-\phi_k)/\kappa_c)\sigma(\ell_k)$；② 严格库仑摩擦锥 $\hat{\mathbf{F}}_k = \lambda_k(\mathbf{n}_k + \mu\tanh(\|\mathbf{t}_\perp\|)\hat{\mathbf{t}}_\perp)$；③ 开源 G1 独有足底压心（CoP）力矩界限 $(w, l, \mu_z)=(0.04, 0.093, 0.02)\,\mathrm{m}$；④ 可微 FK 精确接触雅可比 $J_c^\top W$。</li>
+            <li><strong>轻量部署策略</strong>：三个包均采用 <code>ELU MLP (512, 256, 128)</code> 且<strong>显式传入 <code>hist=1</code></strong>（无多帧本体堆叠，源码核实），配在线落脚点预测网 <strong>FPM</strong>（2.5D G1 &amp; ANYmal）或 3 层 2D CNN <strong><code>VoxelEncoder</code></strong>（3D G1，将 $40\times 32\times 32$ 占据体素压至 64D）。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>开源子包</th><th>机器人与自由度</th><th>世界模型形态</th><th>策略外感知接口</th></tr></thead>
+    <tbody>
+      <tr><td><code>tgi/</code> + <code>fpm/</code></td><td>Unitree G1 (29-DoF)</td><td><code>ImpulseWorldModel</code>（双足 6D 接触力 + CoP）</td><td>FPM 预测双脚落脚点 → 采样 102D 局部高程图块</td></tr>
+      <tr><td><code>tgi_g1_3d/</code></td><td>Unitree G1 (29-DoF)</td><td>3D 几何场 WM（83 接触点 × 4D 距离/法向）</td><td>前后双躯干 10 Hz LiDAR → $32\times 32\times 40$ 占据体素 → 64D CNN</td></tr>
+      <tr><td><code>tgi_anymal/</code></td><td>ANYmal-D (12-DoF)</td><td><code>ImpulseWorldModel</code>（13 接触刚体全接触力）</td><td>FPM 预测四足落脚点 → 108D 局部高程图块</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>TGI 构建了三代零参数可微地形查询引擎，在仿真采集与 32 步想象展开中完全共享：① <strong>2.5D <code>HeightMap</code> + STE</strong>（4 cm 网格，前向最近邻防窄梅花桩抹糊、反向双线性提供平滑梯度）；② <strong>3D <code>GeometryField</code></strong>（4 cm 柱体场先 <code>no_grad</code> 搜 $7\times 7$ 最近单柱体再带梯度解析求距，计算图缩 49×，叠加 5 cm 悬空 <code>StructureSDF</code>）；③ <strong>Warp 融合双 LiDAR 体素光追</strong>（单核求交静态网格 + 53 自身碰撞球直写 $32\times 32\times 40$ 体素，耗时降 94%，10 Hz 叠加 0/1 帧延迟）。</p>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>实例</th><th>部署策略输入（<code>hist=1</code>）</th><th>特权世界模型输入</th></tr></thead>
+    <tbody>
+      <tr><td>G1 2.5D</td><td>99D 本体（<strong>含 3D <code>v_b</code></strong> + $\omega, g$, cmd, $q, \dot{q}, a_{\text{prev}}$）+ 102D FPM 高程</td><td>205D（70D 局部状态 + 68D 地形特征 + 58D 两拍目标 + 9D DR）</td></tr>
+      <tr><td>G1 3D</td><td>99D 本体（cmd 换局部目标 <code>gx,gy,t</code>）+ 64D 双 LiDAR 体素特征</td><td>470D（70D + 333D 83 接触点距离/法向 + 58D + 9D DR）</td></tr>
+      <tr><td>ANYmal-D 3D</td><td>50D 本体（含 <code>v_b</code> + 5D 目标特征）+ 108D FPM 高程</td><td>303D（36D + 234D 地形/37 碰撞球距离法向 + 24D + 9D DR）</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <ul>
+            <li><strong>零人类动捕、Isaac Lab 3 + Newton 极速感知探索</strong>：4,096–8,192 并行环境，UTD = 0.4（比 PPO 省 9.6× 仿真步），支持<strong>推力跳变自动屏蔽</strong>（<code>buffer.py</code> 自动检测帧间速度突变并置零窗口掩码，不污染确定性 WM），1,600 步后开启异步采集线程与 CUDA Graph 重叠。</li>
+            <li><strong>核心创新——低支撑边缘事件梯度截断（Event-Gated Gradient Cut）</strong>：在线检测低支撑率触地瞬间 $e_t = \mathbb{1}[\max_k \hat{c}_{k,t+1}(1-\hat{c}_{k,t}) u_k(\hat{s}_{t+1}) > 0.3]$，当 $e_t=1$ 时切断多步 BPTT 传播交由特权 Critic $V_\psi(\hat{s}_{t+1})$ 自举接管，同时叠加 <strong>$0.1\times$ 无截断似然比梯度</strong>补全截断后动作信用分配——将梅花桩前梯度余弦相似度从 <strong>0.48–0.65 拉升至 0.91</strong>，跌倒率砍半！</li>
+            <li><strong>Muon + SGS 成功率引导课程</strong>：WM 与 Policy 矩阵用 Muon（<code>wd=0</code>），地形难度按近 16 回合滑窗 Beta 权重锁定目标成功率 $t=0.8$。单张 <strong>16 GB RTX 5080 仅 12.1 h</strong> 即训完高维 3D LiDAR G1。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p><strong>动态事件截断一阶回报 + 混合似然比 + 左右镜像对称策略损失</strong>（$w_{\mathrm{lr}}=0.1,\; w_m=2.0$）：</p>
+          <div class="math-block">
+            $$G_t = r_t + \gamma(1-\rho_t)\Big[e_t\,V_\psi(\hat{s}_{t+1}) + (1-e_t)\,G_{t+1}\Big]$$
+          </div>
+          <div class="math-block">
+            $$\mathcal{L}_\pi = -\mathbb{E}[G_0] - 0.1\,\mathbb{E}\!\left[\sum_{t=0}^{H-1}\operatorname{sg}(c_t)\,\log\pi(a_t\mid o_t)\,\hat{A}_t^\lambda\right] + 2.0\,\mathbb{E}\!\left[\big\|\pi(\mathcal{M}(o)) - \mathcal{M}_a(\pi(o))\big\|^2\right]$$
+          </div>
+          <p>因全程零人类动捕参考，任务驱动依赖约 20 项手工奖励塑形（如开源 G1 2.5D 含速度跟踪、<code>w_foothold=-3.0</code>、<code>w_flat=-300.0</code>、<code>w_edge=-0.5</code>、<code>w_torso_roll=-20.0</code>，以及借 <code>ImpulseWorldModel</code> 在想象期直接可微计算的 <strong>450 N / 600 N 冲击力惩罚 <code>w_impact=-1.0</code></strong>）。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>全线提速 4.9–6.1× 且精度反超 PPO</strong>：G1 2.5D 4.9 h 达 <strong>91.8%</strong>（PPO 29.9 h 为 84.9%，快 <strong>6.1×</strong>）；ANYmal-D 3D 攀爬 5.0 h 达 <strong>91.0%</strong>（PPO 24.4 h 为 81.2%，快 <strong>4.9×</strong>、省 <strong>10×</strong> 仿真步，楼梯 93.5% vs. 62.6%）；G1 3D 双 LiDAR 钻越悬空低杆/低顶棚/35 cm 断沟/梅花桩达成 <strong>99.7%</strong>（跌倒率仅 0.15%）。</li>
+            <li><strong>消融与物理梯度铁证</strong>：WM 去掉地形特征 $h$ 后成功率从 86.5% 暴跌至 <strong>15.8%</strong>；取消边缘截断使 G1 跌倒率从 1.0% 翻倍至 2.6%。</li>
+            <li><strong>双平台物理真机零样本落地</strong>：G1 真机零样本跨越双层钢梯与两层叠加软床垫，ANYmal-D 真机完成富接触 3D 攀爬。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>任务平台</th><th>TGI 成功率 / 到达率</th><th>PPO 基线</th><th>训练加速与样本节省</th></tr></thead>
+    <tbody>
+      <tr><td>Unitree G1 2.5D（13 类地形 / 留出 5 类）</td><td><strong>91.8% / 90.9%</strong>（跌倒 1.0%）</td><td>84.9% / 83.4%</td><td>4.9 h vs. 29.9 h（<strong>快 6.1×</strong>）</td></tr>
+      <tr><td>ANYmal-D 3D 攀爬（至 1.0 m 高墙）</td><td><strong>91.0%</strong>（楼梯 93.5%）</td><td>81.2%（楼梯 62.6%）</td><td>5.0 h vs. 24.4 h（<strong>快 4.9×，省 10× 步</strong>）</td></tr>
+      <tr><td>Unitree G1 3D 双 LiDAR 体素钻越</td><td><strong>99.7%</strong>（Low bar 99.4% / 跌倒 0.15%）</td><td>吞吐慢 5.9×</td><td>单张 16 GB RTX 5080 仅 <strong>12.1 h</strong></td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>以“已知地形精确可微查询”把可微世界模型正式带出平地，打通 2.5D 高程图与 3D 双 LiDAR 占据体素。</li>
+              <li><code>ImpulseWorldModel</code> 硬编码摩擦锥、CoP 与接触雅可比，让硬件冲击力保护在想象期可直接求导。</li>
+              <li>边缘事件梯度截断理论清晰且即插即用；MIT 全量开源，16 GB 消费卡可复现并已完成 G1 + ANYmal 真机验证。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>OOD 软地面与 1.4× 超载下 WM 误差暴涨 5.3–6.6×，跌倒率比保守 PPO 高 5–9 pp；&gt;450 N 强冲击低估至 0.65×。</li>
+              <li>依赖静态已知地形假设与 ~20 项手工奖励，不含人类动捕自然度先验、多任务潜空间与可移动物体交互。</li>
+              <li>部署策略 <code>hist=1</code> 且显式依赖 <code>v_b</code> 速度估计与高程图/双 LiDAR，传感器门槛较高。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>中高机载传感器门槛</strong>：由于开源三包全部 <code>hist=1</code> 且显式输入 3D 基座线速度 <code>v_b</code>，真机必须配备高精度腿足+IMU EKF 或 FAST-LIO；2.5D 版本需机载实时高程建图（如 Mid-360 / 深度相机 + 里程计），3D 版本需<strong>前后双躯干 3D LiDAR</strong>。若迁移至纯单目轻量化平台，须改 <code>hist=5–10</code> 去掉 <code>v_b</code> 并更换视觉前端。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">Terrain-Grounded Imagination: A Recipe for Training Perceptive Legged Locomotion through a World Model</span>
+              <span class="oss-badge oss-full">● arXiv 论文</span>
+            </div>
+            <a class="repo-card-url" href="https://arxiv.org/abs/2611.41771" target="_blank" rel="noopener">https://arxiv.org/abs/2611.41771 ↗</a>
+            <p class="repo-card-desc">ETH Zürich RSL 论文，详述脉冲世界模型、边缘梯度截断与 2.5D/3D 双平台真机实证。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">leggedrobotics/terrain-grounded-imagination (MIT 完整开源)</span>
+              <span class="oss-badge oss-full">● MIT 完整开源</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/leggedrobotics/terrain-grounded-imagination" target="_blank" rel="noopener">https://github.com/leggedrobotics/terrain-grounded-imagination ↗</a>
+            <p class="repo-card-desc">包含 <code>fpm/</code>、<code>tgi/</code>、<code>tgi_g1_3d/</code>、<code>tgi_anymal/</code> 四大完整子包、Isaac Lab 3 + Newton 训练、MuJoCo Sim-to-Sim 与 ONNX 部署控制器。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch13.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 13 章 PartyMimic：单卡 28 分钟 Muon 半隐式世界模型通用跟踪引擎</span>
+          </a>
+          <a href="ch15.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 15 章 SuperVisualMimic：地形感知可微世界模型单阶段视觉跑酷</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

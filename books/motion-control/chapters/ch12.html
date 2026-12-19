@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 12 章 MorphMimic：跨构型共享可微世界模型与 FiLM 统一策略：Caltech &amp; Georgia Tech — 单一世界模型 + 单一 Position-Free 策略通控三款异构人形 | 《运控》人形机器人全身运动控制指南">
+  <title>第 12 章 MorphMimic：跨构型共享可微世界模型与 FiLM 统一策略 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch12.html" class="active">第12章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">可微世界模型</a> / 第 12 章
+          </div>
+          <h1>第 12 章 MorphMimic：跨构型共享可微世界模型与 FiLM 统一策略</h1>
+          <div class="chapter-epigraph">
+            以 25% 力矩等比例缩放、125 维构型描述符、局部骨盆残差世界模型与零初始化 FiLM 解码器，仅用 16.3 GPU-h 便让“一脑”同时驾驭 Unitree G1、AgiBot X2 Ultra 与 Booster T2 并追平反超单机专家。
+            <cite>—— California Institute of Technology · Georgia Institute of Technology</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">可微世界模型</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">跨构型共享局部残差可微世界模型 + FiLM 构型调制解码器 + 跨机潜指令对齐 + BPTT</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">29 标准受控关节 + 14 标准刚体槽位（G1 33.3kg / X2 Ultra 43.5kg / T2 42.0kg；0 手指）；50 Hz</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-full">● Apache-2.0 开源 + 多机统一 ONNX 权重与 VR 遥操</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://lzyang2000.github.io/morphmimic/static/morphmimic.pdf" target="_blank" rel="noopener">论文 PDF ↗</a>
+            <a class="quick-pill-link" href="https://github.com/lzyang2000/morphmimic" target="_blank" rel="noopener">官方代码仓库 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>125D 构型描述符、单调风险头、Position-Free 双接口（670D/465D）与三机对比表取自论文 PDF（<code>morphmimic.pdf</code>，无独立 arXiv 号）；代码、<code>vr_teleop</code> 模块及 GitHub Releases 预训练统一 ONNX（<code>morphmimic_policy.zip</code>）已对照 <code>lzyang2000/morphmimic</code> 核验。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><a href="ch11.html">SuperMimic</a> 解决了单台机器人（G1）的动作规模化，但不同人形硬件（Unitree G1 33.3 kg、AgiBot X2 Ultra 43.5 kg、Booster T2 42.0 kg）在关节定义、肢体比例、质量分布、PD 增益、最大力矩以及 <strong>IMU 物理安装位置（G1/X2 在骨盆 vs. T2 在躯干）</strong> 上差异巨大——实测 G1 专家直接迁移到 X2/T2 存活率骤降至 <strong>1.6% – 7.7%</strong>。</p>
+          <p><strong>MorphMimic</strong> 攻克了“跨构型可微世界模型易混淆多机动力学并污染 BPTT 梯度”的难题，以<strong>唯一共享 WM + 唯一共享策略</strong>同时驾驭三款异构人形并全面升级为纯机载 <strong>Position-Free</strong> 目标接口。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <ul>
+            <li><strong>标准关节槽位与 25% 等比例力矩动作映射</strong>：将三款硬件映射到统一的 29 受控关节与 14 标准刚体槽位（T2 用腰偏航连杆对齐 Slot 0 骨盆），动作缩放 $\alpha_{b,j} = \frac{0.25\,\tau_{b,j}^{\max}}{k_{p,b,j}}$ 确保单位动作在任意机器人的任意关节上恒对应 <strong>25% 最大力矩增量</strong>。</li>
+            <li><strong>局部骨盆系零初始化残差世界模型 + 单调风险终止头</strong>：主干 <code>MLP (2048×3)</code> 输出层零初始化，在骨盆地面投影系 $F_t$ 预测归一化单步状态残差，再解析反变换回世界系：
+              $$\hat{\bm{s}}_{t+1}^b = \Phi_{F_t}^{-1}\!\Big(\bm{u}_t + \bm{\sigma}_{\Delta,b} \odot f_\omega(\bm{x}_t^b)\Big)$$
+              终止头采用严格单调风险结构（$k_z,k_u > 0$，嵌入物理阈值 $\bar{e}_z=0.25\,\mathrm{m}, \bar{e}_u=0.8$）：$p_z = \sigma(k_z(e_z-\bar{e}_z)+b_z),\; \hat{d}=1-(1-p_z)(1-p_u)$。</li>
+            <li><strong>构型无关编码器 + 逐层 FiLM 调制解码器</strong>：全动作编码器 $E$ 与五点编码器 $E_{\text{kp}}$ <strong>刻意不输入 $\bm{m}_b$</strong> 保证 32D 潜意图构型无关；解码器 $D$ 在每一隐藏层施加零初始化 <strong>FiLM 调制</strong>：$\tilde{\bm{h}}_\ell = \bm{h}_\ell \odot (\bm{1} + \Gamma_\ell\bm{m}_b + \bm{\mu}_\ell) + B_\ell\bm{m}_b + \bm{\nu}_\ell$。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>构型 / 组件</th><th>物理差异 / 参数共享边界</th><th>关键设计</th></tr></thead>
+    <tbody>
+      <tr><td>Unitree G1 / X2 Ultra / Booster T2</td><td>33.3 kg / 43.5 kg / 42.0 kg；G1&amp;X2 骨盆 IMU vs <strong>T2 躯干 IMU</strong></td><td>统一 29 受控关节 + 14 标准刚体槽位 + 25% 力矩等比例缩放</td></tr>
+      <tr><td>全局 100% 共享权重</td><td>$f_\omega$、单调风险头、$E, E_{\text{kp}}, D, V_{\text{motion}}, V_{\text{kp}}$</td><td>跨构型等权梯度平均，一脑多机</td></tr>
+      <tr><td>各机本地保留统计量</td><td>$\mathcal{N}_s^b, \mathcal{N}_o^b, \mathcal{N}_g^b, \mathcal{N}_{\text{kp}}^b$, $\bm{\sigma}_{\Delta,b}, \bm{m}_b$, 回放池</td><td>隔离各机物理量纲差异，防止大质量机种梯度淹没小机种</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>MorphMimic 构造了 <strong>125 维静态物理构型描述符 $\bm{m}_b \in [-1,1]^{125}$</strong>（116D 执行器对数参数 $[\log\bm{\alpha}, \log\bm{k}_p, \log\bm{k}_d, \log\bm{\tau}^{\max}]$ + 9D 整机质量/肢长/子树质量），并设计了两套<strong>完全不依赖全局 $(x,y)$ 的 Position-Free 目标接口</strong>（前瞻 10 帧 = 0.20 s）：</p>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>输入接口</th><th>精确张量维度</th><th>坐标系与构成</th></tr></thead>
+    <tbody>
+      <tr><td>世界模型输入 $\bm{x}_t^b$</td><td><strong>472D</strong></td><td>局部系归一化状态 + 局部重力/14刚体高 + 29D $\bm{a}_t$ + 33D $\bm{\xi}_b$ + 125D $\bm{m}_b$</td></tr>
+      <tr><td>部署本体历史 $\bm{o}_{t-9:t}^b$</td><td>10 帧 × 93D = <strong>930D</strong></td><td>29 $q$ + 29 $\dot{q}$ + <strong>各机原生 IMU 系</strong> 3 $\omega$/3 $g$ + 29 $a_{t-1}$（经本地归一化器）</td></tr>
+      <tr><td>Position-Free 全动作 $\bm{g}_t^b$</td><td>10 帧 × 67D = <strong>670D</strong></td><td>29 $q_{\text{ref}}$ + 29 $\dot{q}_{\text{ref}}$ + 首帧参考骨盆系锚点 3D 位置 + 相对机载锚点 6D 姿态</td></tr>
+      <tr><td>Position-Free 五点 $\tilde{\bm{g}}_t^{b,\text{kp}}$</td><td><strong>465D</strong> (450 + 5 + 10)</td><td>骨盆/双踝/双腕 10 帧 3D 位置（首帧参考系）+ 6D 姿态（相对当前骨盆）+ 5 点/10 帧掩码</td></tr>
+      <tr><td>特权 Critic 额外输入</td><td>30D 相对锚点位 + 33D $\bm{\xi}_b$</td><td>仅训练期用于精准价值估计，部署完全剥离</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <ul>
+            <li><strong>3× H100 同步跨构型训练（总计仅 16.3 GPU-h / 5 h 26 m）</strong>：每进程负责 1 款机器人（4,096 并行 MuJoCo Warp 环境），训练 40,000 迭代，每次更新对全部共享权重执行跨机等权梯度平均 $\overline{\nabla\mathcal{L}} = \frac{1}{|\mathcal{B}|}\sum_b \nabla\mathcal{L}_b$（含 0–40 ms 执行器延迟随机化）。</li>
+            <li><strong>数据对齐</strong>：BONES-SEED 经 NVIDIA SOMA Retargeter（120 Hz → 50 Hz）生成三机逐帧对应的 <strong>128,786 条共有动作</strong>。</li>
+            <li><strong>单迭代四步闭环</strong>：① $H_m=8$ 步拟合共享残差 WM；② $H_\pi=32$ 步 BPTT 更新共享 $E$ 与 FiLM 解码器 $D$（同步施加 $N_a=1024$ 对同源帧跨机潜对齐）；③ 更新共享 $V_{\text{motion}}$；④ <strong>冻结 $D, f_\omega, V_{\text{kp}}$</strong>，再展开 4,096 条 32 步轨迹仅更新 $E_{\text{kp}}$（对 Actor 五点注入有界位置/姿态抖动增强遥操鲁棒性）。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p>动作跟踪奖励沿用 SuperMimic 的 14 刚体指数核（单步满分 $r_{\max}=0.1$，三机统一阈值 $\bar{e}_z=0.25\,\mathrm{m}, \bar{e}_u=0.8$），核心新增两项潜空间对齐正则压缩跨构型与跨接口流形：</p>
+          <div class="math-block">
+            $$\mathcal{L}_{\text{motion}}^b = -\hat{J}_b + 0.05\,\frac{1}{N_a}\sum_{i=1}^{N_a}\big\|\bm{z}_i^b - \mathrm{sg}(\bar{\bm{z}}_i)\big\|_2^2$$
+          </div>
+          <div class="math-block">
+            $$\mathcal{L}_{\text{kp}}^b = -\hat{J}_b^{\text{kp}} + 0.1\,\frac{1}{|\mathcal{I}_b|}\sum_{(i,t)\in\mathcal{I}_b}\big\|\bm{z}_{i,t}^{b,\text{kp}} - \mathrm{sg}(\bm{z}_{i,t}^{b,\text{motion}})\big\|_2^2$$
+          </div>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>“一脑”在 128,786 条动作上追平甚至反超三套单机专家</strong>：总算力 <strong>16.3 GPU-h</strong> 与三套单机专家总和（13.9 GPU-h）相当，却在 X2 Ultra 的全动作与五点双接口实现存活率与回报<strong>双反超</strong>，全部 6 组“机器人–接口”回报差均 $\le 0.018$！</li>
+            <li><strong>定量定位跨机崩溃根因</strong>：固定 G1 动作缩放后迁移至 X2 存活率可从 7.7% 升至 87.7%，但迁移至 T2 仍只有 1.6%——直到把仿真 T2 的 IMU 强挪到骨盆才跃升至 81–83%；而 MorphMimic 单一统一权重原生消化躯干 IMU 差异达 <strong>99.886%</strong>。</li>
+            <li><strong>纯机载五点 VR 遥操闭环</strong>：导出单一 ONNX 零样本部署于真实 Unitree G1，打通 PICO 5 件套 → XRoboToolkit → GMR → 9 帧预览缓冲 → 50 Hz 五点全身遥操作。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>机器人平台（128,786 条共有动作）</th><th>Full Motion（Unified vs. Specialist）</th><th>Five-Point（Unified vs. Specialist）</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Unitree G1</strong> (33.3 kg, 骨盆 IMU)</td><td>99.747% / <strong>0.9358</strong> vs. 99.797% / 0.9306</td><td>99.729% / 0.8626 vs. 99.849% / 0.8807</td></tr>
+      <tr><td><strong>AgiBot X2 Ultra</strong> (43.5 kg, 骨盆 IMU)</td><td><strong>99.891% / 0.9304</strong> vs. 99.818% / 0.9253</td><td><strong>99.880% / 0.8774</strong> vs. 99.841% / 0.8689</td></tr>
+      <tr><td><strong>Booster T2</strong> (42.0 kg, 躯干 IMU)</td><td><strong>99.886%</strong> / 0.9398 vs. 99.860% / 0.9448</td><td>99.852% / 0.8890 vs. 99.857% / 0.9014</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>真正实现跨异构人形硬件的“单一 WM + 单一策略”全权重共享，自然吸收质量/肢长/力矩与 IMU 安装位差异。</li>
+              <li>Position-Free 全动作与五点接口彻底摆脱外部动捕与里程计依赖，纯机载即可驱动 PICO VR 遥操。</li>
+              <li>Apache-2.0 完整开源，GitHub Releases 直接提供预训练多机统一 ONNX 权重与 <code>vr_teleop</code> 栈。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>各机仍需维护本地归一化统计量，目前尚不支持未见第四款全新构型的零样本即插即用。</li>
+              <li>物理真机仅在 Unitree G1 上实证，X2 Ultra 与 T2 尚处于仿真评测阶段。</li>
+              <li>纯平地盲视且未接入全局防漂移通道、Muon 优化器与 320k 长程防崩护栏。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>100% 纯机载可观</strong>：全动作与五点接口均采用 Position-Free 设计，部署端仅需各机器人自带的 29 关节编码器与原生 IMU（自动兼容骨盆或躯干安装位），零外部动捕、零视觉传感器、零线速度估计器。若用于长程定点操作，可按需在解码器侧外挂有界全局纠偏通道。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">MorphMimic: Morphology-Conditioned World Model and Policy Sharing Across Humanoids</span>
+              <span class="oss-badge oss-full">● 官方论文</span>
+            </div>
+            <a class="repo-card-url" href="https://lzyang2000.github.io/morphmimic/static/morphmimic.pdf" target="_blank" rel="noopener">https://lzyang2000.github.io/morphmimic/static/morphmimic.pdf ↗</a>
+            <p class="repo-card-desc">Caltech &amp; Georgia Tech 技术论文（项目主页：lzyang2000.github.io/morphmimic）。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">lzyang2000/morphmimic (Apache-2.0 + 预训练多机 ONNX)</span>
+              <span class="oss-badge oss-full">● Apache-2.0 完整开源</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/lzyang2000/morphmimic" target="_blank" rel="noopener">https://github.com/lzyang2000/morphmimic ↗</a>
+            <p class="repo-card-desc">包含跨三机训练框架、<code>vr_teleop</code> PICO 五点遥操管线，以及 Releases 直接提供的多机统一预训练 ONNX 权重 <code>morphmimic_policy.zip</code>。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch11.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 11 章 SuperMimic：单一可微世界模型与 BPTT 破壁算力墙</span>
+          </a>
+          <a href="ch13.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 13 章 PartyMimic：单卡 28 分钟 Muon 半隐式世界模型通用跟踪引擎</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

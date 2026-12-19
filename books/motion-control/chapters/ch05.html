@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 5 章 Humanoid-GPT：百专家蒸馏与因果 Transformer 序列控制：HME 谐波分簇 300+ PPO 专家 + 并行 DAgger 蒸馏至 80.4M RoPE 因果 Transformer | 《运控》人形机器人全身运动控制指南">
+  <title>第 5 章 Humanoid-GPT：百专家蒸馏与因果 Transformer 序列控制 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch05.html" class="active">第5章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">动作跟踪与蒸馏</a> / 第 5 章
+          </div>
+          <h1>第 5 章 Humanoid-GPT：百专家蒸馏与因果 Transformer 序列控制</h1>
+          <div class="chapter-epigraph">
+            注：GPT 指 12 层 RoPE 自回归因果 Transformer 骨干而非语言模型——通过“先按周期谐波特征分治练专家，再闭环 DAgger 吞并进统一序列模型”在 20 亿帧规模上打破 MLP 性能饱和。
+            <cite>—— 清华大学 · 银河通用 (Galbot / AstraBrain-WBC 0.5) · 上交 · 北大 · 上海期智</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">动作跟踪与蒸馏</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">HME 分簇 PPO 专家 + 并行闭环 DAgger 蒸馏至因果 Transformer</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">Unitree G1 29-DoF 全身关节（无灵巧手语义）；50 Hz 控制（RTX 4090 &lt; 1.5 ms）</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-partial">◐ 推理、MuJoCo-MJX 评估与真机部署/ONNX 权重开源（训练代码待放）</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://arxiv.org/abs/2606.03985" target="_blank" rel="noopener">论文 ↗</a>
+            <a class="quick-pill-link" href="https://github.com/GalaxyGeneralRobotics/Humanoid-GPT" target="_blank" rel="noopener">官方代码仓库 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>HME 谐波分簇、300/384 簇消融、S/B/L 三档参数量（5.7M–80.4M）与 20 亿帧 / 15k GPU-h 算力取自论文 <code>arXiv:2606.03985</code>；ONNX 权重（如 <code>pns_wo_priv264.onnx</code>）、MuJoCo-MJX 评估与 G1 部署脚本已核验自 <code>GalaxyGeneralRobotics/Humanoid-GPT</code>（端到端训练代码与 2B 数据集仍在 README TODO 中）。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>Humanoid-GPT</strong>（亦即银河通用 <strong>AstraBrain-WBC 0.5</strong> 官方实现；需注意“GPT”指自回归因果 Transformer 结构，<strong>并非接收自然语言的 LLM</strong>）直面大规模人形跟踪中的两个深层矛盾：</p>
+          <ul>
+            <li><strong>单一 PPO 的探索尺度冲突</strong>：把缓慢行走、剧烈杂技与高频格斗塞进同一个 PPO 探索循环，高低频奖励尺度冲突极易让简单步态淹没稀有动作。</li>
+            <li><strong>浅层 MLP 的“敏捷性—泛化性”容量饱和</strong>：传统 MLP 控制器（如 GMT 等基线）在数百万帧数据后即出现性能平台期，扩大数据与参数难以继续提分。</li>
+          </ul>
+          <p>Humanoid-GPT 将通用动作跟踪重构为<strong>“动力学谐波分治专家 RL + 并行闭环 DAgger + 20 亿帧因果序列建模”</strong>，在部署期彻底扔掉路由与专家，仅保留一个 12 层 RoPE 因果 Transformer 学生模型。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <ul>
+            <li><strong>训练期：HME 谐波聚类与分簇专家</strong>：利用 <strong>Harmonic Motion Encoder（HME，周期自编码器）</strong>对动作提取频域与相位特征（近似 $x(t)\approx \mu + \sum_{k=1}^K A_k \sin(2\pi f_k t + \phi_k)$），以 K-means 按动力学节奏而非语义文件名聚为约 <strong>300 簇</strong>（消融显示 <strong>384 簇</strong>在成本与精度间最优）；每簇独立训练一个轻量 <code>[512, 256, 128]</code> MLP PPO 专家。</li>
+            <li><strong>部署期：无路由 12 层 RoPE 因果 Transformer 学生</strong>：摒弃离散码本量化，直接回归 29-DoF 连续关节目标，按隐藏维度提供 S / B / L 三档容量，在 RTX 4090 上 ONNX / TensorRT 单次推理 <strong>&lt; 1.5 ms</strong>（远低于 50 Hz 的 20 ms 预算）。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>模型档位 / 组件</th><th>隐藏维度 / 层数</th><th>参数量</th><th>定位与部署角色</th></tr></thead>
+    <tbody>
+      <tr><td>单簇 PPO 专家（× ~300–384）</td><td>MLP <code>[512, 256, 128]</code></td><td>轻量</td><td>仅存在训练期，充当各运动子流形监督教师</td></tr>
+      <tr><td>Humanoid-GPT-S</td><td>12 层 RoPE Causal Transformer，d=256</td><td><strong>5.7M</strong></td><td>极致轻量验证版</td></tr>
+      <tr><td>Humanoid-GPT-B</td><td>12 层 RoPE Causal Transformer，d=384</td><td><strong>22.1M</strong></td><td>均衡推理与泛化</td></tr>
+      <tr><td>Humanoid-GPT-L</td><td>12 层 RoPE Causal Transformer，d=768</td><td><strong>80.4M</strong></td><td>最强零样本泛化与缩放上限验证</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>学生策略以因果序列形式消费长达 <strong>32 帧（0.64 s @ 50 Hz）</strong> 的本体观测滑动窗口（部署期通过 RingBuffer 维护）与参考动作序列：</p>
+          <div class="math-block">
+            $$a_t = \pi_\theta\big(o_{t-31:t},\; r_{t:t+H}\big)$$
+          </div>
+          <p>长达 0.64 秒的因果上下文让 RoPE Transformer 能够从有限的机载编码器与 IMU 数据中隐式推断未直接测量的线速度、接触状态与步态相位，并显著平滑跨技能切换时的动作过渡。公开权重命名（如 <code>pns_wo_priv264.onnx</code>）证实最终部署学生不含特权状态输入。</p>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>输入组成部分</th><th>窗口与坐标系</th><th>物理内容与作用</th></tr></thead>
+    <tbody>
+      <tr><td>本体观测历史 $o_{t-31:t}$</td><td>过去 32 帧（0.64 s），机器人局部系</td><td>关节位置 $q$、关节速度 $\dot{q}$、基座角速度 $\omega$、投影重力 $g$、上一动作 $a_{t-1}$</td></tr>
+      <tr><td>参考动作帧 $r_{t:t+H}$</td><td>当前与未来局部对齐参考</td><td>驱动零样本动作跟踪的目标运动指令（无自然语言接口）</td></tr>
+      <tr><td>专家特权信息（仅阶段一）</td><td>仿真全状态 + 相位索引</td><td>仅用于分簇 PPO 专家，经 DAgger 蒸馏后在部署端 <code>wo_priv</code> 完全剥离</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <p>Humanoid-GPT 在 GPU 加速的 <strong>MuJoCo-MJX</strong> 上完成两阶段大规模训练，整合 AMASS、LAFAN1、MotionMillion、Motion-X++、PHUMA 与内部动捕，经骨架重定向、动力学可行性筛查与约 <strong>5× 时间扭曲（Time Warping）</strong>扩增至约 <strong>20 亿帧（2B frames）</strong>：</p>
+          <ol>
+            <li><strong>阶段一（分簇 PPO 专家，~12,000 RTX 4090 GPU-h）</strong>：约 300 簇各自独立训练 PPO 专家，单专家并行 <strong>32,768 个环境</strong>，交互量级达 ~30 亿仿真步。</li>
+            <li><strong>阶段二（并行闭环 DAgger 蒸馏，~3,000 H100 GPU-h）</strong>：杜绝纯离线行为克隆（BC）的协变量偏移（Covariate Shift）——由当前学生策略在仿真中闭环滚动，在学生真实访问到的状态分布上实时查询对应簇专家的确定性动作并聚合更新，共训练 <strong>200,000 步、batch size 32,768</strong>。</li>
+          </ol>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <ul>
+            <li><strong>阶段一（分簇专家 PPO）</strong>：采用标准全身运动跟踪奖励（根部、关节、末端位姿与速度及接触跟踪）叠加动作平滑、能耗、关节限位与跌倒惩罚（论文摘要未逐项公布具体标量权重）。</li>
+            <li><strong>阶段二（闭环 DAgger 监督损失）</strong>：冻结专家权重，采用 <strong>Smooth L1（Huber）损失</strong>反向传播更新 12 层 RoPE Transformer：</li>
+          </ul>
+          <div class="math-block">
+            $$\mathcal{L} = \operatorname{SmoothL1}\!\Big(\pi_\theta(o_{t-31:t}, r_{t:t+H}),\; a_t^{\mathrm{expert}}\Big)$$
+          </div>
+          <p>相比纯 MSE，Smooth L1 在小误差区间保持二次精度，在大误差异常处退化为线性梯度，防止少数剧烈过渡帧的极端专家动作把统一学生策略拉偏。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>实证人形控制的 Transformer 幂律缩放</strong>：证明传统浅层 MLP 在百万帧级数据即触及饱和，而 12 层 RoPE 因果 Transformer 从 5.7M → 22.1M → 80.4M 叠加 20 亿帧数据呈现出持续稳定的幂律泛化收益。</li>
+            <li><strong>HME 谐波动力学分簇</strong>：按周期频域与相位特征聚类，比按文本标签分类更贴合刚体控制动力学一致性，使单专家训练高度稳定。</li>
+            <li><strong>无路由单学生免切换抖动</strong>：部署期只有一个统一 Transformer，彻底消除多专家切换时的策略跳变，RTX 4090 上单步推理 <strong>&lt; 1.5 ms</strong>。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>评估维度</th><th>表现与对照结论</th><th>来源边界</th></tr></thead>
+    <tbody>
+      <tr><td>未见 AMASS / 高动态动作</td><td>在 SR、MPJPE、MPJVE、RootVelErr 与 MPKPE 全面优于 GMT / TWIST / Any2Track 等 MLP 基线</td><td>论文报告（arXiv:2606.03985）</td></tr>
+      <tr><td>20 s 长序列世界全局误差（BeJEPA 跨测）</td><td>AMASS $\text{MPJPE}_G$ 832.4 mm / $\text{MPJPE}_L$ 115.7 mm；LAFAN $\text{MPJPE}_G$ 1433.1 mm</td><td>第三方跨仿真长程无截断基准</td></tr>
+      <tr><td>训练总算力 vs. 推理延迟</td><td>总计 ~15,000 GPU-h（12k 4090h + 3k H100h）；推理 &lt; 1.5 ms</td><td>论文与部署文档核验</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>分簇专家 + 闭环 DAgger 优雅解耦“高难多技能探索”与“统一序列建模”，打破 MLP 数据/参数饱和墙。</li>
+              <li>32 帧 RoPE 因果窗口强于捕捉长时序接触与速度上下文，跨动作切换丝滑。</li>
+              <li>官方已开源推理/部署管线、MuJoCo-MJX 评估环境与预训练 ONNX 权重，可直接上手真机 G1 测试。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>从头训练成本极高（~15,000 GPU-h）且两阶段分治管线维护复杂；完整训练代码与 20 亿帧数据集尚未开源。</li>
+              <li>无全局世界坐标锚定，20 秒长序列跟踪的全局位置漂移显著高于 BeJEPA 与带锚定控制器。</li>
+              <li>不具备自然语言理解、地形感知或无参考自主规划能力。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>板载可观性优良</strong>：学生权重（<code>wo_priv</code>）完全依赖机载 32 帧局部关节编码器与 IMU 历史，不需要外部动捕或线速度估计器。真机部署时需严格检查 32 帧 RingBuffer 的写入顺序、首帧冷启动填充策略、观测均值/方差归一化参数及 G1 29 关节索引映射。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">Humanoid-GPT: Scaling Data and Structure for Zero-Shot Motion Tracking</span>
+              <span class="oss-badge oss-partial">◐ arXiv 论文</span>
+            </div>
+            <a class="repo-card-url" href="https://arxiv.org/abs/2606.03985" target="_blank" rel="noopener">https://arxiv.org/abs/2606.03985 ↗</a>
+            <p class="repo-card-desc">详细阐述 HME 谐波分簇、384 簇消融、20 亿帧扩增与 5.7M–80.4M 因果 Transformer 缩放规律（项目主页：qizekun.github.io/Humanoid-GPT）。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">GalaxyGeneralRobotics/Humanoid-GPT (AstraBrain-WBC 0.5)</span>
+              <span class="oss-badge oss-partial">◐ 推理/权重开源 · 训练待放</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/GalaxyGeneralRobotics/Humanoid-GPT" target="_blank" rel="noopener">https://github.com/GalaxyGeneralRobotics/Humanoid-GPT ↗</a>
+            <p class="repo-card-desc">已开源完整推理与部署代码（<code>tracking/</code>、<code>deploy/</code>）、MuJoCo-MJX 仿真评测与预训练 ONNX 权重（如 <code>pns_wo_priv264.onnx</code>）；端到端训练代码与 2B 数据集处于 TODO 状态。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch04.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 4 章 SONIC：规模化统一 Token 全身动作跟踪基础模型</span>
+          </a>
+          <a href="ch06.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 6 章 Anchor 1：面向全身操作的五点校准与误差解耦小脑</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

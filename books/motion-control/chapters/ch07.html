@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 7 章 BFM-Zero：无监督可提示人形行为基础模型：基于 Forward-Backward 表征（FB-CPR）的统一任务潜空间与零样本提示控制 | 《运控》人形机器人全身运动控制指南">
+  <title>第 7 章 BFM-Zero：无监督可提示人形行为基础模型 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch07.html" class="active">第7章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">行为基础模型</a> / 第 7 章
+          </div>
+          <h1>第 7 章 BFM-Zero：无监督可提示人形行为基础模型</h1>
+          <div class="chapter-epigraph">
+            不再为速度、姿态或动作跟踪分别写奖励重训策略，而是通过无监督 RL 学出与未来状态可达性对齐的 256 维“任务坐标系”，单一 31.9M 策略零样本响应奖励、目标与轨迹。
+            <cite>—— CMU LeCAR Lab · Meta FAIR</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">行为基础模型</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">离策略无监督强化学习（Off-Policy FB-CPR）+ 潜空间测试时规划（CEM / DIAL-MPC）</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">Unitree G1 29-DoF 纯本体全身控制（无手部/物体）；50 Hz 策略 / 200 Hz 物理</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-full">● 训练/推理/ONNX/权重完整开源</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://arxiv.org/abs/2511.04131" target="_blank" rel="noopener">论文 ↗</a>
+            <a class="quick-pill-link" href="https://github.com/LeCAR-Lab/BFM-Zero" target="_blank" rel="noopener">官方代码仓库 ↗</a>
+            <a class="quick-pill-link" href="https://huggingface.co/LeCAR-Lab/BFM-Zero" target="_blank" rel="noopener">预训练权重 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>440.5M 训练总参 / 31.9M 部署 Actor、192M 环境步 / UTD=16 与 FB-CPR 公式取自论文 <code>arXiv:2511.04131</code>；训练入口、三类推理脚本、ONNX 导出及 Hugging Face Checkpoints 已对照 <code>LeCAR-Lab/BFM-Zero</code> 核验。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>BFM-Zero</strong> 首次在真实 29-DoF 人形机器人（Unitree G1）上将<strong>无监督强化学习行为基础模型（Behavioral Foundation Model）</strong>落地为可零样本提示的通用控制器。传统 RL 策略往往绑定单一手工奖励（如速度跟踪）或强绑定逐帧参考轨迹，每换一个任务就必须重训；BFM-Zero 仅凭无任务标签的动捕先验与在线无监督探索，提前学好整个“未来可达状态分布”的低秩分解，从而把任意新任务直接投影为一个 256 维潜向量 $z$。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <p>BFM-Zero 基于 <strong>FB-CPR（Forward-Backward Conditional Policy Regularization）</strong>框架，将训练期庞大的表征/评价体系（约 <strong>440.5M 参数</strong>）与部署期紧凑的执行策略（仅 <strong>31.9M 参数</strong>）彻底剥离：</p>
+          <ul>
+            <li><strong>后向表征网络 $B(s') \in \mathbb{R}^{256}$</strong>：将任意目标或未来状态编码到 256 维行为任务空间。</li>
+            <li><strong>前向表征网络 $F(s, a, z) \in \mathbb{R}^{256}$</strong>：预测执行动作 $a$ 并持续遵循 $\pi_z$ 后的长期折扣状态访问特征；与 $B(s')$ 内积即近似后继状态测度。</li>
+            <li><strong>条件策略 Actor $\pi(a \mid o_{t-3:t}, z)$（31.9M）</strong>：真机 50 Hz 唯一运行的轻量网络，输出 29 维关节目标交底层 PD。</li>
+            <li><strong>训练期双护航分支</strong>：人体动作对抗判别器（分布级风格正则，替代逐帧跟踪奖励）+ 辅助安全 Critic（显式压低跌倒、碰撞与越界风险）。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>模块</th><th>输出维度 / 规模</th><th>核心作用</th><th>部署去留</th></tr></thead>
+    <tbody>
+      <tr><td>后向网络 $B(s')$</td><td>$\mathbb{R}^{256}$</td><td>将奖励/目标/轨迹实时投影为任务潜向量 $z$</td><td>推理期按需调用计算 $z$</td></tr>
+      <tr><td>前向网络 $F(s,a,z)$</td><td>$\mathbb{R}^{256}$</td><td>拟合长期后继状态测度，驱动 Actor 策略改进</td><td>仅训练期（或潜规划评估）</td></tr>
+      <tr><td>条件策略 Actor $\pi$</td><td>29-DoF（<strong>31.9M 参数</strong>）</td><td>50 Hz 闭环输出关节位置目标</td><td>真机核心部署</td></tr>
+      <tr><td>风格判别器 + 安全 Critic</td><td>含于 440.5M 总系统</td><td>保持类人自然协调并约束硬件安全边界</td><td>仅训练期</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>BFM-Zero 采用严格的<strong>非对称观测与纯本体系（Body-Relative）</strong>设计：</p>
+          <ul>
+            <li><strong>部署期 Actor 观测</strong>：单帧约 <strong>64D</strong> 纯本体局部特征（关节角、关节速度、IMU 投影重力、根角速度），堆叠最近 <strong>$H=4$ 帧历史</strong> $o_{t-3:t}$ 以弥补部分可观测性，拼接 256D 任务潜向量 $z$。完全不包含世界绝对坐标 $(x,y)$ 与绝对航向 $\psi$，也没有视觉/深度输入或显式笛卡尔误差直通通道。</li>
+            <li><strong>训练期特权状态</strong>：前向/后向网络与辅助评论家额外接收约 <strong>463D 特权物理状态</strong>（完整刚体运动学等），部署时彻底移除。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>输入通道</th><th>维度 / 窗口</th><th>坐标系与可观性</th></tr></thead>
+    <tbody>
+      <tr><td>Actor 本体历史 $o_{t-3:t}$</td><td>4 帧 × ~64D</td><td>纯本体系（编码器 + IMU），无全局 $(x,y,\psi)$</td></tr>
+      <tr><td>任务提示潜变量 $z$</td><td>256D</td><td>推理期由标量奖励 / 目标姿态 / 轨迹窗经 $B(\cdot)$ 实时投影</td></tr>
+      <tr><td>训练期特权状态</td><td>~463D</td><td>仿真全身刚体状态，仅喂训练期 $F/B$/Critic</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <p>在 <strong>IsaacGym（HumanoidVerse 框架）</strong> 上使用 <strong>1,024 个并行环境</strong>开展高样本复用的离策略无监督 RL 训练：</p>
+          <ul>
+            <li><strong>无任务标签先验</strong>：仅依赖 <strong>LAFAN1 约 40 类人体动作</strong>作为风格判别器正样本与状态采样分布，不依赖任何动作分类或下游奖励标签。</li>
+            <li><strong>离策略高 UTD 配方</strong>：Replay Buffer 容量 <strong>5M 转移</strong>，Batch Size <strong>1,024</strong>，<strong>UTD = 16</strong>（每环境步做 16 次梯度更新），总计约 <strong>300 万次梯度更新（1.92 亿环境步）</strong>，折扣因子 $\gamma \approx 0.98$。</li>
+            <li><strong>Sim-to-Real</strong>：结合域随机化与辅助安全 Critic 约束落地到真实 Unitree G1。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p>BFM-Zero 的数学核心是对任意潜策略 $\pi_z$ 的折扣后继状态访问测度 $M_z^\pi$ 做低秩双线性分解：</p>
+          <div class="math-block">
+            $$M_z^{\pi}(ds'\mid s,a) \approx F(s,a,z)^\top B(s')\,\rho(ds')$$
+          </div>
+          <p>一旦 $F, B$ 收敛，任意满足 $r_z(s) = \phi(s)^\top z$ 的线性可表示奖励即可零样本投影为最优潜任务向量，从而统一三类下游推理接口：</p>
+          <div class="math-block">
+            $$z_r = \frac{1}{N}\sum_{i=1}^{N} r(s_i)B(s_i) \quad(\text{奖励提示}), \qquad z_g = B(s_g) \quad(\text{目标姿态}), \qquad z_t = \sum_{t'=t}^{t+H} B(s_{t'}) \quad(\text{轨迹窗})$$
+          </div>
+          <p>在官方代码实现中，目标到达与轨迹跟踪进一步结合了潜空间 <strong>CEM（交叉熵法）</strong> 与 <strong>DIAL-MPC 风格滚动采样优化</strong>，通过热启动与加噪候选搜索动态微调 $z$ 序列以提升执行精度。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>开创人形可提示行为基础模型（BFM）范式</strong>：用单一 31.9M 部署模型同时承接零样本奖励优化、目标到达与动作跟踪，成为后续 <a href="ch08.html">I-BFM</a>（物体交互）、<a href="ch09.html">P-BFM</a>（三维深度地形）与 <a href="ch10.html">BeJEPA</a>（世界锚定）的共同起点。</li>
+            <li><strong>完整工程闭环</strong>：官方直接提供训练脚本、三类推理入口、ONNX 导出及预训练权重，社区极易复现与二次开发。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>能力 / 基准项</th><th>BFM-Zero 表现</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>三类零样本接口</td><td>Reward / Goal / Tracking 统一支持</td><td>单一 31.9M 冻结权重免微调切换</td></tr>
+      <tr><td>扩展世界位姿后 20 s AMASS（BeJEPA 跨测）</td><td>$\text{MPJPE}_G$ 573.4 mm · $\text{MPJPE}_L$ 97.1 mm</td><td>固定世界目标均值误差 0.984 m / $46.26^\circ$，暴露原平地 FB 扩维世界坐标局限</td></tr>
+      <tr><td>训练样本效率</td><td>192M env steps（UTD=16，1,024 envs）</td><td>离策略 Buffer 复用大幅低于早期百亿步 On-Policy RL</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>统一的 256D 任务坐标系让奖励、目标与轨迹三类提示免微调零样本切换。</li>
+              <li>31.9M 纯本体部署网络推理快，且代码、三类推理脚本与 Hugging Face 权重全部完整开源。</li>
+              <li>无监督探索自带一定姿态恢复与抗扰泛化能力。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>零样本可靠性高度受限于预训练状态覆盖域，未覆盖区域的 $B(s)$ 投影可能失准，且 $z_r$ 对奖励偏置/尺度敏感。</li>
+              <li>仅覆盖平地纯本体运动，不支持外部物体接触交互、三维复杂地形视觉或原生世界绝对位置锁死。</li>
+              <li>潜空间 CEM / DIAL-MPC 多候选滚动带来额外推理算力开销；精细逐帧跟踪精度逊于专用 Tracker。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>100% 纯机载可部署</strong>：部署期 Actor 仅消费 4 帧机载关节编码器与 IMU 历史及目标向量 $z$，不依赖外部动捕、视觉相机或基座线速度估计器。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">BFM-Zero: A Promptable Behavioral Foundation Model for Humanoid Control Using Unsupervised RL</span>
+              <span class="oss-badge oss-full">● arXiv 论文</span>
+            </div>
+            <a class="repo-card-url" href="https://arxiv.org/abs/2511.04131" target="_blank" rel="noopener">https://arxiv.org/abs/2511.04131 ↗</a>
+            <p class="repo-card-desc">CMU LeCAR Lab & Meta 原论文（项目主页：lecar-lab.github.io/BFM-Zero）。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">LeCAR-Lab/BFM-Zero (训练、三类推理与 ONNX 导出)</span>
+              <span class="oss-badge oss-full">● 完整开源</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/LeCAR-Lab/BFM-Zero" target="_blank" rel="noopener">https://github.com/LeCAR-Lab/BFM-Zero ↗</a>
+            <p class="repo-card-desc">基于 HumanoidVerse / IsaacGym，完整开源 <code>bfm_zero</code> 训练、<code>tracking/goal/reward_inference</code> 推理与 ONNX 部署。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">Hugging Face: LeCAR-Lab/BFM-Zero</span>
+              <span class="oss-badge oss-full">● 权重公开</span>
+            </div>
+            <a class="repo-card-url" href="https://huggingface.co/LeCAR-Lab/BFM-Zero" target="_blank" rel="noopener">https://huggingface.co/LeCAR-Lab/BFM-Zero ↗</a>
+            <p class="repo-card-desc">提供预训练 Checkpoint，可直接加载运行零样本目标、跟踪与奖励提示示例。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch06.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 6 章 Anchor 1：面向全身操作的五点校准与误差解耦小脑</span>
+          </a>
+          <a href="ch08.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 8 章 I-BFM：交互式无监督人形行为基础模型</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

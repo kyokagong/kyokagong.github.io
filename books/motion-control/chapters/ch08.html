@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 8 章 I-BFM：交互式无监督人形行为基础模型：把 FB 表征推向物体与接触耦合维度，以 LOGO 黎曼超球面算子实现免微调交互与 89.3% 摔倒自愈 | 《运控》人形机器人全身运动控制指南">
+  <title>第 8 章 I-BFM：交互式无监督人形行为基础模型 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch08.html" class="active">第8章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">行为基础模型</a> / 第 8 章
+          </div>
+          <h1>第 8 章 I-BFM：交互式无监督人形行为基础模型</h1>
+          <div class="chapter-epigraph">
+            首个免微调奖励驱动的人形物理交互基础模型：用半径 16 的超球面切空间 LOGO 算子解耦局部接触微动作与长程搬运目标，在 2000 N 猛击摔倒后仍以 89.3% 成功率自主爬起复抓。
+            <cite>—— 清华大学 · 同济大学 · 浙江大学 · RoboParty Lab · 哈工大 · 上科大</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">行为基础模型</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">交互耦合无监督 FB-RL + LOGO 黎曼超球面切空间多尺度目标正则</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">Unitree G1 29-DoF（开源仓库亦含 RP1）；双手掌表面接触搬/推/踢刚体箱（无多指触觉）；50 Hz</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-full">● 完整训练代码 + 166.56M 步权重开源</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://arxiv.org/abs/2610.06129" target="_blank" rel="noopener">论文 ↗</a>
+            <a class="quick-pill-link" href="https://github.com/Roboparty/I-BFM-Code" target="_blank" rel="noopener">官方代码仓库 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>LOGO 超球面对数映射、4:3 局部-全局配比及 MuJoCo/真机基准取自论文 <code>arXiv:2610.06129</code>；最新核实官方已于 <code>Roboparty/I-BFM-Code</code> 完整开源 8× H200 分布式训练代码、Carry/Push/Kick 演示、G1/RP1 资产与 166.560M 步预训练 Checkpoint。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>I-BFM（Interactive Behavioral Foundation Model）</strong>将 BFM-Zero 从“纯本体自由运动”推入了<strong>接触丰富的物理交互（Humanoid–Object Interaction, HOI）</strong>新阶段，一举攻克三大难题：</p>
+          <ul>
+            <li><strong>本体中心 BFM 对外部世界“失明”</strong>：BFM-Zero / SONIC 不建物体状态与手-物接触动力学，无法按目标奖励搬、推、踢物体。</li>
+            <li><strong>分层接触规划器在摔倒与脱手时彻底失灵</strong>：传统路线（如 OmniContact）一旦箱子滑脱或机器人遭剧烈外力击倒，规划器陷入奇异无解（摔倒后恢复率仅 <strong>1.3%</strong>）。</li>
+            <li><strong>多步平均抹杀高频接触微动作</strong>：沿用传统 BFM 对未来 $H=8$ 步后向嵌入求均值会模糊“贴近—夹紧—托起”瞬间的精细手掌动作，导致搬箱成功率直接腰斩。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <p>I-BFM 将交互耦合的前向/后向表征严格投影到半径 $r = \sqrt{d} = 16$ 的 256 维超球面 $\mathbb{S}_{16}^{255}$ 上（$\mathcal{P}(u) = r\frac{u}{\max(\|u\|_2,\epsilon)}$），并在超球面切空间引入核心创新 <strong>LOGO 算子</strong>：</p>
+          <ul>
+            <li><strong>耦合交互编码与预测</strong>：后向网 $B_\psi(s) \in \mathbb{S}_{16}^{255}$ 与前向网 $F_\phi(s,a,z)$ 同时编码人体、物体 6D 与手-物接触；动作价值解析为 $Q_F(s,a,z)=F_\phi^\top z$。</li>
+            <li><strong>LOGO（Local–Goal Objective Geometry Operator）</strong>：在当前潜点 $z_t$ 的切平面 $T_{z_t}\mathbb{S}^{d-1}$ 上，分别将 1 步局部接触目标 $z_{\mathrm{local}}=\mathcal{P}(B_\psi(s_{t+1}))$ 与 $H=8$ 步远端目标 $z_{\mathrm{goal}}=\mathcal{P}(B_\psi(s_{t+H}))$ 经<strong>球面对数映射（Spherical Log-Map）</strong>映射为两个不必共线的切空间向量 $m_t(z_\star)$，彻底解耦即时接触与长程意图。</li>
+            <li><strong>统一 50 Hz 策略 $\pi_\vartheta(a_t \mid h_t, m_t(z_\star))$</strong>：配合训练期条件风格评论家 $Q_D$ 与物理稳定评论家 $Q_{\mathrm{aux}}$，输出 Unitree G1 29-DoF（代码仓库亦含 RP1）关节目标。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>模块</th><th>几何空间 / 角色</th><th>核心创新点</th></tr></thead>
+    <tbody>
+      <tr><td>交互耦合 $B_\psi(s), F_\phi(s,a,z)$</td><td>$\mathbb{S}_{16}^{255}$（$d=256, r=16$）</td><td>把物体存在标志与手-物相对向量纳入统一后继测度</td></tr>
+      <tr><td>LOGO 黎曼切空间算子</td><td>切平面 $T_{z_t}\mathbb{S}^{255}$ 对数映射</td><td>用测地距离与切向解耦单步接触 $z_{\text{local}}$ 与长程 $z_{\text{goal}}$</td></tr>
+      <tr><td>共享策略 $\pi_\vartheta$ + 辅助评论家 $Q_D, Q_{\text{aux}}$</td><td>50 Hz 闭环，29-DoF</td><td>同一任务 ID 统一承载 Carry / Push / Kick 与摔倒自起</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>I-BFM 构建了四元耦合交互状态 $s_t = (s_t^{\mathrm{hum}}, s_t^{\mathrm{obj}}, s_t^{\mathrm{con}}, s_t^{\mathrm{id}})$，并用巧妙的<strong>二值存在标志（Binary Presence Indicator）</strong>把纯人体动捕与交互探索融合进同一个网络：</p>
+          <div class="math-block">
+            $$v = y - (x^\top y)x,\qquad \theta = \operatorname{atan2}(\|v\|_2, x^\top y),\qquad m_t(z_\star) = \operatorname{Log}_{z_t}(z_\star) = r\theta \frac{v}{\max(\|v\|_2,\epsilon)}$$
+          </div>
+          <p>其中 $x=z_t/r,\; y=z_\star/r$。模长 $\|m_t\|$ 精确等于超球面测地距离，方向指向切平面最短测地方向。</p>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>状态子块</th><th>包含物理量</th><th>混训与部署机制</th></tr></thead>
+    <tbody>
+      <tr><td>本体状态 $s_t^{\text{hum}}$</td><td>IMU 躯干姿态、基座线/角速度、29 关节角与角速</td><td>纯动捕与交互探索全程共享</td></tr>
+      <tr><td>物体状态 $s_t^{\text{obj}}$</td><td>物体 6D 位姿、线/角速度、到目标位移、<strong>物体存在标志 $\in\{0,1\}$</strong></td><td>纯动捕时置零且标志为 0；真机由外部动捕实时提供</td></tr>
+      <tr><td>接触状态 $s_t^{\text{con}}$</td><td>双手-物接触布尔标志、双手全局 3D 位置、掌面到箱表相对向量</td><td>真机按几何距离实时计算（无真实触觉传感）</td></tr>
+      <tr><td>任务标识 $s_t^{\text{id}}$</td><td>统一共享 ID</td><td><strong>Carry / Push / Kick 刻意共享同一 ID</strong>，强迫学习通用物理</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <ul>
+            <li><strong>全状态空间无监督探索（URL）</strong>：在 MuJoCo 仿真中以离策略方式混合训练纯人体动捕（LAFAN1 等，保持自然步态）与多尺寸/质量箱体交互经验，且主动覆盖<strong>倒地、翻滚、箱体脱手</strong>等极端失败状态。</li>
+            <li><strong>分布式算力与开源规模（仓库核实）</strong>：官方代码提供面向 <strong>8× H200 GPU</strong> 的分布式训练脚本，折扣因子 $\gamma=0.98$，并直接放出 <strong>166.560M 环境步</strong>预训练 Checkpoint。</li>
+            <li><strong>梯度隔离</strong>：计算 LOGO 目标损失时对后向特征 $B_\psi$ 施加 <code>stop-gradient</code>，防止策略梯度扭曲已对齐的超球面后继流形。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p>训练期以三元复合损失 $\mathcal{L}_{\mathrm{components}} = \mathcal{L}_{\mathrm{FB}} + \lambda_D \mathcal{L}_D + \lambda_{\mathrm{aux}} \mathcal{L}_{\mathrm{aux}}$ 更新表征与辅助评论家；Actor 使用动态量纲平衡因子 $w = \operatorname{detach}(\operatorname{mean}(|Q_F|))$ 构造原生复合价值 $Q_{\mathrm{native}} = Q_F + w(\lambda_D Q_D + \lambda_{\mathrm{aux}} Q_{\mathrm{aux}})$，并叠加网格搜索出的 <strong>4:3 黄金配比 LOGO 正则</strong>：</p>
+          <div class="math-block">
+            $$\mathcal{L}_{\mathrm{LOGO}} = \mathcal{L}_{\mathrm{base}} + \beta\left(\frac{4}{7}\mathcal{L}_{\mathrm{local}} + \frac{3}{7}\mathcal{L}_{\mathrm{goal}}\right), \qquad \beta = 0.005$$
+          </div>
+          <p>推理阶段免微调支持四类接口：① <strong>分阶段/标量任务奖励</strong> $z_r = \mathcal{P}(\frac{1}{N}\sum B_\psi(s_i)r(s_i))$（如 Carry 拆为 Approach / Grasp &amp; Lift / Transport / Release）；② <strong>目标 6D 位姿到达</strong> $z_g = B_\psi(s_g)$；③ <strong>动作轨迹跟踪</strong>；④ <strong>风格混合</strong> $z_{\mathrm{blend}} = \alpha z_{\mathrm{style}} + (1-\alpha) z_{\mathrm{task}}$ 与 Push → Carry → Place 无缝技能链。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>极端抗扰与摔倒自愈碾压传统规划器</strong>：在骨盆施加 <strong>2000 N 向下冲击 0.3 s 直至完全摔倒</strong>的严苛评测（SR-R）中，I-BFM 自主爬起并继续完成搬箱的成功率高达 <strong>89.3%</strong>，而分层接触规划基线 OmniContact 仅为 <strong>1.3%</strong>！</li>
+            <li><strong>LOGO 算子的决定性消融</strong>：移除 LOGO 退化回 $H=8$ 步均值后，Carry Box 成功率从 <strong>94.3% 骤降至 51.0%（-43.3 pp）</strong>，而关节模仿误差几乎不变，直接证明 LOGO 消除的是接触决策的时序二义性。</li>
+            <li><strong>Unitree G1 真机闭环</strong>：板载 50 Hz 运行，实测 $0.35\,\mathrm{m}$ / $0.7\,\mathrm{kg}$ 立方箱脱手自主复抓、中途剧烈外推自愈、箱子被人工突然挪走时实时重对准，以及单一策略执行 Carry / Push / Kick。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>任务（MuJoCo 基准）</th><th>常规成功率 SR</th><th>物体受 200N 冲扰 SR-O</th><th>骨盆 2000N 击倒恢复 SR-R</th><th>最强基线 OmniContact (SR / SR-R)</th></tr></thead>
+    <tbody>
+      <tr><td>Carry Box（搬运）</td><td><strong>94.3%</strong> ($E_{\text{obj}}$ 0.15 m)</td><td><strong>91.0%</strong></td><td><strong>89.3%</strong></td><td>92.7% / <strong>1.3%</strong></td></tr>
+      <tr><td>Push Box（推箱）</td><td><strong>75.0%</strong> ($E_{\text{obj}}$ 0.31 m)</td><td><strong>46.0%</strong></td><td><strong>74.3%</strong></td><td>42.0% / 2.7%</td></tr>
+      <tr><td>Kick Box（踢箱）</td><td><strong>70.0%</strong> ($E_{\text{obj}}$ 0.28 m)</td><td><strong>57.3%</strong></td><td><strong>60.0%</strong></td><td>1.3% / 0.0%</td></tr>
+      <tr><td>消融：移除 LOGO（Carry）</td><td>51.0%（暴跌 -43.3 pp）</td><td>—</td><td>—</td><td>证明切空间多尺度解耦不可替代</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>首个免微调全身交互基础模型，单一策略支持奖励/目标/跟踪/风格混合/技能链四大推理模态。</li>
+              <li>全状态空间无监督探索赋予 50 Hz 零延迟摔倒爬起复抓（89.3% SR-R），彻底超越脆性分层规划器。</li>
+              <li>最新已完整开源分布式训练代码、演示脚本、G1/RP1 资产与 166.56M 步预训练 Checkpoint。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>目前主要在规则刚体立方箱上验证，尚未拓展到异形/多自由度铰接/柔性物体。</li>
+              <li>手-物接触状态依赖几何距离而非真实触觉或关节力矩传感。</li>
+              <li>不含三维复杂地形穿越能力，且真机部署尚未脱离外部光学动捕系统。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>目前非纯机载闭环</strong>：虽然策略本体以 50 Hz 板载运行，但物体 6D 位姿与双手相对箱体几何向量在论文真机实验中依赖<strong>外部光学动捕（MoCap）</strong>提供厘米级真值。落地开放环境时，需将其替换为机载头戴 RGB-D + FoundationPose / AprilTag 实时 6D 追踪前端。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">I-BFM: Reward-Conditioned Robust Humanoid Interaction via Unsupervised RL</span>
+              <span class="oss-badge oss-full">● arXiv 论文</span>
+            </div>
+            <a class="repo-card-url" href="https://arxiv.org/abs/2610.06129" target="_blank" rel="noopener">https://arxiv.org/abs/2610.06129 ↗</a>
+            <p class="repo-card-desc">完整阐述交互耦合 FB、LOGO 黎曼切空间算子与极端抗扰实验（项目主页：iamhardworking.github.io/I-BFM）。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">Roboparty/I-BFM-Code (完整训练、Demo 与预训练权重)</span>
+              <span class="oss-badge oss-full">● 完整开源</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/Roboparty/I-BFM-Code" target="_blank" rel="noopener">https://github.com/Roboparty/I-BFM-Code ↗</a>
+            <p class="repo-card-desc">【最新核实已开源】包含 8× H200 分布式训练脚本、Carry/Push/Kick 演示、Unitree G1 &amp; RP1 资产以及 166.560M 步预训练 Checkpoint（通过 Git LFS 获取）。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch07.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 7 章 BFM-Zero：无监督可提示人形行为基础模型</span>
+          </a>
+          <a href="ch09.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 9 章 P-BFM：感知型无监督人形行为基础模型</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

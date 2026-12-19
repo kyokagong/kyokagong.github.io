@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 13 章 PartyMimic：单卡 28 分钟 Muon 半隐式世界模型通用跟踪引擎：RoboParty Lab 近 60 项全因子消融沉淀的消费级单卡工业级 SOTA 配方 | 《运控》人形机器人全身运动控制指南">
+  <title>第 13 章 PartyMimic：单卡 28 分钟 Muon 半隐式世界模型通用跟踪引擎 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch13.html" class="active">第13章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">可微世界模型</a> / 第 13 章
+          </div>
+          <h1>第 13 章 PartyMimic：单卡 28 分钟 Muon 半隐式世界模型通用跟踪引擎</h1>
+          <div class="chapter-epigraph">
+            一张 24 GB RTX 4090 仅需 28 分钟，用半隐式结构化世界模型、Muon 正交优化、参考残差直连、27D 误差直通解码器与 320k 四重防崩护栏，将 5 集零样本平均误差砍至 37.4 mm。
+            <cite>—— RoboParty Lab (Party OS 生态)</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">可微世界模型</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">半隐式可微世界模型 + Muon 正交优化 + 32 步 BPTT + 价值梯度一致性 + 320k 四重护栏</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">Unitree G1 29-DoF / RoboParty RP1 28-DoF（缺 waist_pitch），均开启全自碰撞；0 手指；50 Hz</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-full">● MIT 全量开源 + G1 &amp; RP1 预训练权重</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://github.com/Roboparty/PartyMimic" target="_blank" rel="noopener">官方代码仓库 ↗</a>
+            <a class="quick-pill-link" href="https://roboparty.github.io/PartyMimic/" target="_blank" rel="noopener">技术主页 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>网络层宽（WM $3\times 1024$）、99D/96D 本体 + 27D <code>kp_err</code> + 51D <code>sparse5</code> 张量、<code>FlatAdam</code>/<code>Muon</code>、320k 防崩护栏与自动地形反推已<strong>逐行核验自官方开源源码 <code>Roboparty/PartyMimic</code></strong>；60 项消融与 5 集零样本误差取自官方报告页（注：上层 Qwen3.6 VLM 规划器集成脚本未开源）。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>PartyMimic</strong>（RoboParty Lab / Party OS 生态）针对后 SuperMimic 时代社区竞速的四大工程痛点，开展了近 <strong>60 项单变量全因子消融</strong>并沉淀出一套真正能在单张消费卡（RTX 4090 / 24 GB）半小时内打通真机落地的工业配方：</p>
+          <ol>
+            <li><strong>留出零样本精度停滞</strong>：BlinkMimic / XMimic 多在训练集刷分，5 个零样本留出集误差仍滞留在 52.6–59.4 mm，且 Adam 易让海量行走梯度淹没舞蹈/地面翻滚等稀有动作。</li>
+            <li><strong>长程崩溃与“收集噪声依赖病”</strong>：超过 100k 迭代极易静默发散，且收集期持续加 $\sigma=0.1$ 噪声会在 160k 后诱发策略依赖噪声，干净部署反而腰斩。</li>
+            <li><strong>真机通信延迟震颤</strong>：5–25 ms ZMQ 延迟令高精度策略产生 $1.40^\circ$ 踝关节高频震颤与 $3.75\,\mathrm{cm/s}$ 脚滑。</li>
+            <li><strong>5,000 条地形接触动作失配</strong>：BONES-SEED 中大量坐椅、上箱、爬梯片段在平地上无物理支撑（平地成功率仅 26.4%）。</li>
+          </ol>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <p>全部网络结构均核验自开源源码 <code>src/partymimic/networks.py</code>：</p>
+          <ul>
+            <li><strong>半隐式结构化世界模型</strong>：瘦身为 <code>3 × 1024</code> SiLU + LN MLP，显式嵌入 4 物理子步的半隐式梯形积分漂移权重 $w_{\text{drift}} = \frac{n+1}{2n} = 0.625$，仅预测速度增量与叠加在 $\Delta t(0.375\bm{v}_t + 0.625\bm{v}_{t+1})$ 上的微小位置修正（关节位置残差标准差从欧拉法 16–17% 压降至 <strong>11%</strong>）；延迟建模时拼接 $(\bm{a}_t, \bm{a}_{t-1})$ 保持马尔可夫性。</li>
+            <li><strong>双架构运动编码器（<code>--ref_enc</code>）</strong>：默认 <code>mlp</code>（ELU <code>[2048,1024,512,256]→32D tanh</code>，32 步想象可一次批算）；高阶 <code>xattn</code>（RGMT 风格 1 层因果自注意力编 10 帧本体 + 跨注意力查询 10 帧参考 → 128D）。</li>
+            <li><strong>参考残差直连 + 27D <code>kp_err</code> 直通解码器</strong>：<code>joint</code> 模式直接叠加下一帧参考关节角 $\bm{a}=\bm{a}_{\text{dec}}+(\bm{q}_{\text{ref}}[f+1]-\bm{q}_0)/\bm{\alpha}$；<code>sparse5</code> 模式预拟合冻结 <code>kp2q</code>（<code>1024-1024-512</code>）提供关节先验，并在 $\bm{z}$ 上挂 <code>kp_aux</code> 辅助监督全关节。最新帧 27D 关键点误差 <code>kp_err</code> 严格绕过编码器直通解码器。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>源码核心模块</th><th>精确配置</th><th>消融实证贡献</th></tr></thead>
+    <tbody>
+      <tr><td>半隐式 <code>WorldModel</code></td><td><code>3×1024</code> SiLU+LN，<code>DRIFT_W=0.625</code></td><td>大幅减显存提速，位置残差方差降 1/3</td></tr>
+      <tr><td>参考残差直连 <code>pi_ref_skip</code> / <code>kp_skip</code></td><td>解码器预测相对参考/<code>kp2q</code> 的残差</td><td>单一项压低 5 集零样本误差 <strong>5.6 mm</strong></td></tr>
+      <tr><td>显式误差直通 <code>kp_err</code> (27D)</td><td>绕过编码器直连解码器 + 导出 ONNX 内置 FK</td><td>在 <code>sparse5</code> 下锁死双腕双踝与头部姿态精度</td></tr>
+      <tr><td>全自碰撞建模（G1 29D / RP1 28D）</td><td>开启 <code>FULL_COLLISION</code>（RP1 无 <code>waist_pitch</code>）</td><td>消融证实关自碰撞虽涨内部分，但真机榜单 40 条摔 33 条</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>源码核验（<code>mdp.py</code>、<code>motion.py</code>、<code>export_deploy_onnx.py</code>）揭示了三处极易被忽略的精度命门：</p>
+          <ul>
+            <li><strong>6D 相对参考根姿态 <code>rel</code></strong>：$\text{mat\_to\_6d}(R^\top R_{\text{ref}}[f])$，部署 reset 时锚定初始航向，<strong>直接锁死 Yaw 漂移</strong>；消融删掉它（退回 <code>paperobs</code>）回报暴跌 $-0.188$！</li>
+            <li><strong>跨构型统一 6 点 <code>sparse5</code>（51D/帧）</strong>：骨盆位移+6D (9) + 躯干/头 6D (6) + 双腕双踝位移+6D (36) = <strong>51D × 10 帧 = 510D</strong>，零关节角、零速度，直接充当 VLM（如 Qwen3.6）与 <a href="ch18.html">SparseToBody</a> 的跨形态通用底层语言。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>观测块</th><th>精确维度（G1 / RP1）</th><th>坐标系与部署特性</th></tr></thead>
+    <tbody>
+      <tr><td>基础本体历史 $\bm{o}^{\text{base}}_{t-9:t}$</td><td>10 帧 × (99D / 96D) = <strong>990D / 960D</strong></td><td>含 $q, \dot{q}, \omega, g, a_{t-1}$ + <strong>6D <code>rel</code></strong>；纯本体编码器+IMU</td></tr>
+      <tr><td>直通误差块 <code>kp_err</code></td><td><strong>27D</strong>（仅最新 1 帧）</td><td>双腕双踝位置(12)+so3(12)+头so3(3)，各自骨盆水平系内置 FK 计算</td></tr>
+      <tr><td>未来目标 $\bm{g}_t$（0.20 s 前瞻）</td><td><code>joint</code> 730/710D · <code>sparse5</code> <strong>510D</strong></td><td>未来 10 帧（$f+1\dots f+10$），首帧参考骨盆航向系（Position-Free）</td></tr>
+      <tr><td>特权 WM/Critic 扩展</td><td>55 点地形扫描 ($11\times 5$) + 隐形 0–2 kg 腕负载</td><td>仅训练期喂 WM 与 Critic；策略部署完全盲视且自适应未知 2 kg 负载</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <ul>
+            <li><strong>Muon 正交优化 + <code>FlatAdam</code></strong>：策略（含首尾 Linear）与 WM 隐藏 Linear 全部启用 <code>torch.optim.Muon</code>（<code>wd=0.1</code>），防止海量常规行走梯度把稀有舞蹈/地面动作淹没——<strong>单一项狂降 5 集零样本误差 10.7 mm（Dance 降 25 mm）</strong>；Critic 与偏置采用自研连续显存 <code>FlatAdam</code>，单步更新从 0.27 ms 降至 ~0.03 ms。</li>
+            <li><strong>320k 长程四重防崩溃护栏</strong>：① <code>--v_clip 10 --v_clip_raw</code>（截断值目标防爆炸，MSE 仍算未截断原始值）；② <code>--wm_guard 5 --v_guard 5</code>（纯 GPU 零同步门控过滤 $>5\times$ 尖峰或 NaN）；③ <strong><code>--action_noise 0</code></strong> 彻底消灭 160k 后的“收集噪声依赖病”。</li>
+            <li><strong>数据精选、延迟与自动地形反推</strong>：用 1 s 32D PCA + 2,000 聚类从 71k 动作浓缩出 <strong>41 h（10,745 段）</strong>100% 覆盖全部标签的精选库，配 24 聚类均衡重置与 30% 失败点前 1 s 回放；默认 <strong><code>--act_lag 1,4</code>（5–20 ms）</strong>治理真机 ZMQ 延迟；<code>--terrain</code> 以 10 Hz 接触几何规则全自动反推每条动作的箱/椅/墙/梯/楼梯（每片 $\le 16$ 盒），零人工标注。</li>
+            <li><strong>极致单卡工程</strong>：消除 13/14 Host-Device 同步、全步进单 CUDA Graph、<code>bf16</code> 乘 + <code>fp32</code> 积分，单张 RTX 4090 达 <strong>8.2 it/s</strong>（28 min 跑完 12k it）；双卡 <code>--pipeline</code> 即使在 PCIe x1 上亦提速 1.6–1.9×。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <ul>
+            <li><strong>窄核跟踪（<code>--std_scale 0.35</code>）与手腕极窄核</strong>：将位置/姿态核宽度缩至 $0.35\times$（$\sigma_p = 0.105\,\mathrm{m}, \sigma_R = 0.14\,\mathrm{rad}$），恢复厘米级误差下的有效 BPTT 解析梯度（单一项降误差 <strong>5.5 mm</strong>）；双腕进一步叠加 <strong>5.25 cm</strong> 极窄核（<code>--wrist_kernel 0.5</code>）。</li>
+            <li><strong>平滑接触防滑（<code>--contact_reward 0.25</code>）</strong>：以 $c_{\text{sim}} = \sigma((0.045 - z_{\text{foot}})/0.005)$ 匹配参考足地接触并抑制支撑脚滑移 $\exp(-\|\bm{v}_{xy}^{\text{foot}}\|^2 / 0.3^2)$。</li>
+            <li><strong>SIL + Critic 价值梯度一致性（<code>--v_gcons 0.5</code>）</strong>：优势加权自模仿（<code>--sil 1.0</code>）加速冷启动；更零额外展开地复用 BPTT 中间状态回报梯度 $\nabla_{S_k} G_k$，通过沿误差方向的中心差分雅可比代理对齐 $\nabla_s V(S_k) \to \nabla_{S_k} G_k$，直接提升终端自举梯度质量。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>单卡 28 分钟全面刷新 5 集零样本 SOTA</strong>：G1 <strong>37.4 mm（<code>xattn</code>）/ 38.4 mm（<code>mlp</code>, 28 min）</strong>、RP1 <strong>38.7 mm</strong>（操作集低至 <strong>16.3–21.4 mm</strong>），相比最佳基线 NablaMimic (52.6)、XMimic (53.1)、SONIC (55.1, 21k GPU-h)、SuperMimic (57.5) 误差直降 <strong>28%–32%</strong>；仅 6 点输入的 <code>sparse5</code>（41.3 / 42.3 mm）甚至全面反超所有全关节基线！</li>
+            <li><strong>工业真机治理实效</strong>：隐形 2 kg 腕负载误差由 56→<strong>19 mm (G1)</strong> / 57→<strong>16 mm (RP1)</strong>；<code>act_lag 1,4</code> 将慢主机踝震颤从 $1.40^\circ\to \mathbf{0.39^\circ}$、脚滑移从 $3.75\to \mathbf{1.03\,\mathrm{cm/s}}$；全量 129,205 条 BONES-SEED 开 <code>--terrain</code> 在单张 4090 上 <strong>13 min 破 99.05%</strong>（170k 达 <strong>99.80%</strong>，地形片从 26.4% 跃至 97.2%）；4 种子稳跑 320k 迭代零崩至 17.9–18.6 mm。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>方法 / 变体（5 大零样本留出集均值）</th><th>平均误差 (mm ↓)</th><th>操作集 Mani (mm ↓)</th><th>单次训练算力</th></tr></thead>
+    <tbody>
+      <tr><td>SONIC (42M 官方权重)</td><td>55.1</td><td>—</td><td>~21,000 GPU-h (128 卡)</td></tr>
+      <tr><td>SuperMimic / BlinkMimic / XMimic / NablaMimic</td><td>57.5 / 53.5 / 53.1 / 52.6</td><td>—</td><td>单卡–双卡 H100</td></tr>
+      <tr><td><strong>PartyMimic G1 (<code>mlp</code> / <code>xattn</code>)</strong></td><td><strong>38.4 / 37.4</strong></td><td><strong>21.4</strong></td><td><strong>1× RTX 4090 · 28 min / 43 min</strong></td></tr>
+      <tr><td><strong>PartyMimic RP1 (<code>mlp</code> / <code>xattn</code>)</strong></td><td><strong>39.3 / 38.7</strong></td><td><strong>16.3</strong></td><td><strong>1× RTX 4090 · 29 min / 43 min</strong></td></tr>
+      <tr><td><strong>PartyMimic RP1 <code>sparse5</code> (6 点稀疏)</strong></td><td><strong>42.3 / 41.3</strong></td><td>全面超越全关节基线</td><td><strong>1× RTX 4090 · 31 min</strong></td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>单张 24 GB 消费卡半小时训出零样本误差 37.4 mm 的行业 SOTA，性价比断层领先。</li>
+              <li>60 项消融透明公开，半隐式 WM、Muon、320k 四重护栏、延迟建模、全自碰撞与自动地形反推直接可用。</li>
+              <li>MIT 全量开源且自带 G1/RP1 权重，<code>sparse5</code>（51D/帧）成为衔接 VLM 规划器与 SparseToBody 的黄金标准接口。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>策略部署仍为纯盲视（<code>--terrain</code> 地形扫描不喂部署 Actor），因此楼梯（70.7%）与梯子（25.0%）受限。</li>
+              <li>不支持单权重跨多款构型共享（靠 28 min 极速重训适配新硬件）。</li>
+              <li>虽靠 <code>rel</code> 锁死 Yaw 漂移，但仍无世界系 $(x,y)$ 绝对位置纠偏，长程搬运需外挂头部视觉 VLM 定位闭环。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>100% 纯本体 50 Hz 极佳可观性</strong>：无论 G1、RP1 还是轻量化单目平台，部署端均只需关节编码器 + IMU，导出的 ONNX 内部自带轻量正运动学实时计算 <code>rel</code> 与 <code>kp_err</code>。论文亦验证了外接头部 RGB <code>Qwen3.6</code> VLM 做搬箱闭环（规划期单次视觉定位即达 17/20）。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">Roboparty/PartyMimic (MIT 全量开源 + G1/RP1 权重)</span>
+              <span class="oss-badge oss-full">● MIT 完整开源</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/Roboparty/PartyMimic" target="_blank" rel="noopener">https://github.com/Roboparty/PartyMimic ↗</a>
+            <p class="repo-card-desc">包含完整训练引擎、<code>--terrain</code> 自动地形反推、多样性精选、ONNX 导出、<code>sim2real</code> 补丁及 <code>checkpoints/g1_mlp.pt</code>、<code>rp1_mlp.pt</code> 预训练权重。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">PartyMimic Official Technical Report &amp; Ablations</span>
+              <span class="oss-badge oss-full">● 完整消融报告</span>
+            </div>
+            <a class="repo-card-url" href="https://roboparty.github.io/PartyMimic/" target="_blank" rel="noopener">https://roboparty.github.io/PartyMimic/ ↗</a>
+            <p class="repo-card-desc">详尽收录近 60 项单变量消融表、5 集零样本跨模型横评、320k 稳定性曲线与真机演示。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch12.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 12 章 MorphMimic：跨构型共享可微世界模型与 FiLM 统一策略</span>
+          </a>
+          <a href="ch14.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 14 章 TGI：地形接地想象可微世界模型感知运控</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 10 章 BeJEPA：双预测器 JEPA 世界锚定人形行为世界模型：球面共享潜空间 + 单步物理 Dynamic 与长程后继 Successor 复合解析梯度 + 在线 BeJEPA-MPC | 《运控》人形机器人全身运动控制指南">
+  <title>第 10 章 BeJEPA：双预测器 JEPA 世界锚定人形行为世界模型 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch10.html" class="active">第10章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">行为基础模型</a> / 第 10 章
+          </div>
+          <h1>第 10 章 BeJEPA：双预测器 JEPA 世界锚定人形行为世界模型</h1>
+          <div class="chapter-epigraph">
+            将 JEPA 与无监督后继特征熔于一炉：仅用 1 次单步物理预测 + 1 次后继预测即可反传长程解析策略梯度（彻底免除长时域想象滚动），部署期免费附赠在线动作精炼 BeJEPA-MPC。
+            <cite>—— 上海交通大学 RL² 实验室等</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">行为基础模型</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">球面 JEPA 无监督 RL + Dynamic-Successor 双预测器复合解析梯度 + 在线冻结动力学 MPC</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">Unitree G1 29-DoF（全身姿态 + 世界系平面位置与航向）；50 Hz 闭环（部署仅 33.08M）</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-paper">○ 论文与项目主页公开（训练/部署代码未开源）</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://arxiv.org/abs/2610.23127" target="_blank" rel="noopener">论文 ↗</a>
+            <a class="quick-pill-link" href="https://ylyem9x.github.io/BeJEPA-project/" target="_blank" rel="noopener">官方主页 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>全系统 394.41M / 部署 33.08M 精确参数表、300M 步训练梯度动力学、BeJEPA-MPC 三模式表与 20 s 无截断基准均取自论文正文与附录（<code>arXiv:2610.23127</code>）；经 Web 核查，<code>ylyem9x/BeJEPA-project</code> 仅为项目展示页，官方训练与部署源码尚未发布。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>BeJEPA</strong> 占据着人形运控版图中一个极其独特的交叉枢纽：它同时回答了局部跟踪器、无监督 FB 模型与显式世界模型各自悬而未决的痛点：</p>
+          <ul>
+            <li><strong>局部跟踪器（SONIC）丢世界坐标</strong>：面对不可行步幅或外力推离，宁可在错误世界地点“原地摆对局部姿势”，20 s AMASS 全局误差高达 531.5 mm。</li>
+            <li><strong>传统 FB（BFM-Zero）强塞世界坐标退化</strong>：合并预测器 $F(z,a,z_g)$ 在早期探索噪声中无法先立稳物理坐标系，固定目标均值误差近 1 米。</li>
+            <li><strong>传统世界模型长时滚动发散 &amp; 后继策略滞后</strong>：单步潜动力学仅在 ~8 步（160 ms）内精准，长时滚动会迷失航向（82.23°）；而纯折扣后继策略则天然存在 94.8 ms 时间相位滞后。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <p>BeJEPA 在半径 $\sqrt{d}=16$ 的 256 维超球面潜空间中同时编码全身姿态与世界位姿 $\rho_t = (x_t, y_t, \sin\psi_t, \cos\psi_t)$，使球面内积严格等价于负欧氏距离平方：$r_g(s) = \langle E_\phi(s), z_g\rangle = d - \frac{1}{2}\|E_\phi(s)-z_g\|_2^2$。其最核心的架构创新是 <strong>Dynamic–Successor 双时间尺度预测器解耦</strong>：</p>
+          <ul>
+            <li><strong>目标无关单步动态预测器 $D_\nu(z_t, a_t) \approx z_{t+1}$</strong>（2 集成，27.44M）：只学单步动作的即时物理因果，全目标共享每一次真实物理转移。</li>
+            <li><strong>动作无关后继预测器 $S_\xi(z_t, z_g) \approx S^{\pi_g}(s_t)$</strong>（2 集成，53.57M）：汇总无穷时域折扣行为，TD 自举直接用真实下一状态 $z_{t+1}$，<strong>完全免除采样下一动作 $a_{t+1}$</strong>。</li>
+            <li><strong>部署轻量化（33.08M）与在线 MPC 复用</strong>：高频纯策略部署只需观测历史蒸馏编码器 $E_\eta^{\mathrm{obs}}$（1.44M）+ 策略 $\pi_\theta$（31.64M）；需高精度时空卡点时，直接复用冻结 $D_\nu$ + 轻量手腕/根读出头（0.27M / 0.05M）执行 <strong>BeJEPA-MPC</strong>。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>模块名称</th><th>ResMLP 结构（宽 × 深）</th><th>集成数</th><th>参数量</th><th>部署去留</th></tr></thead>
+    <tbody>
+      <tr><td>共享特权编码器 $E_\phi(s)$</td><td>$1024 \times 6$</td><td>1</td><td>7.12M</td><td>离线编码目标 $z_g$</td></tr>
+      <tr><td>观测历史编码器 $E_\eta^{\text{obs}}(o_t)$</td><td>$512 \times 4$</td><td>1</td><td><strong>1.44M</strong></td><td>真机 50 Hz 常驻</td></tr>
+      <tr><td>动态预测器 $D_\nu(z_t, a_t)$</td><td>$2048 \times 3$</td><td>2</td><td>27.44M</td><td>仅启用 BeJEPA-MPC 时调用</td></tr>
+      <tr><td>后继预测器 $S_\xi(z_t, z_g)$</td><td>$2048 \times 6$</td><td>2</td><td>53.57M</td><td>仅训练期</td></tr>
+      <tr><td>目标条件策略 $\pi_\theta$</td><td>$2048 \times 6$</td><td>1</td><td><strong>31.64M</strong></td><td>真机 50 Hz 常驻</td></tr>
+      <tr><td>手腕 / 根读出头 $H_\zeta^w, H_\zeta^\rho$</td><td>$256\times 4$ / $128\times 2$</td><td>1 / 1</td><td>0.27M / 0.05M</td><td>专供在线 BeJEPA-MPC</td></tr>
+      <tr><td>CPR &amp; AUX 评论家 + 判别器</td><td>$2048\times 6$ ×2 / $1024\times 3$</td><td>2+2+1</td><td>272.87M</td><td>仅训练期（全系统 394.41M）</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>BeJEPA 以固定世界参考锚点下的无奇异 4D 根位姿 $\rho_t = (x_t, y_t, \sin\psi_t, \cos\psi_t)$ 打通全局定位闭环：</p>
+          <ul>
+            <li><strong>非对称历史蒸馏</strong>：训练期 $E_\phi(s_t)$ 读仿真全物理状态与真值 $\rho_t$；可部署编码器 $E_\eta^{\mathrm{obs}}(o_t)$ 仅读机载本体（编码器+IMU）+ 机载 LiDAR <strong>FAST-LIO</strong> 实时估计的 $\hat{\rho}_t$ + 近期历史，通过 $\mathcal{L}_{\mathrm{obs}} = \|E_\eta^{\mathrm{obs}}(o_t) - \mathrm{sg}[E_\phi(s_t)]\|_2^2$ 蒸馏对齐。</li>
+            <li><strong>双任务无缝接口</strong>：孤立远距世界目标只需单个静态向量 $z_g = E_\phi(s_g)$（零中间轨迹）；逐帧跟踪时可启用 <strong>BeJEPA-MPC</strong>，读取未来 $H$ 步参考嵌入并按需在 3 种优先级配置间零重训切换。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>BeJEPA-MPC 精炼模式</th><th>前瞻 $H$ / 残差 $R$ / 迭代 $N$</th><th>残差上界 $\epsilon$</th><th>调节关节子集与激活规则</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Balanced（均衡全能）</strong></td><td>16 (0.32 s) / 8 / 8</td><td>0.20</td><td>全身 29 关节（参考均速 $\le 0.8\text{ m/s}$ 激活）</td></tr>
+      <tr><td><strong>Root $xy$（世界坐标优先）</strong></td><td>24 (0.48 s) / 8 / 8</td><td>0.24</td><td>全身 29 关节 + 因果潜预测偏差滤波（均速 $\le 0.8\text{ m/s}$）</td></tr>
+      <tr><td><strong>Wrist rot.（手腕姿态优先）</strong></td><td>3 (0.06 s) / 3 / 6</td><td>0.30</td><td>仅双臂与手腕关节（全速段全程激活，不扰下肢步态）</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <ul>
+            <li><strong>零多步想象展开的三段式解析梯度链</strong>：串联单步动态与长期后继得到复合动作价值 $\widehat{Q}_g(z_t,a_t) = \langle (1-\gamma)z_t + \gamma S_\xi(D_\nu(z_t,a_t), z_g), z_g\rangle$，关于 $\theta$ 求导即得：
+              $$\nabla_\theta \widehat{Q}_g = \gamma \left(\frac{\partial \pi_\theta}{\partial \theta}\right)^{\!\top} \left(\frac{\partial D_\nu}{\partial a}\right)^{\!\top} \left(\frac{\partial S_\xi}{\partial z^+}\right)^{\!\top} z_g$$
+              $S_\xi$ 直接指出“下一状态往哪微调最利于长远抵达 $z_g$”，$D_\nu$ 用精准单步物理雅可比瞬间将其翻译为当前关节动作更新——全程仅 1 次物理预测 + 1 次后继前向！</li>
+            <li><strong>三阶段编码器梯度接力（300M 转移步实证）</strong>：在 Isaac Sim 4,096 环境（4.78 h G1 动捕先验、Buffer 5.12M、Batch 4,096、UTD=16、30% 倒地初态、多源目标重标记 $p_g = 0.20 p_b + 0.32 p_{\text{replay}} + 0.48 p_{\text{ref}}$）中，$0\sim 10\text{M}$ 步由 $D_\nu$ 主导筑牢物理坐标；$15\sim 100\text{M}$ 步 $\nabla\mathcal{L}_D$ 与 $\nabla\mathcal{L}_S$ 余弦相似度恒正（$0.119\to 0.226$）协同塑形；$>100\text{M}$ 步随着 $\lambda_D$ 退火至 $0.001$，$S_\xi$ 主导长程精调。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p><strong>1. 世界模型与防坍缩表征总损失</strong>（$\lambda_D: 0.1 \xrightarrow{30\text{M}\sim 100\text{M}} 0.001$ 余弦衰减，$\lambda_{\mathrm{orth}}=10^{-4},\; \lambda_w=0.05$）：</p>
+          <div class="math-block">
+            $$\mathcal{L}_{\mathrm{world}} = \lambda_D\big\|D_\nu(z_t,a_t)-\mathrm{sg}[z_{t+1}]\big\|_2^2 + \big\|S_\xi(z_t,z_b)-y_t^S\big\|_2^2 + \lambda_{\mathrm{orth}}\mathcal{L}_{\mathrm{orth}} + \lambda_w\big\|H_\zeta^w(z_t)-w(s_t)\big\|_{W_w}^2$$
+          </div>
+          <p>其中 $y_t^S = \mathrm{sg}[(1-\gamma_t)z_t + \gamma_t S_{\bar{\xi}}(z_{t+1}, z_b)]$，$\mathcal{L}_{\mathrm{orth}}$ 迫使球面批次内特征正交散开防止 JEPA 坍缩。</p>
+          <p><strong>2. 悲观集成策略目标</strong>：2×2 预测器组成 4 路价值经悲观算子 $\operatorname{Pess}_{0.25}(q)$ 聚合为 $q^-$，联合 CPR 自然度评论家 $C^-$ 与 AUX 安全评论家 $A^-$（自适应平衡 $w=\mathrm{sg}[\mathbb{E}|q^-|]$）：</p>
+          <div class="math-block">
+            $$\mathcal{L}_\pi = -\frac{1}{d}\,\mathbb{E}_{\mathcal{B}, p_g}\!\Big[q^- + w\big(0.005\,C^- + 0.005\,A^-\big)\Big]$$
+          </div>
+          <p><strong>3. BeJEPA-MPC 在线有界残差优化</strong>：仅对前 $R$ 步优化有界动作残差 $\|\delta_k\|_\infty \le \epsilon$，联合最小化潜距离、世界 $(x,y,\psi)$ 与手腕位置/6D 旋转读出误差及动作平滑项，Root-$xy$ 模式附加因果潜预测偏差滤波。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>无偏 20 秒长序列大考全面突破</strong>：在跨引擎 MuJoCo 50 Hz（保留全部大偏移轨迹）评测中，BeJEPA-MPC (Balanced) 将 AMASS 全局误差压至 <strong>219.5 mm</strong>——比 BFM-Zero (world) 降 <strong>61.7%</strong>、比 SONIC 降 <strong>58.7%</strong>，并在高动态 LAFAN 包揽全部 4 项第一。</li>
+            <li><strong>消除 78% 时间相位滞后</strong>：将纯后继策略的 94.8 ms 滞后压降至 <strong>21.2 ms（约 1 个控制步）</strong>。</li>
+            <li><strong>优美解耦潜流形 &amp; 真机闭环</strong>：固定姿态做组内 PCA 显示世界 $(x,y,\psi)$ 沿前三主成分有序分离；Unitree G1（+FAST-LIO）真机在遭背后猛踢大步踉跄后自主稳住并分两步精确踩回原点金环，并实现趴卧自主撑起与多目标连续切换回位。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>评估模型（20 s 跨引擎 MuJoCo 无截断）</th><th>AMASS $\text{MPJPE}_G$ (mm ↓)</th><th>AMASS $\text{MPJPE}_L$ (mm ↓)</th><th>AMASS Root err. ↓</th><th>LAFAN $\text{MPJPE}_G$ (mm ↓)</th></tr></thead>
+    <tbody>
+      <tr><td>BFM-Zero (world)</td><td>573.4</td><td>97.1</td><td>0.801</td><td>797.1</td></tr>
+      <tr><td>SONIC</td><td>531.5</td><td><strong>49.7</strong></td><td>0.571</td><td>887.5</td></tr>
+      <tr><td>Humanoid-GPT</td><td>832.4</td><td>115.7</td><td>1.107</td><td>1433.1</td></tr>
+      <tr><td>BeJEPA（纯策略 33.08M）</td><td>278.0</td><td>82.3</td><td>0.377</td><td>584.5</td></tr>
+      <tr><td><strong>BeJEPA-MPC (Balanced)</strong></td><td><strong>219.5</strong></td><td>63.9</td><td><strong>0.255</strong></td><td><strong>543.8</strong></td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>Dynamic–Successor 解耦免除长时想象滚动累积误差，同时保留一阶解析物理梯度与任意世界目标零样本泛化。</li>
+              <li>彻底破解“局部摆姿准但世界漂移大”顽疾，无中间轨迹即可自主迈步抵达偏移位置、倒地爬起与抗猛踢回位。</li>
+              <li>部署期纯策略仅 33.08M，且可零重训调用冻结 $D_\nu$ 做在线一阶梯度精炼（BeJEPA-MPC），将滞后压至 21.2 ms。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>真机部署依赖机载 LiDAR + FAST-LIO 提供稳定全局根位姿估计，纯本体单目平台难以直跑世界锚定闭环。</li>
+              <li>尚未集成三维复杂地形深度视觉避障与接触丰富的物体交互能力。</li>
+              <li>全身 BeJEPA-MPC 目前在参考均速 $\le 0.8\text{ m/s}$ 激活，且官方完整训练/推理源码尚未公开发布。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>需机载本体 + 全局里程计</strong>：真机部署采用 Unitree G1 电机编码器 + IMU + 机载 LiDAR 运行 <strong>FAST-LIO</strong> 实时估计 $\hat{\rho}_t = (\hat{x}_t, \hat{y}_t, \sin\hat{\psi}_t, \cos\hat{\psi}_t)$，50 Hz 闭环运行 33.08M 纯策略。若迁移至无雷达轻量化平台，需以单目 VILO 或场地视觉标定（AprilTag）替代 FAST-LIO 供数。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">BeJEPA: A Goal-Conditioned Humanoid Behavior World Model via Unsupervised RL</span>
+              <span class="oss-badge oss-paper">○ arXiv 论文</span>
+            </div>
+            <a class="repo-card-url" href="https://arxiv.org/abs/2610.23127" target="_blank" rel="noopener">https://arxiv.org/abs/2610.23127 ↗</a>
+            <p class="repo-card-desc">包含完整球面 JEPA 数学推导、附录参数量/梯度动力学诊断与 BeJEPA-MPC 配置表。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">BeJEPA Official Project Page</span>
+              <span class="oss-badge oss-paper">○ 主页公开 · 代码待放</span>
+            </div>
+            <a class="repo-card-url" href="https://ylyem9x.github.io/BeJEPA-project/" target="_blank" rel="noopener">https://ylyem9x.github.io/BeJEPA-project/ ↗</a>
+            <p class="repo-card-desc">展示 Unitree G1 真机抗踢回位、倒地起立与多目标切换实拍视频（GitHub <code>ylyem9x/BeJEPA-project</code> 为静态展示页，核心源码暂未公开）。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch09.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 9 章 P-BFM：感知型无监督人形行为基础模型</span>
+          </a>
+          <a href="ch11.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 11 章 SuperMimic：单一可微世界模型与 BPTT 破壁算力墙</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

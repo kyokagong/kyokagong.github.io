@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 2 章 Newton：GPU 并行与可微多求解器物理仿真引擎：Linux Foundation 托管的新一代机器人学习 GPU 统一物理基础设施 | 《运控》人形机器人全身运动控制指南">
+  <title>第 2 章 Newton：GPU 并行与可微多求解器物理仿真引擎 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch02.html" class="active">第2章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">经典与仿真</a> / 第 2 章
+          </div>
+          <h1>第 2 章 Newton：GPU 并行与可微多求解器物理仿真引擎</h1>
+          <div class="chapter-epigraph">
+            它不是运控策略本身，而是用 NVIDIA Warp 把 MuJoCo、Kamino、Featherstone、XPBD 与 MPM 统一进同一张零拷贝 GPU 计算图的下一代训练与验证基座。
+            <cite>—— Disney Research · Google DeepMind · NVIDIA (Linux Foundation)</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">经典与仿真</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">GPU 并行多求解器可微物理引擎（基础设施）</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">物理步进 500–1000 Hz（多子步）支持 50 Hz 策略训练，覆盖刚体/软体/布料/颗粒</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-full">● Apache-2.0 完整开源</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://github.com/newton-physics/newton" target="_blank" rel="noopener">官方代码仓库 ↗</a>
+            <a class="quick-pill-link" href="https://newton-physics.github.io/newton/latest/guide/overview.html" target="_blank" rel="noopener">官方文档 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>框架对象模型、数值推进公式与吞吐/版本演进（1.0 GA 至 v1.9.0，含 MuJoCo Warp / Kamino / Steel / Optix 光追）均已对照 <code>newton-physics/newton</code> 官方仓库与官方文档核验。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>Newton</strong> 由 Disney Research、Google DeepMind 与 NVIDIA 联合发起并托管于 Linux Foundation，是基于 <strong>NVIDIA Warp</strong> 构建的开源 GPU 并行、可扩展且支持自动微分的物理仿真引擎。需要明确：<strong>Newton 不是运动控制策略算法，而是支撑全部学习型与优化型运控算法训练、系统辨识（SysID）与跨引擎验证的核心底层基础设施。</strong></p>
+          <p>它重点解决机器人学习长期面临的三大工程瓶颈：</p>
+          <ul>
+            <li><strong>物理生态割裂</strong>：刚体关节（MuJoCo）、闭链机构（Kamino）、布料柔体（VBD/Style3D）与颗粒介质（MPM）长期分散在不同引擎中，难以在同一场景内实现双向交互耦合。</li>
+            <li><strong>CPU 采样吞吐墙</strong>：大规模人形 RL 需要数千至数十万并行环境，传统 CPU 物理步进加 PCIe 拷回成为训练瓶颈。</li>
+            <li><strong>可微物理与现代资产断层</strong>：打通 OpenUSD / URDF / MJCF 统一资产描述，并在 Warp GPU 内核级支持前向/反向自动微分。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <p>Newton 将静态建模、动态状态、控制输入与接触信息解耦为极简的 GPU 驻留对象流：</p>
+          <pre><code>ModelBuilder (URDF / MJCF / OpenUSD 资产装配)
+   └─▶ finalize() ─▶ 静态 Model (质量/惯量/关节拓扑/碰撞体)
+                         │
+   [State_t, Control_t] ─┼─▶ Broad/Narrow 碰撞管线 ─▶ Contacts
+                         ▼
+               Solver.step(state_0, state_1, control, dt)
+                         │
+                         ▼
+                    GPU State_{t+1} (零拷贝直连观测与策略推理)</code></pre>
+          <p>同一套 <code>Model</code> 与 <code>State</code> 可无缝切换或耦合不同物理求解器，并已作为 <strong>NVIDIA Isaac Lab 3.0</strong> 与 <strong>MuJoCo Playground</strong> 的核心 GPU 物理后端（如 <a href="ch14.html">TGI</a> 即直接基于 Isaac Lab 3 + Newton 1.6.1 训练）。</p>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>内置求解器</th><th>动力学坐标与核心算法</th><th>最适用场景</th></tr></thead>
+    <tbody>
+      <tr><td><code>MuJoCo Warp</code></td><td>广义坐标 + GPU 接触约束求解（DeepMind & NVIDIA 共研）</td><td>人形/灵巧手大规模并行 RL 与 MBRL 训练主力</td></tr>
+      <tr><td><code>Kamino</code></td><td>最大坐标受限刚体 + 硬摩擦接触与冲击（Disney Research）</td><td>含运动学闭环连杆的精密机械机构</td></tr>
+      <tr><td><code>Steel</code></td><td>铰接机器人刚体动力学求解器（Skild AI 贡献）</td><td>高自由度铰接机器人刚体仿真</td></tr>
+      <tr><td><code>Featherstone</code></td><td>递归铰接体算法（ABA），关节数线性复杂度</td><td>树形多刚体动力学前向/反向计算</td></tr>
+      <tr><td><code>XPBD / VBD / Implicit MPM / Style3D</code></td><td>位置约束迭代 / 顶点块下降 / 隐式物质点法</td><td>柔性体、布料衣物、沙土颗粒与刚柔耦合操作</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>为了避免每一步的 Host–Device PCIe 同步拷贝抵消 GPU 并行优势，Newton 在 RL 训练中强调端到端<strong>零拷贝 GPU 张量数据流</strong>：</p>
+          <div class="math-block">
+            $$\text{GPU State} \to \text{GPU Observation} \to \text{Policy Inference} \to \text{GPU Control} \to \text{Collision / Solver} \to \text{GPU Next State}$$
+          </div>
+          <p>在 2026 年的持续迭代（1.0 GA 至 v1.9.0）中，Newton 进一步引入了基于 <strong>Warp-Optix 的硬件加速光线追踪</strong>（用于高并发视觉/深度渲染）以及实验性<strong>电机电气执行器模型</strong>与 MuJoCo 4.1 柔体（flexes）支持。</p>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>接口对象</th><th>核心张量内容</th><th>工程注意点</th></tr></thead>
+    <tbody>
+      <tr><td>输入：<code>Model</code></td><td>OpenUSD / MJCF / URDF 刚体、关节、碰撞几何与材质属性</td><td>跨引擎迁移（如从 Isaac Gym/PhysX 迁移）必须重标定接触刚度与阻尼</td></tr>
+      <tr><td>输入：<code>Control</code></td><td>关节位置目标、关节力矩、肌腱驱动与电气执行器指令</td><td>50 Hz 策略配 500–1000 Hz 物理步进须精确复现 action hold 与延迟</td></tr>
+      <tr><td>输出：<code>State</code> &amp; <code>Contacts</code></td><td>世界系刚体位姿/空间速度、广义坐标 $q,\dot{q}$、接触法向/穿透/接触力</td><td>训练非对称 Critic 可读全状态，Actor 必须严格对齐真机传感器子集</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <p>Newton 底层统一求解浮动基刚体前向动力学与互补接触约束：</p>
+          <div class="math-block">
+            $$M(q)\ddot{q} + C(q,\dot{q}) + g(q) = S^\top \tau + J_c(q)^\top \lambda, \qquad \phi(q)\ge 0,\quad \lambda_n\ge 0,\quad \phi(q)\lambda_n=0$$
+          </div>
+          <ul>
+            <li><strong>数值推进</strong>：支持半隐式欧拉（$v_{t+1}=v_t+\Delta t M^{-1}f_t,\; q_{t+1}=q_t+\Delta t v_{t+1}$）以及 XPBD 约束拉格朗日乘子迭代 $\Delta\lambda = \frac{-C(q)-\tilde{\alpha}\lambda}{\nabla C M^{-1}\nabla C^\top + \tilde{\alpha}}$（$\tilde{\alpha}=\alpha/\Delta t^2$）。</li>
+            <li><strong>可微物理梯度拓扑</strong>：借助 NVIDIA Warp 自动微分，可沿步进算子 $x_{t+1}=f_\theta(x_t,u_t)$ 计算 $\frac{\partial J}{\partial u_{0:T-1}}$ 与 $\frac{\partial J}{\partial \theta}$，支撑轨迹优化、真机参数系统辨识（SysID）与解析梯度策略优化。</li>
+            <li><strong>接触不可微警示</strong>：由于刚体接触的建立/脱离与静动摩擦切换在数学上本质非光滑，并非所有求解器与碰撞路径都具备平滑稳定梯度，使用可微模式前必须做有限差分（Finite Difference）梯度一致性检查。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p>作为仿真基础设施，Newton 不强行绑定特定 RL 奖励函数，而是向上层框架提供张量化的物理观测与批量域随机化接口：</p>
+          <ul>
+            <li><strong>系统辨识与轨迹优化目标</strong>：通过自动微分最小化仿真轨迹与真机实测轨迹的动力学残差 $J(\theta)$，或直接最小化有限时域控制代价 $J(u_{0:T-1})$。</li>
+            <li><strong>大规模 RL 域随机化原语</strong>：支持在 GPU 内存内批量随机化连杆质量与惯量、地面摩擦系数、PD 增益/电机强度、观测噪声、通信延迟、随机外力推扰与关节零位偏置。</li>
+          </ul>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>极高并发吞吐</strong>：在集成 Newton <code>mujoco_warp</code> 后端的 Isaac Lab 密集视觉灵巧任务（DexSuite）多卡基准上，吞吐量可达 <strong>224,000 – 440,000+ env steps/s</strong>；耦合神经动力学求解器（如 FlashNeRD FP16）在接触密集任务上最高实现约 <strong>30×</strong> 加速。</li>
+            <li><strong>开放治理与成熟版本</strong>：2025 年 8 月 Alpha → 2026 年初 <strong>1.0 GA</strong>（PyPI 正式包名 <code>newton</code>）→ 2026 年末 <strong>v1.9.0</strong>，全程 Apache-2.0 协议，内置 Unitree G1 / H1 等开箱即用人形资产与策略示例。</li>
+            <li><strong>统一 Sim-to-Sim 生态位</strong>：与 MuJoCo CPU / PhysX 形成交叉校验闭环，有效提前暴露仿真器接触参数过拟合问题。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>生态指标</th><th>核验事实 / 规格</th><th>对运控研发的价值</th></tr></thead>
+    <tbody>
+      <tr><td>许可证与托管</td><td>Apache-2.0 · Linux Foundation</td><td>企业级商业落地与学术复现零协议壁垒</td></tr>
+      <tr><td>软件环境要求</td><td>Python 3.10+；GPU 需 Linux + NVIDIA CUDA（驱动 545+）；macOS 仅 CPU</td><td>与现代 PyTorch / Isaac Lab 3.0 训练栈原生对齐</td></tr>
+      <tr><td>典型吞吐量</td><td>224k – 440k+ env steps/s（Isaac Lab + <code>mujoco_warp</code>）</td><td>为大规模 PPO 与可微世界模型采集提供高速样本供给</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>统一多求解器架构，支持刚体人形与柔体、布料、颗粒介质在同一 GPU 场景内双向耦合。</li>
+              <li>零拷贝 GPU 物理-观测-策略数据流，大幅压低大规模 RL 挂钟训练时间。</li>
+              <li>原生支持 OpenUSD / MJCF / URDF 与 NVIDIA Warp 自动微分，Apache-2.0 开源开放。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>属于底层仿真基础设施而非控制策略，跨物理引擎（如 PhysX → Newton）迁移需重新标定接触与执行器参数。</li>
+              <li>接触自动微分路径在高速撞击和摩擦切换处仍存在梯度尖峰或非光滑退化，需谨慎校验。</li>
+              <li>小规模单环境/CPU 调试下 GPU Kernel 启动开销反而不如传统轻量级单机 MuJoCo CPU。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>仿真到真机的观测校准清单</strong>：虽然 Newton 原生维护完美世界系全物理状态，但在训练真机可部署的人形策略时，必须做到三项严格校验：① 核对静立支持力、落地冲击反弹、脚滑阈值与推扰恢复曲线；② 在 50 Hz 策略步与 500–1000 Hz 物理子步之间精确复现 action hold 与真机通信延迟；③ 逐字段核验训练 Actor 观测与真机机载传感器（编码器 + IMU + 相机/LiDAR）量纲、坐标系与关节顺序完全一致。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">Newton Physics Engine (Linux Foundation)</span>
+              <span class="oss-badge oss-full">● Apache-2.0 完整开源</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/newton-physics/newton" target="_blank" rel="noopener">https://github.com/newton-physics/newton ↗</a>
+            <p class="repo-card-desc">官方完整源码、多求解器后端（含 mujoco_warp / Kamino / Featherstone / XPBD / MPM）与 G1/H1 机器人示例；支持 <code>pip install "newton[examples]"</code>。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">Newton Physics Official Documentation</span>
+              <span class="oss-badge oss-full">● 官方文档</span>
+            </div>
+            <a class="repo-card-url" href="https://newton-physics.github.io/newton/latest/guide/overview.html" target="_blank" rel="noopener">https://newton-physics.github.io/newton/latest/guide/overview.html ↗</a>
+            <p class="repo-card-desc">包含 ModelBuilder API、求解器选型指南、OpenUSD/MJCF 导入规范与自动微分示例。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch01.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 1 章 MPC：模型预测控制（OCS2 / acados）</span>
+          </a>
+          <a href="ch03.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 3 章 BeyondMimic：高动态动作跟踪与状态-潜动作引导扩散</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

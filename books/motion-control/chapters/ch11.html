@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 11 章 SuperMimic：单一可微世界模型与 BPTT 破壁算力墙：CoRL 2026 Oral — 单卡 H100 3 小时超越 128 卡 7 天 SONIC，算力直降千倍以上 | 《运控》人形机器人全身运动控制指南">
+  <title>第 11 章 SuperMimic：单一可微世界模型与 BPTT 破壁算力墙 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch11.html" class="active">第11章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">可微世界模型</a> / 第 11 章
+          </div>
+          <h1>第 11 章 SuperMimic：单一可微世界模型与 BPTT 破壁算力墙</h1>
+          <div class="chapter-epigraph">
+            十万条不同人类动作在同台 G1 上共享同一套刚体接触物理——在线拟合一个共享可微世界模型，沿 32 步想象展开反传一阶解析梯度，将大规模跟踪算力压缩超过 1000×。
+            <cite>—— UC Berkeley (Hybrid Robotics) · CoRL 2026 Oral</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">可微世界模型</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">在线显式物理可微世界模型 + 32 步短时域想象 BPTT 一阶解析策略梯度（MBRL）</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">Unitree G1 29-DoF 全身关节（无手部自由度）；50 Hz 策略 / 200 Hz MuJoCo Warp 物理</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-full">● Apache-2.0 官方仓库完整开源</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://arxiv.org/abs/2610.28480" target="_blank" rel="noopener">论文 ↗</a>
+            <a class="quick-pill-link" href="https://github.com/HybridRobotics/supermimic" target="_blank" rel="noopener">官方代码仓库 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>网络层宽（WM $3\times 2048$）、93D 本体与 33D $\bm{\xi}$、129,514 动作 0 失败及三大增效拆分取自论文 <code>arXiv:2610.28480</code>；最新核实官方已于 <code>HybridRobotics/supermimic</code>（Apache-2.0，基于 <code>mjlab</code>）开源训练、播放与导出代码（注：公开仓库相对论文基础版补充了相对根姿态 <code>rel</code>）。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>SuperMimic</strong>（CoRL 2026 Oral）一举改写了人形机器人大规模动作跟踪的算力游戏规则。此前以 SONIC 为代表的 Model-Free PPO 路线将物理仿真器视为黑盒，依赖高方差零阶似然比估计（$\nabla_\theta \log \pi_\theta$），忽视了一个朴素的第一性原理：<strong>十万条完全不同的人类动作，在同一台 29-DoF 人形机器人上共享完全相同的刚体惯量与接触动力学。</strong></p>
+          <p>SuperMimic 在线拟合一个跨全动作库共享的确定性可微世界模型 $f_\omega$，通过短时域闭环想象展开与一阶解析 BPTT 梯度优化策略，将训练算力需求压缩超过 <strong>1000 倍</strong>（约 7200× GPU-h 降幅）。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <ul>
+            <li><strong>显式物理状态确定性世界模型</strong>：主干 $f_\omega(\hat{\bm{s}}_t, \bm{a}_t, \bm{\xi}) \to \hat{\bm{s}}_{t+1}$ 为 3 层 <code>MLP (2048, 2048, 2048)</code>（TF32），配 Sigmoid <strong>软终止概率头</strong> $d_\omega \in [0,1]$ 将不可微硬终止转化为可微软存活权重 $\hat{c}_{t+1}=\hat{c}_t(1-\hat{d}_{t+1})$；奖励与无噪观测可直接由预测状态解析算出。</li>
+            <li><strong>解耦多接口确定性编解码策略</strong>：动作跟踪编码器 <code>[2048,1024,512,256]→32D tanh</code>、速度编码器 <code>[256,256]→32D tanh</code>，共用同一个动作解码器 <code>[2048,1024,512,256]→29D</code>（低刚度 BeyondMimic PD 代理）；每个下游接口配独立轻量 Critic <code>[256,128]→1D</code>（无 EMA 目标网络）。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>组件</th><th>网络架构</th><th>功能与梯度边界</th></tr></thead>
+    <tbody>
+      <tr><td>动力学世界模型 $f_\omega$</td><td><code>MLP (2048, 2048, 2048)</code> + 软终止头 $d_\omega$</td><td>全动作库共享，拟合 29-DoF 物理状态单步转移</td></tr>
+      <tr><td>动作 / 速度编码器</td><td><code>[2048,1024,512,256]→32D</code> / <code>[256,256]→32D</code></td><td>训下游速度编码器时对共享解码器施加 <code>stop-gradient</code></td></tr>
+      <tr><td>共享解码器 &amp; 接口 Critic</td><td>解码器 <code>[2048,1024,512,256]→29D</code>；Critic <code>[256,128]</code></td><td>50 Hz 确定性推理输出 29 关节目标；Critic 提供 $H=32$ 步后终端自举</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>SuperMimic 巧妙地把观测拆解为<strong>无噪物理观测 + 外部重采样传感器噪声</strong>：$\bm{o}_t = \bar{\bm{o}}_t + \bm{\eta}_t$，世界模型只预测确定性无噪物理状态，传感器噪声 $\bm{\eta}_t$ 在外部独立注入策略。同时移除训练期随机速度推力突变，保证 $f_\omega$ 严格确定性。</p>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>输入块</th><th>维度与窗口</th><th>详细内容与噪声规格</th></tr></thead>
+    <tbody>
+      <tr><td>本体历史 $\bm{o}_{t-9:t}$</td><td>10 帧 × 93D = <strong>930D</strong> (0.20 s)</td><td>29 $\bm{q}-\bm{q}^0$ ($\pm 0.01$) + 29 $\dot{\bm{q}}$ ($\pm 0.5$) + 3 $\bm{\omega}$ ($\pm 0.2$) + 3 重力 ($\pm 0.05$) + 29 $\bm{a}_{t-1}$</td></tr>
+      <tr><td>动作跟踪目标 $\bm{g}_t$</td><td>未来 10 帧（0.20 s）</td><td>未来 10 帧参考动作序列（注：开源代码后续补充 6D 相对根姿态 <code>rel</code>）</td></tr>
+      <tr><td>速度接口目标</td><td>归一化 $(v_x,v_y,\omega_z)$ + 10 帧历史特征</td><td>$v_x\in[-1.5,2.0],\; v_y\in[-1.32,1.32],\; \omega_z\in[-3.35,3.35]$</td></tr>
+      <tr><td>特权仿真上下文 $\bm{\xi}$</td><td><strong>33D</strong>（仅 WM &amp; Critic）</td><td>地面摩擦 1D $[0.3,1.2]$ + 29 关节零偏 $\pm 0.01$ + 躯干 CoM 偏移 3D</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <p>在 <strong>MuJoCo Warp（4,096 并行环境/GPU，FIFO 1,000 步回放池）</strong>上以极简三阶段单循环交替运行（UTD = 0.4，共 320,000 迭代）：</p>
+          <ol>
+            <li><strong>仿真采集</strong>：在真实物理中执行加噪动作 $\bm{a}_t + \bm{\epsilon}_t$（$\sigma=0.1$）写入回放池，重置采样采用三分布自适应混合：$P_{\mathrm{reset}}(b) = 0.50\cdot\mathrm{Uniform} + 0.40\cdot\mathrm{softmax}(-25 G_b/G_{\max}) + 0.10\cdot\bar{w}_b^{\mathrm{past}}$。</li>
+            <li><strong>世界模型拟合</strong>：采样 10 batches × 2,048 个长度 <strong>$k=8$ 步（0.16 s）</strong>的窗口做动作开环自回归拟合。</li>
+            <li><strong>想象 BPTT 与 Critic 更新</strong>：冻结 $f_\omega$，采样 4,096 起点展开 <strong>$H=32$ 步（0.64 s）</strong>闭环确定性想象轨迹，沿 $f_\omega$ 雅可比做 BPTT 一阶解析梯度更新策略（Adam <strong>双重梯度裁剪</strong>：先全局范数 1.0 再逐元素 0.1）；Critic 用想象轨迹 GAE（$\gamma=0.99, \lambda=0.95$）跑 5 epochs × 4 minibatches 更新。</li>
+          </ol>
+          <p>数据经两阶段物理清洗 BONES-SEED 保留 <strong>129,514 条（264.56 小时）</strong>。下游速度编码器 50% 采参考速度 + 50% 均匀采速度直接走同一 WM 做 BPTT RL。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p><strong>1. $k=8$ 步世界模型自回归损失与 $H=32$ 步可微软存活 BPTT 目标</strong>：</p>
+          <div class="math-block">
+            $$\mathcal{L}_{\text{WM}}(\omega) = \mathbb{E}_{\mathcal{B}}\sum_{j=1}^{k}\Big[\|\hat{\bm{s}}_j-\bm{s}_j\|^2 + (\hat{r}_j-r_j)^2 + \|\hat{\bar{\bm{o}}}_j-\bar{\bm{o}}_j\|^2 + \mathrm{BCE}(\hat{d}_j, d_j)\Big]$$
+          </div>
+          <div class="math-block">
+            $$\hat{c}_0=1,\quad \hat{c}_{t+1}=\hat{c}_t(1-\hat{d}_{t+1}),\qquad \hat{J}(\theta) = \mathbb{E}\!\left[\sum_{t=0}^{H-1}\gamma^t \hat{c}_t \hat{r}_{t+1} + \gamma^H \hat{c}_H V_\psi(\hat{\bm{s}}_H, \bm{g}_H, \bm{\xi})\right]$$
+          </div>
+          <p><strong>2. 动作跟踪奖励</strong>（每项乘 $\Delta t=0.02\,\mathrm{s}$）：沿用 BeyondMimic 刚体位置（$\sigma=0.3$, w=1.0）、姿态（$\sigma=0.4$, w=1.0）、线速（1.0）、角速（3.14）、根位置/姿态（各 w=0.5），配动作平滑 $-0.1$ 与关节软限位 $-2.0$，并<strong>移除了自碰撞惩罚（w=0）与末端早停</strong>（仅保留 $|e_{p,z}|>0.25\,\mathrm{m}$ 或 $e_{\mathrm{tilt}}>0.8$）。速度接口额外加躯干侧倾 $-4.0$ 与 0.1 权重潜对齐 $\|\bm{z}_{\mathrm{vel}}-\mathrm{sg}(\bm{z}_{\mathrm{motion}})\|^2$。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>三大增效机理定量实证</strong>：① <strong>动力学摊销</strong>：动作库扩大 264×（1 h → 264 h），8 步在线误差稳在 0.007–0.011，达标算力仅由 0.54 → 1.89 GPU-h；② <strong>想象吞吐加速</strong>：比 MuJoCo Warp 快 <strong>11×–26×</strong>（64k envs 下达 <strong>62×</strong>）；③ <strong>一阶解析梯度效率</strong>：比 <code>PPO-WM</code> 节省 <strong>64× 想象步数</strong>（$9.3\times 10^8$ vs. $6.0\times 10^{10}$）。</li>
+            <li><strong>129,514 条动作 0 失败 &amp; 真机空翻</strong>：SONIC 失败 179 条（侧滚翻/空翻/高难舞全败）；SuperMimic <strong>1× H100 3 h</strong> 仅失败 25 条，<strong>2× H100 9.8 h 稳定 0 失败（100% 通过）</strong>；G1 真机零样本完成全身触地侧滚翻、90° 空翻与原地 360° 空翻。</li>
+            <li><strong>下游 RL 速度碾压蒸馏</strong>：672 组速度阶跃测试中 WM RL 编码器 650/672 胜出（中位误差 <strong>0.16 vs. 0.49</strong>，0 跌倒 vs. 蒸馏 7 处必摔）。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>评测维度（BONES-SEED 129,514 条 / LAFAN1）</th><th>SuperMimic</th><th>核心基线对照</th></tr></thead>
+    <tbody>
+      <tr><td>训练算力（BONES-SEED）</td><td><strong>1× H100 3 h (3 GPU-h)</strong> / 2× H100 9.8 h</td><td>SONIC：128 L40 × 168 h ≈ <strong>21,000 GPU-h</strong>（省 &gt;1000×）</td></tr>
+      <tr><td>129,514 条动作失败数</td><td>3 h: 25 条 · <strong>9.8 h: 0 条（100%）</strong></td><td>SONIC 官方权重失败 179 条</td></tr>
+      <tr><td>LAFAN1 同环境受控对比</td><td>1× GPU <strong>1.2 h 达 0.82 回报</strong></td><td>8× GPU PPO-Sim 18 h 仅 0.72 回报</td></tr>
+      <tr><td>下游速度阶跃（672 组）</td><td>WM RL 编码器中位误差 <strong>0.16（0 跌倒）</strong></td><td>纯蒸馏编码器中位误差 0.49（7 处 100% 必摔）</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>单卡数小时训练十万级动作库，彻底击穿 Model-Free PPO 的算力与样本壁垒。</li>
+              <li>仿真器无关（不依赖物理引擎可微），且同一共享世界模型可直接支撑下游速度等任务端到端 RL。</li>
+              <li>官方仓库（Apache-2.0）已完整开源，成为整个 2026 可微世界模型运控浪潮的奠基框架。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>仅限平地单构型（Unitree G1），清洗过程直接剔除了楼梯/箱/椅等地形接触动作。</li>
+              <li>原版缺少长程防崩护栏与自碰撞惩罚，300k 长程下暴露收集噪声依赖病，5 集留出误差（57.5 mm）不及后续 PartyMimic。</li>
+              <li>训练下游编码器时对共享解码器截断梯度，限制了联合微调上限。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p>本体历史 93D（关节编码器 + IMU）可 100% 纯机载直接观测；速度控制接口完全纯机载可跑。动作跟踪接口若保留全局/相对根位置参考则依赖外部状态估计，或在部署时切换为开源社区/MorphMimic 的 Position-Free 无位置参考变体。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">SuperMimic: Scaling Humanoid Whole-Body Control with One Differentiable World Model</span>
+              <span class="oss-badge oss-full">● CoRL 2026 Oral</span>
+            </div>
+            <a class="repo-card-url" href="https://arxiv.org/abs/2610.28480" target="_blank" rel="noopener">https://arxiv.org/abs/2610.28480 ↗</a>
+            <p class="repo-card-desc">完整阐述单一可微世界模型、32 步想象 BPTT 与三大增效定量分析（项目主页：supermimic.github.io）。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">HybridRobotics/supermimic (Apache-2.0)</span>
+              <span class="oss-badge oss-full">● Apache-2.0 完整开源</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/HybridRobotics/supermimic" target="_blank" rel="noopener">https://github.com/HybridRobotics/supermimic ↗</a>
+            <p class="repo-card-desc">基于 <code>mjlab</code> + <code>mjlab_research</code>，完整开源训练、<code>play.py</code> 播放、导出与断点续训工具。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch10.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 10 章 BeJEPA：双预测器 JEPA 世界锚定人形行为世界模型</span>
+          </a>
+          <a href="ch12.html" class="pager-link pager-next">
+            <span class="pager-label">下一章 →</span>
+            <span class="pager-title">第 12 章 MorphMimic：跨构型共享可微世界模型与 FiLM 统一策略</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>

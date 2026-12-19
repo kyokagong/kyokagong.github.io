@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="第 19 章 SuperSONIC：全能感知人形移动操作三层大一统：NVIDIA GEAR 123 页集大成 — 意图 Token + 运动重分词 + 万小时合成 + Flow-GRPO 打通建筑级自主移动操作 | 《运控》人形机器人全身运动控制指南">
+  <title>第 19 章 SuperSONIC：全能感知人形移动操作三层大一统 | 《运控》</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax 3 -->
+  <script>
+    MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        tags: 'none',
+        macros: {
+          bm: ['{\\boldsymbol{#1}}', 1]
+        }
+      },
+      options: { ignoreHtmlClass: 'no-mathjax', processHtmlClass: 'mathjax' },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <link rel="stylesheet" href="../../../assets/css/book.css">
+  <link rel="stylesheet" href="../../../assets/css/site.css">
+  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
+  <link rel="stylesheet" href="../motion-control.css?v=2">
+</head>
+<body>
+  <div id="reading-progress"></div>
+  <canvas id="particle-canvas"></canvas>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="../index.html" class="logo">
+        <div class="logo-icon">🦾</div>
+        <span>运控</span>
+      </a>
+
+      <nav class="site-nav" aria-label="站点导航">
+        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
+          <span class="nav-icon">🏠</span><span>主页</span>
+        </a>
+        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
+          <span class="nav-icon">📚</span><span>书库</span>
+        </a>
+        <span class="site-nav-sep" aria-hidden="true">·</span>
+        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
+        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
+        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
+        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
+        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      </nav>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="../index.html">首页</a></li>
+          <li><a href="../index.html#comparison-table">横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
+          <li><a href="../index.html#chapters">目录</a></li>
+          <li><a href="ch19.html" class="active">第19章</a></li>
+        </ul>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
+          <span class="theme-icon">☀️</span>
+        </button>
+        <button class="hamburger" id="hamburger" aria-label="菜单">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="chapter-page">
+    <div class="chapter-container">
+      <article class="chapter-content">
+        <header class="chapter-header">
+          <div class="chapter-breadcrumb">
+            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">接触规划与大一统</a> / 第 19 章
+          </div>
+          <h1>第 19 章 SuperSONIC：全能感知人形移动操作三层大一统</h1>
+          <div class="chapter-epigraph">
+            将 SONIC 从平地动作跟踪全面升维为单一全能感知栈：256 GPU 7 任务多 Critic System 0 + 32D 意图 Token + 万小时解耦数据引擎 + 207 万次 Flow-GRPO，机载 Jetson Thor 纯 RGB+双目单一策略打通抓放、开关门柜、野外楼梯、未见导航与跨房长程整理。
+            <cite>—— NVIDIA GEAR Lab (43 位作者，123 页技术报告)</cite>
+          </div>
+
+          <div class="chapter-meta-card">
+            <div class="meta-kv">
+              <span class="meta-k">技术脉络</span>
+              <span class="meta-v">接触规划与大一统</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">核心范式</span>
+              <span class="meta-v">System 0 (256 GPU 7 任务多 Critic PPO + 意图 Token) + System 1 (2B 流匹配 / 9B 分组自回归 + 207 万次 Flow-GRPO) + System 2 空间记忆代理</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">控制边界与频率</span>
+              <span class="meta-v">Unitree G1 Thor YAM v4：System 0 控 29-DoF (50 Hz C++ TRT 47M)；双腕 YAM 夹爪与 3 轴主动颈部独立 ZMQ/CAN 旁路</span>
+            </div>
+            <div class="meta-kv">
+              <span class="meta-k">开源核验状态</span>
+              <span class="meta-v"><span class="oss-badge oss-paper">○ 123 页技术报告与主页发布（SuperSONIC 代码/权重 Coming soon；前代 SONIC 已开源）</span></span>
+            </div>
+          </div>
+
+          <div class="chapter-quick-links">
+            <a class="quick-pill-link" href="https://nvlabs.github.io/SuperSONIC/SuperSONIC_v0.pdf" target="_blank" rel="noopener">123 页技术报告 ↗</a>
+            <a class="quick-pill-link" href="https://github.com/NVlabs/GR00T-WholeBodyControl" target="_blank" rel="noopener">前代开源部署栈 ↗</a>
+          </div>
+        </header>
+
+        <div class="provenance-note">
+          <strong>🔎 事实来源边界说明：</strong>System 0 精确维度（1026D/2283D/47M）、32D 意图 Token、5 台 G1 80 参数 CMA-ES 标定、Motion Retokenization、10,466 h 数据引擎、GR00T 2 Lightning / Qwen3.5-9B 双架构、207.36 万次 Flow-GRPO 与真机全表均核验自官方 123 页报告 <code>SuperSONIC_v0.pdf</code>；SuperSONIC 新代码与权重尚处 Coming soon（前代 SONIC 部署栈开源于 <code>NVlabs/GR00T-WholeBodyControl</code>）。
+        </div>
+
+        <section>
+          <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
+          
+          <p><strong>SuperSONIC</strong>（NVIDIA GEAR，2026-12-18，123 页完整技术报告）将 <a href="ch04.html">SONIC</a> 从平地通用跟踪器全面升维为<strong>建筑级全能感知人形移动操作大一统架构</strong>，正面击破四重行业壁垒：</p>
+          <ol>
+            <li><strong>终结“三栈割据”</strong>：不再用三套孤立策略分管 VLA 桌面操作、深度 RL 爬梯与平地导航，全部收编进同一套 System 0 + System 1 统一感知动作流形。</li>
+            <li><strong>补齐 SONIC 纯局部 Token 的物理盲区</strong>：无意图通道时，长楼梯成功率仅 30.3%，推开带磁吸/锁舌办公门仅 36%，倒地爬起 0/40。</li>
+            <li><strong>化解跨代数据作废危机</strong>：底层 System 0 迭代后，旧控制器遥操采集的 90% 历史真机数据直接重编码会使抓取成功率从 86.7% 跌至 63.3%；提出<strong>免仿真免定位的 Motion Retokenization</strong> 完美挽救并翻倍旧数据。</li>
+            <li><strong>攻克纯 RGB+双目零样本 Sim-to-Real</strong>：摒弃深度图空洞与重型 LiDAR，靠 80 参数真机标定 + 万小时解耦合成 + 207 万次 Flow-GRPO 闭环后训练一次过关。</li>
+          </ol>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
+          
+          <p>SuperSONIC 运行于搭载 <strong>NVIDIA Jetson Thor</strong> 背包的 Unitree G1 Thor YAM v4，呈现教科书级三层分工：</p>
+          <ul>
+            <li><strong>System 0（冻结全身控制小脑，C++ TensorRT 50 Hz → 500 Hz DDS PD，部署 47.0M）</strong>：在保留 64D Position-Free 运动 Token $z$ 的基础上，新增共享 FSQ（$D_z=32, L_z=32$）压缩的 <strong>32D 意图 Token $c$</strong>（按需编码双夹爪状态 $b_t$、手腕相对末端轨迹 $w_t$ 与 14 连杆全局防漂移轨迹 $x_t$）；删除 SONIC 的混合编码器 $\mathcal{E}_m$，训练期挂 <strong>7 台独立任务 Critic</strong>（每台 42.7M）。双腕 YAM 夹爪与 3 轴主动颈部走独立 ZMQ/CAN 旁路。</li>
+            <li><strong>System 1（统一感知策略，Jetson Thor &lt; 100 ms，1 Hz / 2.5 Hz 输出 80 步 [1.6 s] × 98D 块 = 64D $z$ + 32D $c$ + 2D 夹爪宽）</strong>，同步验证两大骨干：
+              <ul>
+                <li><strong>主力部署：GR00T 2 Lightning（Flow-Matching）</strong>——Cosmos Predict 2.5 <strong>2B DiT</strong>（28 层，因果隔离注意力）+ 冻结 <strong>Wan2.2 16× VAE</strong>（比 Wan2.1 省 4× token）+ Cosmos Reason 1 文本编码器，视频与动作联合去噪；</li>
+                <li><strong>探索路线：Grouped Autoregression（Qwen3.5-9B）</strong>——96D FSQ 叠加和嵌入 + 夹爪事件组成 3,082 词表，每组 22 位置（0.4 s）并行预测，4 次前向完成 1.6 s 同时保留 VQA 能力。</li>
+              </ul>
+            </li>
+            <li><strong>System 2（高层异步代理，中位延迟 1.9 s）</strong>：GPT-6 Astra（API）或 Skydive（GUI）+ 预扫描 3D 地图 + 外挂 iPhone ARKit VIO/ICP 空间记忆，向 System 1 下发自然语言子技能 + <strong>TAPNext++（≤10 Hz）</strong>实时跟踪绘制的头部目标十字准星。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>架构层级</th><th>骨干模型与参数规模</th><th>输出接口与频率</th><th>运行硬件</th></tr></thead>
+    <tbody>
+      <tr><td><strong>System 2</strong></td><td>GPT-6 Astra / Skydive + 3D 空间记忆 (iPhone VIO/ICP)</td><td>自然语言 + 头部准星 $(x,y)$（中位 1.9 s）</td><td>云端 API / 异步编排</td></tr>
+      <tr><td><strong>System 1-A（主力）</strong></td><td>GR00T 2 Lightning（Cosmos 2.5 <strong>2B DiT</strong> + Wan2.2 16× VAE）</td><td>80 步 (1.6 s) × 98D 流匹配块（1 / 2.5 Hz）</td><td>机载 Jetson Thor TRT (<strong>&lt;100 ms</strong>)</td></tr>
+      <tr><td><strong>System 1-B（探索）</strong></td><td><strong>Qwen3.5-9B</strong> 分组并行自回归（3,082 词表）</td><td>4 组 × 22 位置 = 1.6 s + 保留 VQA</td><td>探索验证</td></tr>
+      <tr><td><strong>System 0（冻结）</strong></td><td>控制解码器 $\mathcal{D}_c$（<strong>47.0M</strong>，8 层 SiLU MLP）</td><td>29-DoF 关节目标（<strong>50 Hz</strong> → 500 Hz PD）</td><td>机载 Jetson Thor C++ TRT</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
+          
+          <p>SuperSONIC 在传感器选型上做出极具魄力的减法：<strong>彻底弃用消费级深度图与重型 LiDAR</strong>，仅凭头部 <strong>OAK-D W（1× RGB + 2× 75 mm 同步灰度双目，$127^\circ$ HFOV）+ 双腕夹爪下方 2× RGB（消除近场自遮挡）</strong>即打通全能感知。需要特别留意：System 1 仅在地形穿越任务监督时变意图 $c_t$（来自全局 14 连杆 $x_t$），抓放/开关门/导航/T2M 均固定使用默认零意图 $c_0$。</p>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>层级输入</th><th>精确张量维度与窗口</th><th>参考坐标系与传感器</th></tr></thead>
+    <tbody>
+      <tr><td>S0 部署解码器 $\mathcal{D}_c$</td><td><strong>1026D</strong> = 64D $z$ + 32D $c$ + 930D (10 帧 × 93D)</td><td>纯本体局部系（Actor 无输入归一化）；S0 训练 Critic 享 2283D 特权</td></tr>
+      <tr><td>S0 意图编码器 $\mathcal{E}_i$（训练）</td><td><strong>784D</strong> = 2D $b_t$ + 360D 腕相对 $w_t$ (1.8 s) + 420D 14 连杆 $x_t$ (0.9 s) + 2D 门控</td><td>同时桥接手/腕局部系与骨盆航向全局锚定系</td></tr>
+      <tr><td>S1 视觉与本体输入</td><td><code>224×320</code> <strong>5 帧历史（0.8 s）</strong>头/腕 RGB + 75 mm 灰度双目 CNN + 3 帧 × 46D 本体</td><td>纯机载 RGB+双目，准星在裁剪/压缩增强后绘制</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
+          
+          <ol>
+            <li><strong>阶段 1 — System 0 7 任务多 Critic PPO</strong>：<strong>256 GPU × 2,048 = 524,288 并行环境</strong>（Isaac Lab，每迭代 1,260 万步），在 <strong>3,328 小时（144.2 万条）</strong>多交互动作上按 50% 跟踪 + 12.5% 抓放 + 12.5% 地形 + 25% 椅/抽屉/门/冰箱配比联合训练，采用 7 台独立 Critic + 全局统一 Advantage 归一化 + 抽屉摩擦/冰箱磁吸抗阻课程。</li>
+            <li><strong>阶段 2 — 万小时 Real-to-Sim-to-Real 数据引擎（总 10,466 h）+ Motion Retokenization</strong>：1,467.5 h 真机 PICO VR 遥操 + <strong>8,827.9 h 物理/视觉解耦合成（334.8 万条）</strong>（含 5 台 G1 80 参数 CMA-ES 动力学标定、6 阶段力闭合扫掠验证、3DGS/Randomized/SAGE-10k 三渲染器、126 万条含 28.6% 推力恢复地形与 55.6 万条纯合成导航）。同时通过 600 步 <strong>Motion Retokenization</strong>（无需仿真与定位，匹配旧控制器名义力矩 + 32 方向微扰闭环刚度）挽救 90% 历史遥操并实现物理镜像翻倍。</li>
+            <li><strong>阶段 3 — System 1 预训练</strong>：Flow-Matching（Batch 3,944，独立 Beta 噪声 + 20–100 ms 延迟增强）与 Grouped AR（Batch 2,832，80k 步，QA 加冻结教师蒸馏）。</li>
+            <li><strong>阶段 4 — 207.36 万次仿真闭环 Flow-GRPO 后训练</strong>：冻结 System 0，每更新 20,736 次 Isaac Lab Rollout（同组 $K\in\{12,16\}$ 共享物理/视觉仅换去噪初噪），辅以<strong>末步执行掩码</strong>与长程<strong>符号感知软信用分配</strong>（失误优先罚临近步、成功优先奖前期正确步）。</li>
+          </ol>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          
+          <p><strong>1. System 0 单向对齐联合损失</strong>（删去 SONIC Cycle Consistency，$z_h$ 送入 $\mathcal{D}_c$ 前显式 <code>detach</code>，$\lambda_{\text{recon}}=0.01, \lambda_{\text{align}}=\lambda_{\text{int}}=1.0$）：</p>
+          <div class="math-block">
+            $$\mathcal{L} = \mathcal{L}_{\mathrm{ppo}} + 0.01\big\|\mathcal{D}_r(z_r)-g_r\big\|_2^2 + \big\|e_h-\mathrm{sg}[e_r]\big\|_2^2 + \frac{\ell_{\mathrm{bce}}(\hat{b}_t, b_t) + m_w\ell_H(\hat{w}_t, w_t) + m_x\ell_H(\hat{x}_t, x_t)}{1 + m_w + m_x}$$
+          </div>
+          <p>奖励新增<strong>静态自适应手部核</strong>（根静止时逼近物体收窄至 <strong>1 cm</strong>）与 <strong>8 个腿/肩电机温度 &gt;85°C 热模型惩罚（-1.0）</strong>。</p>
+          <p><strong>2. Motion Retokenization 刚度匹配损失</strong>（名义力矩 + 32 方向关节/重力微扰刚度 + 速率幅值）：</p>
+          <div class="math-block">
+            $$\mathcal{L}_{\mathrm{retok}} = \alpha\sum_t\Big(\|\tau_t^T(a_t^T(0))-\tau_t^S(a_t^{\mathrm{ref}})\|_n^2 + R_{t,Q} + R_{t,G}\Big) + \lambda\sum_{t\in\mathcal{E}}\big[m_t(z)-m_t(z^0)\big]^2$$
+          </div>
+          <p><strong>3. Flow-GRPO 严苛楼梯鞋底规则</strong>：在稀疏终态奖励外，强制校验 <strong>11 项工业级力学判据</strong>（55 点鞋底 $\ge 60\%$ 同踏面、悬空 $\le 20\%$、横滑 $&lt;2\,\mathrm{cm}$、禁立面水平撞击 $\ge 30\,\mathrm{N}$、下楼触地倾角 $\le 15^\circ$ 等）。</p>
+        
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
+          
+          <ul>
+            <li><strong>意图 Token 与重分词立竿见影</strong>：1,024 条长地形 Global 成功率由 30.3% 飙升至 <strong>77.3% (+47.0 pp)</strong>；开门由 36.0% → <strong>100.0%</strong>；Motion Retokenization 让跨代真机桌面抓取从直接重编码暴跌的 63.3% 跃升至 <strong>86.7%–96.7%</strong>。</li>
+            <li><strong>207 万次 Flow-GRPO 闭环大提分</strong>：仿真地面放置 66.6% → <strong>96.4% (+29.8 pp)</strong>、特殊楼梯 78.5% → <strong>90.9%</strong>、导航 99.95%（0 重大碰撞）、真机严苛楼梯 88% → <strong>98%</strong>；40 种倒地自主爬起由 SONIC 的 <strong>0/40 → 40/40</strong>。</li>
+            <li><strong>单一策略纯机载真机大满贯</strong>：桌面抓 <strong>94%</strong>、地面抓 <strong>78%</strong>、开关门柜抽屉 <strong>78%</strong>、<strong>野外真实未知建筑楼梯 97.2% (171/176，100% 仿真训练零微调)</strong>、未见房间导航 <strong>97% (178/184)</strong>；System 2 在 $16\times 7\,\mathrm{m}$ 公寓 7.5 min 连续 5/5 跨房递送与 7.7 min 6/6 物体分类。</li>
+          </ul>
+        
+          <div class="chapter-table-wrap">
+  <table class="chapter-table">
+    <thead><tr><th>真机 / 仿真大考项目（单一冻结策略）</th><th>SuperSONIC 实测成绩</th><th>关键对比 / 训练数据来源</th></tr></thead>
+    <tbody>
+      <tr><td>真机桌面抓 / 地面抓 / 开关门柜</td><td><strong>94% / 78% / 78%</strong></td><td>100–105 次实测（含最多 2 次自主重试）</td></tr>
+      <tr><td><strong>真机野外未知建筑楼梯（单次无重试）</strong></td><td><strong>97.2% (171/176)</strong>（实验室四级 99%）</td><td><strong>100% 仿真训练零真机楼梯数据</strong>；Flow-GRPO 严苛 88→98%</td></tr>
+      <tr><td>真机未见房间导航（184 次）</td><td><strong>97% (178/184)</strong>（日/夜均 99%）</td><td><strong>100% 仿真合成导航训练</strong>；80 cm 窄道 90%</td></tr>
+      <tr><td>倒地自主爬起 &amp; 摇杆速度误差</td><td><strong>40 / 40</strong> · 前进误差 <strong>5%</strong></td><td>前代 SONIC：0/40 爬起 · 前进误差 36%</td></tr>
+      <tr><td>System 2 建筑级长程自主整理</td><td>GPT-6 Astra <strong>5/5 (7.5 min)</strong> · Skydive <strong>6/6 (7.7 min)</strong></td><td>16×7 m 公寓跨房递送（含先开下柜放瓶）与分类</td></tr>
+    </tbody>
+  </table>
+</div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
+          <div class="chapter-pc-grid">
+            <div class="chapter-pc-card is-pro">
+              <h4>✅ 核心优势（Pros）</h4>
+              <ul>
+                <li>目前行业最完整的单一感知策略真机大一统：抓放、开关门柜、野外楼梯、未见导航、摇杆、T2M、40/40 爬起与建筑级长程全打通。</li>
+              <li>单技能 100% 机载 Jetson Thor（&lt;100 ms）仅需纯 RGB + 75 mm 灰度双目 + 双腕 RGB，无需深度图与 LiDAR。</li>
+              <li>Motion Retokenization（刚度匹配挽救 90% 历史遥操）、80 参数真机标定与 Flow-GRPO 11 项鞋底规则极具工程复用价值。</li>
+              </ul>
+            </div>
+            <div class="chapter-pc-card is-con">
+              <h4>⚠️ 局限与边界（Cons）</h4>
+              <ul>
+                <li>工业级极重算力与数据壁垒（256 GPU + 3,328 h 动作 + 10,466 h 感知 + 207 万次 Rollout），中小团队难端到端复刻。</li>
+              <li>System 1 仅 0.8 s 视觉记忆，建筑级长程定位依赖预扫 3D 地图 + 外挂 iPhone VIO/ICP + 云端大模型。</li>
+              <li>目前以单手操作为主（双手协同搬重物待破），且 SuperSONIC 新代码、权重与数据集处于 Coming soon 状态。</li>
+              </ul>
+            </div>
+          </div>
+          <div class="key-concepts">
+            <h4>📡 真机板载传感器可观性与适用场景</h4>
+            
+          <p><strong>单技能原生纯机载完全可观</strong>（Jetson Thor + 头戴 OAK-D W RGB &amp; 75 mm 同步灰度双目 + 双腕 RGB + IMU + 29 编码器）；System 2 建筑级跨房定位额外外挂 iPhone（LiDAR + ARKit VIO/ICP）。需注意：向<strong>仅配单目 RGB 的轻量化平台</strong>迁移时，缺双腕相机在 15–30 cm 处易发生严重手-物自遮挡，缺 75 mm 同步双目视差在未知楼梯上极易误判踏面尺度导致踩空。</p>
+        
+          </div>
+        </section>
+
+        <hr>
+
+        <section>
+          <h2 id="sec-repo">8. 论文与开源仓库</h2>
+          <div class="repo-card-list">
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">SuperSONIC: Scaling and Unifying Perceptive Skills for Humanoid Loco-manipulation</span>
+              <span class="oss-badge oss-paper">○ 123 页完整报告</span>
+            </div>
+            <a class="repo-card-url" href="https://nvlabs.github.io/SuperSONIC/SuperSONIC_v0.pdf" target="_blank" rel="noopener">https://nvlabs.github.io/SuperSONIC/SuperSONIC_v0.pdf ↗</a>
+            <p class="repo-card-desc">NVIDIA GEAR 完整技术报告（含 Appendix B/C 全套硬件参数、80 参数 CMA-ES 标定、Flow-GRPO 与真机全表；主页：nvlabs.github.io/SuperSONIC）。</p>
+          </div>
+          <div class="repo-card">
+            <div class="repo-card-head">
+              <span class="repo-card-title">NVlabs/GR00T-WholeBodyControl (前代 SONIC C++ TRT 开源栈)</span>
+              <span class="oss-badge oss-partial">◐ SuperSONIC Coming soon</span>
+            </div>
+            <a class="repo-card-url" href="https://github.com/NVlabs/GR00T-WholeBodyControl" target="_blank" rel="noopener">https://github.com/NVlabs/GR00T-WholeBodyControl ↗</a>
+            <p class="repo-card-desc">SuperSONIC 源码、模型权重与平板 App 目前处于 Coming soon；可先基于已开源的前代 GEAR-SONIC C++ TensorRT 部署框架与 BONES-SEED 数据起步。</p>
+          </div>
+          </div>
+        </section>
+
+        <nav class="chapter-pager" aria-label="章节导航">
+          <a href="ch18.html" class="pager-link pager-prev">
+            <span class="pager-label">← 上一章</span>
+            <span class="pager-title">第 18 章 SparseToBody：智能体稀疏全身控制与多机操作自动编译</span>
+          </a>
+          <a href="../index.html#pros-cons" class="pager-link pager-next">
+            <span class="pager-label">全书完结 →</span>
+            <span class="pager-title">返回《运控》优缺点横向对比矩阵</span>
+          </a>
+        </nav>
+      </article>
+
+      <aside class="chapter-toc" id="chapter-toc">
+        <div class="toc-card">
+          <h4>📖 本章目录</h4>
+          <ul class="toc-list"></ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
+  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+
+  <footer class="site-footer">
+    <div class="footer-content">
+      <div class="footer-brand">
+        <h3>🦾 运控</h3>
+        <p>
+          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
+          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
+        </p>
+      </div>
+      <div class="footer-col">
+        <h4>快捷入口</h4>
+        <ul>
+          <li><a href="../index.html">《运控》首页</a></li>
+          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
+          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
+          <li><a href="../index.html#chapters">全书章节目录</a></li>
+          <li><a href="../../index.html">返回个人书库</a></li>
+          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>章节速览</h4>
+        <ul style="columns:2;column-gap:16px;">
+          <li><a href="ch01.html">第 1 章 MPC</a></li>
+          <li><a href="ch02.html">第 2 章 Newton</a></li>
+          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
+          <li><a href="ch04.html">第 4 章 SONIC</a></li>
+          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
+          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
+          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
+          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
+          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
+          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
+          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
+          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
+          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
+          <li><a href="ch14.html">第 14 章 TGI</a></li>
+          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
+          <li><a href="ch16.html">第 16 章 ACP</a></li>
+          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
+          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
+          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
+      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
+    </div>
+  </footer>
+
+  <script src="../../../assets/js/book.js"></script>
+  <script src="../../../assets/js/site.js"></script>
+  <script src="../../../assets/js/tts-player.js" defer></script>
+</body>
+</html>
