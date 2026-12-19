@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="第 16 章 ACP：基于注意力多接触规划的复杂地形全身机动：ETH RSL / Apple / NVIDIA / NUS — 9 部位显式接触计划 + 事后自举 RL 零参考爬梯翻墙 | 《运控》人形机器人全身运动控制指南">
-  <title>第 16 章 ACP：基于注意力多接触规划的复杂地形全身机动 | 《运控》</title>
+  <meta name="description" content="第 16 章 ACP：基于注意力多接触规划的复杂地形全身机动：ETH RSL / Apple / NVIDIA / NUS — 9 部位显式接触计划 + 事后自举 RL 零参考爬梯翻墙 | 《运控》">
+  <title>第 16 章 ACP | 《运控》 · kyokagong</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
   <!-- MathJax 3 -->
   <script>
     MathJax = {
@@ -27,105 +27,87 @@
     };
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
-
-  <link rel="stylesheet" href="../../../assets/css/book.css">
-  <link rel="stylesheet" href="../../../assets/css/site.css">
-  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
-  <link rel="stylesheet" href="../motion-control.css?v=2">
+  <link rel="stylesheet" href="../../../assets/css/profile.css">
+  <link rel="stylesheet" href="../motion-control.css?v=3">
 </head>
 <body>
-  <div id="reading-progress"></div>
-  <canvas id="particle-canvas"></canvas>
+  <div class="mc-reading-bar" id="mc-reading-bar"></div>
 
-  <header class="site-header">
-    <div class="header-inner">
-      <a href="../index.html" class="logo">
-        <div class="logo-icon">🦾</div>
-        <span>运控</span>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="../../../index.html" class="brand">
+        <span class="brand-mark">KG</span>
+        <span>kyokagong</span>
       </a>
-
-      <nav class="site-nav" aria-label="站点导航">
-        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
-          <span class="nav-icon">🏠</span><span>主页</span>
-        </a>
-        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
-          <span class="nav-icon">📚</span><span>书库</span>
-        </a>
-        <span class="site-nav-sep" aria-hidden="true">·</span>
-        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
-        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
-        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
-        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
-        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      <nav class="nav" aria-label="主导航">
+        <a href="../../../index.html#projects">我的“高达”梦</a>
+        <a href="../../index.html" class="active">个人电子书</a>
+        <a href="../../../about/index.html">About</a>
+        <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="../../../gundam-dream/index.html">起点</a>
       </nav>
-
-      <nav>
-        <ul class="nav-links" id="nav-links">
-          <li><a href="../index.html">首页</a></li>
-          <li><a href="../index.html#comparison-table">横向总表</a></li>
-          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
-          <li><a href="../index.html#chapters">目录</a></li>
-          <li><a href="ch16.html" class="active">第16章</a></li>
-        </ul>
-      </nav>
-
-      <div style="display:flex;align-items:center;gap:8px;">
-        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
-          <span class="theme-icon">☀️</span>
-        </button>
-        <button class="hamburger" id="hamburger" aria-label="菜单">
-          <span></span>
-          <span></span>
-          <span></span>
-        </button>
-      </div>
     </div>
   </header>
 
-  <div class="chapter-page">
-    <div class="chapter-container">
-      <article class="chapter-content">
-        <header class="chapter-header">
-          <div class="chapter-breadcrumb">
-            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">接触规划与大一统</a> / 第 16 章
-          </div>
-          <h1>第 16 章 ACP：基于注意力多接触规划的复杂地形全身机动</h1>
-          <div class="chapter-epigraph">
-            将仅 13.2 分钟人类动捕严格限制为训练先验，以 9 部位（手/肘/膝/脚/骨盆）Top-1 真实地形接触计划取代脆弱的“全身轨迹磁带”，单策略纯机载完成爬窄梯、翻矮墙、钻低洞与跌倒自起。
-            <cite>—— ETH Zürich RSL (Marco Hutter 团队) · NUS · NVIDIA · Apple</cite>
-          </div>
+  <main class="container-reading">
+    <nav class="breadcrumb" aria-label="面包屑导航">
+      <a href="../../index.html">个人电子书</a>
+      <span>/</span>
+      <a href="../index.html">《运控》</a>
+      <span>/</span>
+      <a href="../index.html#chapters">接触规划与大一统</a>
+      <span>/</span>
+      <span>第 16 章</span>
+    </nav>
 
-          <div class="chapter-meta-card">
-            <div class="meta-kv">
-              <span class="meta-k">技术脉络</span>
-              <span class="meta-v">接触规划与大一统</span>
-            </div>
-            <div class="meta-kv">
-              <span class="meta-k">核心范式</span>
-              <span class="meta-v">FiLM 部位查询 + 32 头交叉注意力 Top-1 地形接触规划 + 程序化地形 PPO 与事后回放自举</span>
-            </div>
-            <div class="meta-kv">
-              <span class="meta-k">控制边界与频率</span>
-              <span class="meta-v">Unitree G1 23 受控全身 DoF（0 手指；覆盖手/肘/膝/脚/骨盆 9 部位接触）；50 Hz Orin NX 机载</span>
-            </div>
-            <div class="meta-kv">
-              <span class="meta-k">开源核验状态</span>
-              <span class="meta-v"><span class="oss-badge oss-paper">○ 论文与主页公开（官方完整代码未开源；有第三方模块复现）</span></span>
-            </div>
-          </div>
+    <section class="project-hero">
+      <div class="project-meta-row">
+        <span class="project-date">CH 16 · 2026.10 · ETH RSL / Apple / NVIDIA</span>
+        <span class="oss-badge oss-paper">○ 论文与主页公开（官方完整代码未开源；有第三方模块复现）</span>
+        <div class="tag-list">
+          <span class="tag tag-accent">多接触规划</span>
+          <span class="tag">交叉注意力</span>
+          <span class="tag">零参考跑酷</span>
+          <span class="tag">LiDAR真机</span>
+        </div>
+      </div>
+      <h1>第 16 章 ACP：基于注意力多接触规划的复杂地形全身机动</h1>
+      <p class="hero-bio" style="max-width: 820px; margin-bottom: 16px;">将仅 13.2 分钟人类动捕严格限制为训练先验，以 9 部位（手/肘/膝/脚/骨盆）Top-1 真实地形接触计划取代脆弱的“全身轨迹磁带”，单策略纯机载完成爬窄梯、翻矮墙、钻低洞与跌倒自起。</p>
+      <div class="project-cta-row">
+          <a class="btn btn-primary" href="https://arxiv.org/abs/2610.31608" target="_blank" rel="noopener">论文 (arXiv:2610.31608) ↗</a>
+          <a class="btn btn-accent" href="https://github.com/leggedrobotics/ame2_minimal" target="_blank" rel="noopener">相关官方建图底座 (leggedrobotics/ame2_minimal) ↗</a>
+          <a class="btn" href="https://github.com/lucidrains/attention-contact-planning" target="_blank" rel="noopener">社区模块复现 (lucidrains/attention-contact-planning) ↗</a>
+          <a class="btn" href="../index.html#comparison-table">返回 19 算法横向总表</a>
+      </div>
+    </section>
 
-          <div class="chapter-quick-links">
-            <a class="quick-pill-link" href="https://arxiv.org/abs/2610.31608" target="_blank" rel="noopener">论文 ↗</a>
-            <a class="quick-pill-link" href="https://github.com/leggedrobotics/ame2_minimal" target="_blank" rel="noopener">相关官方建图底座 ↗</a>
-            <a class="quick-pill-link" href="https://github.com/lucidrains/attention-contact-planning" target="_blank" rel="noopener">社区模块复现 ↗</a>
-          </div>
-        </header>
+    <div class="mc-reading-layout">
+      <article class="mc-chapter-main">
 
-        <div class="provenance-note">
-          <strong>🔎 事实来源边界说明：</strong>13.2 min 动捕先验、32 头注意力与 Top-1 解码公式、468D Tracker 输入、92.5% vs. MGMT 58.8% 复合赛道成绩与 G1 真机实验均取自论文 <code>arXiv:2610.31608</code>；经 Web 核查，官方完整 ACP 训练/部署栈暂未公开发布（相关前端建图 <code>ame2_minimal</code> 与社区模块 <code>lucidrains/attention-contact-planning</code> 见第 8 节）。
+        <div class="chapter-meta-card">
+          <div class="meta-kv">
+            <span class="meta-k">机构 / 来源</span>
+            <span class="meta-v">ETH Zürich RSL (Marco Hutter 团队) · NUS · NVIDIA · Apple</span>
+          </div>
+          <div class="meta-kv">
+            <span class="meta-k">核心范式</span>
+            <span class="meta-v">FiLM 部位查询 + 32 头交叉注意力 Top-1 地形接触规划 + 程序化地形 PPO 与事后回放自举</span>
+          </div>
+          <div class="meta-kv">
+            <span class="meta-k">控制边界与频率</span>
+            <span class="meta-v">Unitree G1 23 受控全身 DoF（0 手指；覆盖手/肘/膝/脚/骨盆 9 部位接触）；50 Hz Orin NX 机载</span>
+          </div>
+          <div class="meta-kv">
+            <span class="meta-k">技术脉络</span>
+            <span class="meta-v">第五部分：多接触规划、智能体线束与全能移动操作大一统</span>
+          </div>
         </div>
 
-        <section>
+        <div class="provenance-note">
+          <strong>事实来源边界说明：</strong>13.2 min 动捕先验、32 头注意力与 Top-1 解码公式、468D Tracker 输入、92.5% vs. MGMT 58.8% 复合赛道成绩与 G1 真机实验均取自论文 <code>arXiv:2610.31608</code>；经 Web 核查，官方完整 ACP 训练/部署栈暂未公开发布（相关前端建图 <code>ame2_minimal</code> 与社区模块 <code>lucidrains/attention-contact-planning</code> 见第 8 节）。
+        </div>
+
+        <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
           
           <p>在爬窄横档直梯、手肘并用翻越薄混凝土墙、钻矮桌与跨梅花桩这类<strong>高难度多接触三维机动</strong>场景中，现有两条主流路线都会撞墙：</p>
@@ -137,9 +119,7 @@
         
         </section>
 
-        <hr>
-
-        <section>
+        <section class="article-section">
           <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
           
           <p>全栈以 <strong>50 Hz 闭环运行于机载 NVIDIA Jetson Orin NX（零参考轨迹）</strong>：</p>
@@ -161,9 +141,7 @@
 </div>
         </section>
 
-        <hr>
-
-        <section>
+        <section class="article-section">
           <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
           
           <p>系统全程建立在<strong>重力对齐基座航向系</strong>下，对绝对世界坐标 $(x,y,\psi)$ 严格不变。最惊艳的是底层 Tracker 部署观测仅需 <strong>468 维</strong>且<strong>彻底不含任何参考关节角、参考根轨迹或相位时钟</strong>：</p>
@@ -180,9 +158,7 @@
 </div>
         </section>
 
-        <hr>
-
-        <section>
+        <section class="article-section">
           <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
           
           <p>在 Isaac Lab 上仅凭 <strong>13.2 分钟</strong>人类多接触动捕（接触感知 IK 重定向至 G1，以竖直力 $&gt;1\,\mathrm{N}$ 持续 $\ge 0.2\,\mathrm{s}$ 提取真值接触）和单台消费级 RTX 4090 工作站 <strong>&lt; 5 天（约 123 h）</strong>完成三阶段渐进升级：</p>
@@ -194,9 +170,7 @@
         
         </section>
 
-        <hr>
-
-        <section>
+        <section class="article-section">
           <h2 id="sec-reward">5. Reward / Loss 设计</h2>
           
           <p><strong>1. 注意力接触规划器解码与三维软高斯监督损失</strong>（$\sigma_a$ 消除离散网格量化误差，掩码空间交叉熵 + 二元占据 BCE）：</p>
@@ -210,9 +184,7 @@
         
         </section>
 
-        <hr>
-
-        <section>
+        <section class="article-section">
           <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
           
           <ul>
@@ -233,39 +205,35 @@
 </div>
         </section>
 
-        <hr>
-
-        <section>
+        <section class="article-section">
           <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
           <div class="chapter-pc-grid">
             <div class="chapter-pc-card is-pro">
-              <h4>✅ 核心优势（Pros）</h4>
+              <h4>核心优势（Pros）</h4>
               <ul>
                 <li>仅凭 13.2 min 人类动捕与 &lt;5 天 4090 算力，即以单一冻结通用策略解锁手肘膝脚 9 部位全身攀爬与跑酷。</li>
-              <li>部署期 100% 零参考轨迹、Top-1 点对齐杜绝悬空踩空，纯机载 Orin NX 50 Hz 闭环已在真机验证。</li>
-              <li>Stage 3 事后自举（Hindsight Bootstrapping）打通了 RL 探索反哺高层接触规划器的闭环进化。</li>
+                <li>部署期 100% 零参考轨迹、Top-1 点对齐杜绝悬空踩空，纯机载 Orin NX 50 Hz 闭环已在真机验证。</li>
+                <li>Stage 3 事后自举（Hindsight Bootstrapping）打通了 RL 探索反哺高层接触规划器的闭环进化。</li>
               </ul>
             </div>
             <div class="chapter-pc-card is-con">
-              <h4>⚠️ 局限与边界（Cons）</h4>
+              <h4>局限与边界（Cons）</h4>
               <ul>
                 <li>2.5D 高程图每个 $(x,y)$ 仅能表示单一高度，无法表达头顶云梯横杆或多层悬挑天花板撑手。</li>
-              <li>聚焦局部数米与 1.5 s 短时几何通行，不含跨房导航记忆、高层语义理解与精细物体抓取操作。</li>
-              <li>极高速腾空杂技存在接触接口歧义，且官方完整 ACP 训练与真机部署代码尚未开源。</li>
+                <li>聚焦局部数米与 1.5 s 短时几何通行，不含跨房导航记忆、高层语义理解与精细物体抓取操作。</li>
+                <li>极高速腾空杂技存在接触接口歧义，且官方完整 ACP 训练与真机部署代码尚未开源。</li>
               </ul>
             </div>
           </div>
-          <div class="key-concepts">
-            <h4>📡 真机板载传感器可观性与适用场景</h4>
+          <div class="obs-box">
+            <h4>真机板载传感器可观性与适用场景</h4>
             
           <p><strong>强依赖头戴 3D LiDAR + 激光惯性里程计</strong>：真机采用头戴 <strong>Livox Mid-360</strong>（避开低头与抬臂遮挡）配合 DLIO/FAST-LIO 实时重建 3 cm 精度高程图，加 IMU 与 23 关节编码器实现 100% 纯机载闭环。若移植到无 LiDAR 的纯单目轻量化平台，难以满足细窄梯级横档所需的 3 cm 几何点云精度。</p>
         
           </div>
         </section>
 
-        <hr>
-
-        <section>
+        <section class="article-section">
           <h2 id="sec-repo">8. 论文与开源仓库</h2>
           <div class="repo-card-list">
           <div class="repo-card">
@@ -295,83 +263,80 @@
           </div>
         </section>
 
-        <nav class="chapter-pager" aria-label="章节导航">
-          <a href="ch15.html" class="pager-link pager-prev">
-            <span class="pager-label">← 上一章</span>
-            <span class="pager-title">第 15 章 SuperVisualMimic：地形感知可微世界模型单阶段视觉跑酷</span>
-          </a>
-          <a href="ch17.html" class="pager-link pager-next">
-            <span class="pager-label">下一章 →</span>
-            <span class="pager-title">第 17 章 ATLAS：单人类视频双速测试时自适应智能体线束</span>
-          </a>
+        <nav class="pager" aria-label="章节翻页">
+        <a href="ch15.html" class="pager-link">
+          <span class="pager-dir">← 上一篇</span>
+          <span class="pager-title">第 15 章 SuperVisualMimic</span>
+        </a>
+        <a href="ch17.html" class="pager-link next">
+          <span class="pager-dir">下一篇 →</span>
+          <span class="pager-title">第 17 章 ATLAS</span>
+        </a>
         </nav>
+
       </article>
 
-      <aside class="chapter-toc" id="chapter-toc">
-        <div class="toc-card">
-          <h4>📖 本章目录</h4>
-          <ul class="toc-list"></ul>
+      <aside class="mc-toc" aria-label="本章目录">
+        <div class="mc-toc-title">On this page</div>
+        <ul>
+          <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
+          <li><a href="#sec-arch">2. 模型结构</a></li>
+          <li><a href="#sec-input">3. 输入设计</a></li>
+          <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
+          <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
+          <li><a href="#sec-repo">8. 论文与开源仓库</a></li>
+        </ul>
+        <div class="mc-toc-back">
+          <a href="../index.html#comparison-table">← 19 算法横向总表</a>
+          <a href="../index.html#pros-cons">← 优缺点对比矩阵</a>
+          <a href="../index.html#chapters">← 全部 19 章目录</a>
         </div>
       </aside>
     </div>
-  </div>
-
-  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
-  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+  </main>
 
   <footer class="site-footer">
-    <div class="footer-content">
-      <div class="footer-brand">
-        <h3>🦾 运控</h3>
-        <p>
-          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
-          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
-        </p>
+    <div class="footer-inner">
+      <span>© 2026 kyokagong · 《运控》个人开源技术手册</span>
+      <div class="footer-links">
+        <a href="../index.html">《运控》首页</a>
+        <a href="../index.html#comparison-table">横向对比总表</a>
+        <a href="../index.html#pros-cons">优缺点对比</a>
+        <a href="../../index.html">个人书库</a>
+        <a href="../../../index.html">个人主页</a>
+        <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub</a>
       </div>
-      <div class="footer-col">
-        <h4>快捷入口</h4>
-        <ul>
-          <li><a href="../index.html">《运控》首页</a></li>
-          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
-          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
-          <li><a href="../index.html#chapters">全书章节目录</a></li>
-          <li><a href="../../index.html">返回个人书库</a></li>
-          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
-        </ul>
-      </div>
-      <div class="footer-col">
-        <h4>章节速览</h4>
-        <ul style="columns:2;column-gap:16px;">
-          <li><a href="ch01.html">第 1 章 MPC</a></li>
-          <li><a href="ch02.html">第 2 章 Newton</a></li>
-          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
-          <li><a href="ch04.html">第 4 章 SONIC</a></li>
-          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
-          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
-          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
-          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
-          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
-          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
-          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
-          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
-          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
-          <li><a href="ch14.html">第 14 章 TGI</a></li>
-          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
-          <li><a href="ch16.html">第 16 章 ACP</a></li>
-          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
-          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
-          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
-        </ul>
-      </div>
-    </div>
-    <div class="footer-bottom">
-      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
-      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
     </div>
   </footer>
 
-  <script src="../../../assets/js/book.js"></script>
-  <script src="../../../assets/js/site.js"></script>
-  <script src="../../../assets/js/tts-player.js" defer></script>
+  <script>
+    (function () {
+      const bar = document.getElementById('mc-reading-bar');
+      if (bar) {
+        const update = () => {
+          const h = document.documentElement.scrollHeight - window.innerHeight;
+          bar.style.width = h > 0 ? Math.min(100, (window.scrollY / h) * 100) + '%' : '0%';
+        };
+        update();
+        window.addEventListener('scroll', update, { passive: true });
+      }
+      const tocLinks = document.querySelectorAll('.mc-toc a[href^="#"]');
+      if (tocLinks.length) {
+        const sections = Array.from(tocLinks).map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+        const io = new IntersectionObserver((entries) => {
+          entries.forEach((e) => {
+            if (e.isIntersecting) {
+              tocLinks.forEach(l => l.classList.remove('active'));
+              const active = document.querySelector('.mc-toc a[href="#' + e.target.id + '"]');
+              if (active) active.classList.add('active');
+            }
+          });
+        }, { rootMargin: '-80px 0px -65% 0px', threshold: 0.1 });
+        sections.forEach(s => io.observe(s));
+      }
+    })();
+  </script>
 </body>
 </html>

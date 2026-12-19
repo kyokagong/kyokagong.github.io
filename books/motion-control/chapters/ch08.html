@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="第 8 章 I-BFM：交互式无监督人形行为基础模型：把 FB 表征推向物体与接触耦合维度，以 LOGO 黎曼超球面算子实现免微调交互与 89.3% 摔倒自愈 | 《运控》人形机器人全身运动控制指南">
-  <title>第 8 章 I-BFM：交互式无监督人形行为基础模型 | 《运控》</title>
+  <meta name="description" content="第 8 章 I-BFM：交互式无监督人形行为基础模型：把 FB 表征推向物体与接触耦合维度，以 LOGO 黎曼超球面算子实现免微调交互与 89.3% 摔倒自愈 | 《运控》">
+  <title>第 8 章 I-BFM | 《运控》 · kyokagong</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
   <!-- MathJax 3 -->
   <script>
     MathJax = {
@@ -27,104 +27,86 @@
     };
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
-
-  <link rel="stylesheet" href="../../../assets/css/book.css">
-  <link rel="stylesheet" href="../../../assets/css/site.css">
-  <link rel="stylesheet" href="../../../assets/css/tts-player.css">
-  <link rel="stylesheet" href="../motion-control.css?v=2">
+  <link rel="stylesheet" href="../../../assets/css/profile.css">
+  <link rel="stylesheet" href="../motion-control.css?v=3">
 </head>
 <body>
-  <div id="reading-progress"></div>
-  <canvas id="particle-canvas"></canvas>
+  <div class="mc-reading-bar" id="mc-reading-bar"></div>
 
-  <header class="site-header">
-    <div class="header-inner">
-      <a href="../index.html" class="logo">
-        <div class="logo-icon">🦾</div>
-        <span>运控</span>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="../../../index.html" class="brand">
+        <span class="brand-mark">KG</span>
+        <span>kyokagong</span>
       </a>
-
-      <nav class="site-nav" aria-label="站点导航">
-        <a href="../../../index.html" class="site-nav-link site-nav-home" title="返回个人主页">
-          <span class="nav-icon">🏠</span><span>主页</span>
-        </a>
-        <a href="../../index.html" class="site-nav-link site-nav-home" title="返回书库">
-          <span class="nav-icon">📚</span><span>书库</span>
-        </a>
-        <span class="site-nav-sep" aria-hidden="true">·</span>
-        <a href="../index.html" class="site-nav-link active" title="《运控》">运控</a>
-        <a href="../../agent-dev/index.html" class="site-nav-link" title="《AGENT开发从入门到精通》">AGENT</a>
-        <a href="../../quantum-computing/index.html" class="site-nav-link" title="《量子计算》">量子计算</a>
-        <a href="../../ml-intro/index.html" class="site-nav-link" title="《机器学习导论》">机器学习</a>
-        <a href="../../information-theory/index.html" class="site-nav-link" title="《信息论基础》">信息论</a>
+      <nav class="nav" aria-label="主导航">
+        <a href="../../../index.html#projects">我的“高达”梦</a>
+        <a href="../../index.html" class="active">个人电子书</a>
+        <a href="../../../about/index.html">About</a>
+        <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="../../../gundam-dream/index.html">起点</a>
       </nav>
-
-      <nav>
-        <ul class="nav-links" id="nav-links">
-          <li><a href="../index.html">首页</a></li>
-          <li><a href="../index.html#comparison-table">横向总表</a></li>
-          <li><a href="../index.html#pros-cons">优缺点对比</a></li>
-          <li><a href="../index.html#chapters">目录</a></li>
-          <li><a href="ch08.html" class="active">第8章</a></li>
-        </ul>
-      </nav>
-
-      <div style="display:flex;align-items:center;gap:8px;">
-        <button class="theme-toggle" id="theme-toggle" aria-label="切换夜间模式">
-          <span class="theme-icon">☀️</span>
-        </button>
-        <button class="hamburger" id="hamburger" aria-label="菜单">
-          <span></span>
-          <span></span>
-          <span></span>
-        </button>
-      </div>
     </div>
   </header>
 
-  <div class="chapter-page">
-    <div class="chapter-container">
-      <article class="chapter-content">
-        <header class="chapter-header">
-          <div class="chapter-breadcrumb">
-            <a href="../index.html">《运控》首页</a> / <a href="../index.html#chapters">行为基础模型</a> / 第 8 章
-          </div>
-          <h1>第 8 章 I-BFM：交互式无监督人形行为基础模型</h1>
-          <div class="chapter-epigraph">
-            首个免微调奖励驱动的人形物理交互基础模型：用半径 16 的超球面切空间 LOGO 算子解耦局部接触微动作与长程搬运目标，在 2000 N 猛击摔倒后仍以 89.3% 成功率自主爬起复抓。
-            <cite>—— 清华大学 · 同济大学 · 浙江大学 · RoboParty Lab · 哈工大 · 上科大</cite>
-          </div>
+  <main class="container-reading">
+    <nav class="breadcrumb" aria-label="面包屑导航">
+      <a href="../../index.html">个人电子书</a>
+      <span>/</span>
+      <a href="../index.html">《运控》</a>
+      <span>/</span>
+      <a href="../index.html#chapters">行为基础模型</a>
+      <span>/</span>
+      <span>第 8 章</span>
+    </nav>
 
-          <div class="chapter-meta-card">
-            <div class="meta-kv">
-              <span class="meta-k">技术脉络</span>
-              <span class="meta-v">行为基础模型</span>
-            </div>
-            <div class="meta-kv">
-              <span class="meta-k">核心范式</span>
-              <span class="meta-v">交互耦合无监督 FB-RL + LOGO 黎曼超球面切空间多尺度目标正则</span>
-            </div>
-            <div class="meta-kv">
-              <span class="meta-k">控制边界与频率</span>
-              <span class="meta-v">Unitree G1 29-DoF（开源仓库亦含 RP1）；双手掌表面接触搬/推/踢刚体箱（无多指触觉）；50 Hz</span>
-            </div>
-            <div class="meta-kv">
-              <span class="meta-k">开源核验状态</span>
-              <span class="meta-v"><span class="oss-badge oss-full">● 完整训练代码 + 166.56M 步权重开源</span></span>
-            </div>
-          </div>
+    <section class="project-hero">
+      <div class="project-meta-row">
+        <span class="project-date">CH 08 · 2026.10 · 清华 / 同济 / 浙大 / RoboParty</span>
+        <span class="oss-badge oss-full">● 完整训练代码 + 166.56M 步权重开源</span>
+        <div class="tag-list">
+          <span class="tag tag-accent">物体交互</span>
+          <span class="tag">LOGO算子</span>
+          <span class="tag">摔倒自愈</span>
+          <span class="tag">无监督RL</span>
+        </div>
+      </div>
+      <h1>第 8 章 I-BFM：交互式无监督人形行为基础模型</h1>
+      <p class="hero-bio" style="max-width: 820px; margin-bottom: 16px;">首个免微调奖励驱动的人形物理交互基础模型：用半径 16 的超球面切空间 LOGO 算子解耦局部接触微动作与长程搬运目标，在 2000 N 猛击摔倒后仍以 89.3% 成功率自主爬起复抓。</p>
+      <div class="project-cta-row">
+          <a class="btn btn-primary" href="https://arxiv.org/abs/2610.06129" target="_blank" rel="noopener">论文 (arXiv:2610.06129) ↗</a>
+          <a class="btn btn-accent" href="https://github.com/Roboparty/I-BFM-Code" target="_blank" rel="noopener">官方代码仓库 (Roboparty/I-BFM-Code) ↗</a>
+          <a class="btn" href="../index.html#comparison-table">返回 19 算法横向总表</a>
+      </div>
+    </section>
 
-          <div class="chapter-quick-links">
-            <a class="quick-pill-link" href="https://arxiv.org/abs/2610.06129" target="_blank" rel="noopener">论文 ↗</a>
-            <a class="quick-pill-link" href="https://github.com/Roboparty/I-BFM-Code" target="_blank" rel="noopener">官方代码仓库 ↗</a>
-          </div>
-        </header>
+    <div class="mc-reading-layout">
+      <article class="mc-chapter-main">
 
-        <div class="provenance-note">
-          <strong>🔎 事实来源边界说明：</strong>LOGO 超球面对数映射、4:3 局部-全局配比及 MuJoCo/真机基准取自论文 <code>arXiv:2610.06129</code>；最新核实官方已于 <code>Roboparty/I-BFM-Code</code> 完整开源 8× H200 分布式训练代码、Carry/Push/Kick 演示、G1/RP1 资产与 166.560M 步预训练 Checkpoint。
+        <div class="chapter-meta-card">
+          <div class="meta-kv">
+            <span class="meta-k">机构 / 来源</span>
+            <span class="meta-v">清华大学 · 同济大学 · 浙江大学 · RoboParty Lab · 哈工大 · 上科大</span>
+          </div>
+          <div class="meta-kv">
+            <span class="meta-k">核心范式</span>
+            <span class="meta-v">交互耦合无监督 FB-RL + LOGO 黎曼超球面切空间多尺度目标正则</span>
+          </div>
+          <div class="meta-kv">
+            <span class="meta-k">控制边界与频率</span>
+            <span class="meta-v">Unitree G1 29-DoF（开源仓库亦含 RP1）；双手掌表面接触搬/推/踢刚体箱（无多指触觉）；50 Hz</span>
+          </div>
+          <div class="meta-kv">
+            <span class="meta-k">技术脉络</span>
+            <span class="meta-v">第三部分：无监督行为基础模型与行为世界表征</span>
+          </div>
         </div>
 
-        <section>
+        <div class="provenance-note">
+          <strong>事实来源边界说明：</strong>LOGO 超球面对数映射、4:3 局部-全局配比及 MuJoCo/真机基准取自论文 <code>arXiv:2610.06129</code>；最新核实官方已于 <code>Roboparty/I-BFM-Code</code> 完整开源 8× H200 分布式训练代码、Carry/Push/Kick 演示、G1/RP1 资产与 166.560M 步预训练 Checkpoint。
+        </div>
+
+        <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
           
           <p><strong>I-BFM（Interactive Behavioral Foundation Model）</strong>将 BFM-Zero 从“纯本体自由运动”推入了<strong>接触丰富的物理交互（Humanoid–Object Interaction, HOI）</strong>新阶段，一举攻克三大难题：</p>
@@ -136,9 +118,7 @@
         
         </section>
 
-        <hr>
-
-        <section>
+        <section class="article-section">
           <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
           
           <p>I-BFM 将交互耦合的前向/后向表征严格投影到半径 $r = \sqrt{d} = 16$ 的 256 维超球面 $\mathbb{S}_{16}^{255}$ 上（$\mathcal{P}(u) = r\frac{u}{\max(\|u\|_2,\epsilon)}$），并在超球面切空间引入核心创新 <strong>LOGO 算子</strong>：</p>
@@ -160,9 +140,7 @@
 </div>
         </section>
 
-        <hr>
-
-        <section>
+        <section class="article-section">
           <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
           
           <p>I-BFM 构建了四元耦合交互状态 $s_t = (s_t^{\mathrm{hum}}, s_t^{\mathrm{obj}}, s_t^{\mathrm{con}}, s_t^{\mathrm{id}})$，并用巧妙的<strong>二值存在标志（Binary Presence Indicator）</strong>把纯人体动捕与交互探索融合进同一个网络：</p>
@@ -184,9 +162,7 @@
 </div>
         </section>
 
-        <hr>
-
-        <section>
+        <section class="article-section">
           <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
           
           <ul>
@@ -197,9 +173,7 @@
         
         </section>
 
-        <hr>
-
-        <section>
+        <section class="article-section">
           <h2 id="sec-reward">5. Reward / Loss 设计</h2>
           
           <p>训练期以三元复合损失 $\mathcal{L}_{\mathrm{components}} = \mathcal{L}_{\mathrm{FB}} + \lambda_D \mathcal{L}_D + \lambda_{\mathrm{aux}} \mathcal{L}_{\mathrm{aux}}$ 更新表征与辅助评论家；Actor 使用动态量纲平衡因子 $w = \operatorname{detach}(\operatorname{mean}(|Q_F|))$ 构造原生复合价值 $Q_{\mathrm{native}} = Q_F + w(\lambda_D Q_D + \lambda_{\mathrm{aux}} Q_{\mathrm{aux}})$，并叠加网格搜索出的 <strong>4:3 黄金配比 LOGO 正则</strong>：</p>
@@ -210,9 +184,7 @@
         
         </section>
 
-        <hr>
-
-        <section>
+        <section class="article-section">
           <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
           
           <ul>
@@ -234,39 +206,35 @@
 </div>
         </section>
 
-        <hr>
-
-        <section>
+        <section class="article-section">
           <h2 id="sec-tradeoffs">7. 方案优缺点与真机板载可观性</h2>
           <div class="chapter-pc-grid">
             <div class="chapter-pc-card is-pro">
-              <h4>✅ 核心优势（Pros）</h4>
+              <h4>核心优势（Pros）</h4>
               <ul>
                 <li>首个免微调全身交互基础模型，单一策略支持奖励/目标/跟踪/风格混合/技能链四大推理模态。</li>
-              <li>全状态空间无监督探索赋予 50 Hz 零延迟摔倒爬起复抓（89.3% SR-R），彻底超越脆性分层规划器。</li>
-              <li>最新已完整开源分布式训练代码、演示脚本、G1/RP1 资产与 166.56M 步预训练 Checkpoint。</li>
+                <li>全状态空间无监督探索赋予 50 Hz 零延迟摔倒爬起复抓（89.3% SR-R），彻底超越脆性分层规划器。</li>
+                <li>最新已完整开源分布式训练代码、演示脚本、G1/RP1 资产与 166.56M 步预训练 Checkpoint。</li>
               </ul>
             </div>
             <div class="chapter-pc-card is-con">
-              <h4>⚠️ 局限与边界（Cons）</h4>
+              <h4>局限与边界（Cons）</h4>
               <ul>
                 <li>目前主要在规则刚体立方箱上验证，尚未拓展到异形/多自由度铰接/柔性物体。</li>
-              <li>手-物接触状态依赖几何距离而非真实触觉或关节力矩传感。</li>
-              <li>不含三维复杂地形穿越能力，且真机部署尚未脱离外部光学动捕系统。</li>
+                <li>手-物接触状态依赖几何距离而非真实触觉或关节力矩传感。</li>
+                <li>不含三维复杂地形穿越能力，且真机部署尚未脱离外部光学动捕系统。</li>
               </ul>
             </div>
           </div>
-          <div class="key-concepts">
-            <h4>📡 真机板载传感器可观性与适用场景</h4>
+          <div class="obs-box">
+            <h4>真机板载传感器可观性与适用场景</h4>
             
           <p><strong>目前非纯机载闭环</strong>：虽然策略本体以 50 Hz 板载运行，但物体 6D 位姿与双手相对箱体几何向量在论文真机实验中依赖<strong>外部光学动捕（MoCap）</strong>提供厘米级真值。落地开放环境时，需将其替换为机载头戴 RGB-D + FoundationPose / AprilTag 实时 6D 追踪前端。</p>
         
           </div>
         </section>
 
-        <hr>
-
-        <section>
+        <section class="article-section">
           <h2 id="sec-repo">8. 论文与开源仓库</h2>
           <div class="repo-card-list">
           <div class="repo-card">
@@ -288,83 +256,80 @@
           </div>
         </section>
 
-        <nav class="chapter-pager" aria-label="章节导航">
-          <a href="ch07.html" class="pager-link pager-prev">
-            <span class="pager-label">← 上一章</span>
-            <span class="pager-title">第 7 章 BFM-Zero：无监督可提示人形行为基础模型</span>
-          </a>
-          <a href="ch09.html" class="pager-link pager-next">
-            <span class="pager-label">下一章 →</span>
-            <span class="pager-title">第 9 章 P-BFM：感知型无监督人形行为基础模型</span>
-          </a>
+        <nav class="pager" aria-label="章节翻页">
+        <a href="ch07.html" class="pager-link">
+          <span class="pager-dir">← 上一篇</span>
+          <span class="pager-title">第 7 章 BFM-Zero</span>
+        </a>
+        <a href="ch09.html" class="pager-link next">
+          <span class="pager-dir">下一篇 →</span>
+          <span class="pager-title">第 9 章 P-BFM</span>
+        </a>
         </nav>
+
       </article>
 
-      <aside class="chapter-toc" id="chapter-toc">
-        <div class="toc-card">
-          <h4>📖 本章目录</h4>
-          <ul class="toc-list"></ul>
+      <aside class="mc-toc" aria-label="本章目录">
+        <div class="mc-toc-title">On this page</div>
+        <ul>
+          <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
+          <li><a href="#sec-arch">2. 模型结构</a></li>
+          <li><a href="#sec-input">3. 输入设计</a></li>
+          <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
+          <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
+          <li><a href="#sec-repo">8. 论文与开源仓库</a></li>
+        </ul>
+        <div class="mc-toc-back">
+          <a href="../index.html#comparison-table">← 19 算法横向总表</a>
+          <a href="../index.html#pros-cons">← 优缺点对比矩阵</a>
+          <a href="../index.html#chapters">← 全部 19 章目录</a>
         </div>
       </aside>
     </div>
-  </div>
-
-  <button class="toc-toggle" id="toc-toggle" aria-label="切换目录">📑</button>
-  <button class="fab-back-top" id="back-to-top" aria-label="回到顶部">↑</button>
+  </main>
 
   <footer class="site-footer">
-    <div class="footer-content">
-      <div class="footer-brand">
-        <h3>🦾 运控</h3>
-        <p>
-          人形机器人全身运动控制（WBC &amp; Loco-Manipulation）全景中文技术手册。
-          基于一手论文与开源代码交叉核验，覆盖 19 项核心算法与基础设施。
-        </p>
+    <div class="footer-inner">
+      <span>© 2026 kyokagong · 《运控》个人开源技术手册</span>
+      <div class="footer-links">
+        <a href="../index.html">《运控》首页</a>
+        <a href="../index.html#comparison-table">横向对比总表</a>
+        <a href="../index.html#pros-cons">优缺点对比</a>
+        <a href="../../index.html">个人书库</a>
+        <a href="../../../index.html">个人主页</a>
+        <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub</a>
       </div>
-      <div class="footer-col">
-        <h4>快捷入口</h4>
-        <ul>
-          <li><a href="../index.html">《运控》首页</a></li>
-          <li><a href="../index.html#comparison-table">19 算法横向总表</a></li>
-          <li><a href="../index.html#pros-cons">优缺点横向对比</a></li>
-          <li><a href="../index.html#chapters">全书章节目录</a></li>
-          <li><a href="../../index.html">返回个人书库</a></li>
-          <li><a href="../../../index.html">返回 kyokagong 主页</a></li>
-        </ul>
-      </div>
-      <div class="footer-col">
-        <h4>章节速览</h4>
-        <ul style="columns:2;column-gap:16px;">
-          <li><a href="ch01.html">第 1 章 MPC</a></li>
-          <li><a href="ch02.html">第 2 章 Newton</a></li>
-          <li><a href="ch03.html">第 3 章 BeyondMimic</a></li>
-          <li><a href="ch04.html">第 4 章 SONIC</a></li>
-          <li><a href="ch05.html">第 5 章 Humanoid-GPT</a></li>
-          <li><a href="ch06.html">第 6 章 Anchor 1</a></li>
-          <li><a href="ch07.html">第 7 章 BFM-Zero</a></li>
-          <li><a href="ch08.html">第 8 章 I-BFM</a></li>
-          <li><a href="ch09.html">第 9 章 P-BFM</a></li>
-          <li><a href="ch10.html">第 10 章 BeJEPA</a></li>
-          <li><a href="ch11.html">第 11 章 SuperMimic</a></li>
-          <li><a href="ch12.html">第 12 章 MorphMimic</a></li>
-          <li><a href="ch13.html">第 13 章 PartyMimic</a></li>
-          <li><a href="ch14.html">第 14 章 TGI</a></li>
-          <li><a href="ch15.html">第 15 章 SuperVisualMimic</a></li>
-          <li><a href="ch16.html">第 16 章 ACP</a></li>
-          <li><a href="ch17.html">第 17 章 ATLAS</a></li>
-          <li><a href="ch18.html">第 18 章 SparseToBody</a></li>
-          <li><a href="ch19.html">第 19 章 SuperSONIC</a></li>
-        </ul>
-      </div>
-    </div>
-    <div class="footer-bottom">
-      <p>&copy; 2026 《运控》 · kyokagong 个人开源电子书</p>
-      <p>Powered by 🦾 Humanoid WBC — 从经典 MPC 到可微世界模型与全能大一统</p>
     </div>
   </footer>
 
-  <script src="../../../assets/js/book.js"></script>
-  <script src="../../../assets/js/site.js"></script>
-  <script src="../../../assets/js/tts-player.js" defer></script>
+  <script>
+    (function () {
+      const bar = document.getElementById('mc-reading-bar');
+      if (bar) {
+        const update = () => {
+          const h = document.documentElement.scrollHeight - window.innerHeight;
+          bar.style.width = h > 0 ? Math.min(100, (window.scrollY / h) * 100) + '%' : '0%';
+        };
+        update();
+        window.addEventListener('scroll', update, { passive: true });
+      }
+      const tocLinks = document.querySelectorAll('.mc-toc a[href^="#"]');
+      if (tocLinks.length) {
+        const sections = Array.from(tocLinks).map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+        const io = new IntersectionObserver((entries) => {
+          entries.forEach((e) => {
+            if (e.isIntersecting) {
+              tocLinks.forEach(l => l.classList.remove('active'));
+              const active = document.querySelector('.mc-toc a[href="#' + e.target.id + '"]');
+              if (active) active.classList.add('active');
+            }
+          });
+        }, { rootMargin: '-80px 0px -65% 0px', threshold: 0.1 });
+        sections.forEach(s => io.observe(s));
+      }
+    })();
+  </script>
 </body>
 </html>
