@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -104,6 +104,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong>HME 谐波分簇、300/384 簇消融、S/B/L 三档参数量（5.7M–80.4M）与 20 亿帧 / 15k GPU-h 算力取自论文 <code>arXiv:2606.03985</code>；ONNX 权重（如 <code>pns_wo_priv264.onnx</code>）、MuJoCo-MJX 评估与 G1 部署脚本已核验自 <code>GalaxyGeneralRobotics/Humanoid-GPT</code>（端到端训练代码与 2B 数据集仍在 README TODO 中）。
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>训练期分簇专家 + 部署期 12 层 RoPE 因果 Transformer（无路由单学生）</strong>：按 HME 谐波特征聚 ~300–384 簇训 MLP 专家，最终蒸馏为 S (5.7M) / B (22.1M) / <strong>L (80.4M)</strong> 统一因果序列模型。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>输入</strong>：最近 <strong>32 帧（0.64 s）</strong>局部本体历史 RingBuffer $o_{t-31:t}$ + 当前/未来参考动作 $r_{t:t+H}$（无自然语言、无特权 <code>wo_priv</code>）；<strong>输出</strong>：29-DoF 关节目标（50 Hz，4090 &lt; 1.5 ms）。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>MuJoCo-MJX 两阶段（20 亿帧，~15,000 GPU-h）</strong>：① ~300 簇各 32,768 envs 独立训 PPO 专家（12k 4090-h）；② 学生闭环采样并行 DAgger 蒸馏（200k 步，batch 32k，3k H100-h，Smooth L1 损失）。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">Humanoid-GPT 因果 Transformer 序列控制与输入输出架构</span>
+          </div>
+          <div class="arch-cols arch-cols-2">
+            <div class="arch-col"><div class="arch-col-title">要跟踪什么动作？</div><div class="arch-node tone-mint"><div class="arch-node-title">局部参考动作序列 r_{t:t+H}</div><div class="arch-node-sub">当前帧 + 未来局部对齐参考<br>非语言模型 · 纯运动跟踪接口</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-mint"><div class="arch-node-title">Token 嵌入与对齐</div><div class="arch-node-sub">无离散 VQ/FSQ 码本量化<br>保留连续动作细节</div></div></div><div class="arch-col"><div class="arch-col-title">身体历史上下文？(0.64 s)</div><div class="arch-node tone-peach"><div class="arch-node-title">32 帧 RingBuffer 历史</div><div class="arch-node-sub">o_{t-31:t} · 50 Hz 覆盖 0.64 s<br>q · q̇ · ω · 重力 g · a_{t-1}</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">纯本体无特权 (wo_priv)</div><div class="arch-node-sub">局部 Position-Free 坐标系<br>隐式推断速度、相位与接触</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  32 帧因果序列 + 旋转位置编码（RoPE）输入统一学生模型  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">12-Layer RoPE Causal Transformer  ·  S 5.7M / B 22.1M / L 80.4M</div><div class="arch-node-sub">部署期彻底移除路由与专家集群 · 单学生无切换抖动 · RTX 4090 推理 < 1.5 ms</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Unitree G1 29-DoF 连续关节目标 · 50 Hz (ONNX / TensorRT)</div><div class="arch-node-sub">直接回归动作交底层 PD 执行  |  GalaxyGeneralRobotics/Humanoid-GPT 开源推理与权重</div></div>
+          <figcaption class="arch-caption">以 32 帧因果注意力序列建模取代传统浅层 MLP，在 20 亿帧超大规模数据下突破“敏捷性-泛化性”容量饱和瓶颈。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">HME 谐波分簇 PPO 专家 + 并行闭环 DAgger 蒸馏流程</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. 20 亿帧数据与 HME 聚类</div><div class="arch-node tone-mint"><div class="arch-node-title">5× 时间扭曲扩增</div><div class="arch-node-sub">HME 提取谐波周期特征<br>K-means 聚 ~300–384 簇</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 分簇 PPO 专家训练</div><div class="arch-node tone-blue"><div class="arch-node-title">MuJoCo-MJX (12k 4090-h)</div><div class="arch-node-sub">每簇 32,768 并行环境<br>MLP [512,256,128] 专家</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 学生闭环滚动 DAgger</div><div class="arch-node tone-peach"><div class="arch-node-title">实时查询对应簇专家</div><div class="arch-node-sub">在学生真实访问状态标注<br>彻底消除离线 BC 偏移</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. 统一 Transformer 收敛</div><div class="arch-node tone-purple"><div class="arch-node-title">200k 步 (3k H100-h)</div><div class="arch-node-sub">Batch 32,768 · 冻结专家<br>导出 wo_priv ONNX</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  蒸馏监督目标函数与幂律缩放结论  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">L = SmoothL1( π_θ(o_{t-31:t}, r_{t:t+H}),  a_t^{expert} )</div><div class="arch-node-sub">小误差区二次精度 + 大误差区线性鲁棒，防止少量剧烈过渡帧专家动作梯度主导训练</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">5.7M → 22.1M → 80.4M 幂律泛化提升 · 已开源推理与 ONNX 权重</div><div class="arch-node-sub">完整端到端大规模训练管线与 2B 帧数据集目前处于仓库 TODO 待发布状态</div></div>
+          <figcaption class="arch-caption">先按动力学谐波分治降低 RL 探索难度，再借闭环 DAgger 将数百专家的能力无损融合进单一因果序列模型。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -271,6 +317,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>

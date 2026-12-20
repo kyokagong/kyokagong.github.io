@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -105,6 +105,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong>网络层宽（WM $3\times 2048$）、93D 本体与 33D $\bm{\xi}$、129,514 动作 0 失败及三大增效拆分取自论文 <code>arXiv:2610.28480</code>；最新核实官方已于 <code>HybridRobotics/supermimic</code>（Apache-2.0，基于 <code>mjlab</code>）开源训练、播放与导出代码（注：公开仓库相对论文基础版补充了相对根姿态 <code>rel</code>）。
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>单一共享可微物理世界模型 + 解耦编解码确定性策略</strong>：<code>MLP (2048×3)</code> 世界模型 $f_\omega$ 配软终止头 $d_\omega$；动作/速度独立目标编码器（→32D tanh）共享同一 29-DoF 动作解码器。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>输入</strong>：10 帧 × 93D = 930D 本体历史（噪声外部独立注入）+ 未来 10 帧（0.20 s）参考动作或 3D 速度命令；WM 额外看 33D 仿真上下文 $\bm{\xi}$；<strong>输出</strong>：29-DoF 关节目标（50 Hz）。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>MuJoCo Warp 4,096 envs 单循环 MBRL</strong>：采真物理 → $k=8$ 步自回归拟合 $f_\omega$ → 冻结 WM 展开 <strong>$H=32$ 步（0.64 s）BPTT</strong> 一阶解析梯度 + Critic 自举；<strong>1× H100 3 h</strong> 破 128 卡 SONIC 壁垒。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">SuperMimic 共享可微世界模型与多接口编解码策略架构</span>
+          </div>
+          <div class="arch-cols arch-cols-3">
+            <div class="arch-col"><div class="arch-col-title">要跟踪什么目标？</div><div class="arch-split-2"><div class="arch-node tone-mint"><div class="arch-node-title">动作编码器 enc_motion</div><div class="arch-node-sub">未来 10 帧 (0.20 s)<br>[2048..256] → 32D</div></div><div class="arch-node tone-mint"><div class="arch-node-title">速度编码器 enc_vel</div><div class="arch-node-sub">(v_x, v_y, ω_z)<br>[256, 256] → 32D</div></div></div><div class="arch-merge-arrows"><span>↘</span><span>↙</span></div><div class="arch-node tone-dark"><div class="arch-node-title">共享运动潜变量 z · 32D</div><div class="arch-node-sub">tanh ∈ [-1, 1]^32<br>训下游接口时冻结解码器</div></div></div><div class="arch-col"><div class="arch-col-title">训练期物理世界模型 (共享)</div><div class="arch-node tone-blue"><div class="arch-node-title">全状态 s_t + 33D 上下文 ξ</div><div class="arch-node-sub">摩擦 1D + 29 关节零偏 + 3D CoM<br>移除推力突变保严格确定性</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-blue"><div class="arch-node-title">世界模型 f_ω · MLP (2048×3)</div><div class="arch-node-sub">预测下一无噪状态 ŝ_{t+1} + 软终止 d̂<br>吞吐快 MuJoCo Warp 11×–62×</div></div></div><div class="arch-col"><div class="arch-col-title">身体怎么样？(纯本体)</div><div class="arch-node tone-peach"><div class="arch-node-title">本体历史 o_{t-9:t} · 10 × 93D</div><div class="arch-node-sub">29 (q-q⁰) + 29 q̇ + 29 a_{t-1}<br>3 IMU 角速 ω + 3 投影重力</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">无噪状态 + 独立外注噪声</div><div class="arch-node-sub">o_t = ō_t + η_t · 总计 930D<br>接口专属 Critic [256, 128]</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  共享解码器输入：32D 目标潜变量 z + 930D 本体感知历史  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Shared Action Decoder dec_θ(z, o_{t-9:t})  ·  [2048 → 1024 → 512 → 256 → 29]</div><div class="arch-node-sub">确定性 50 Hz 前向策略 · 沿 f_ω 展开 32 步直接获取一阶解析策略梯度（比 PPO 省 64× 样本）</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Unitree G1 29-DoF 低刚度 PD 目标 · 50 Hz (200 Hz 物理仿真)</div><div class="arch-node-sub">2× H100 9.8 h 实现 129,514 条 BONES-SEED 0 失败 · 真机原地 360° 空翻</div></div>
+          <figcaption class="arch-caption">核心洞察：十万条动作在同一台 29-DoF 机器人上共享同一套刚体动力学，单一可微世界模型彻底摊销了物理交互算力。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">SuperMimic 三阶段单循环（One Loop）MBRL + BPTT 训练流</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. 仿真采集与重置</div><div class="arch-node tone-mint"><div class="arch-node-title">4,096 envs · FIFO 1000 步</div><div class="arch-node-sub">加噪动作 a+ε (σ=0.1)<br>三分布自适应重置采样</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 世界模型 k=8 拟合</div><div class="arch-node tone-blue"><div class="arch-node-title">10×2048 开环自回归</div><div class="arch-node-sub">8 步 (0.16 s) 预测损失<br>+ Sigmoid 软终止 BCE</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 冻结 WM 想象 32 步</div><div class="arch-node tone-peach"><div class="arch-node-title">4,096 条闭环确定性展开</div><div class="arch-node-sub">H = 32 (0.64 s) BPTT<br>Adam 双重裁剪 (1.0 / 0.1)</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. Critic 自举与下游 RL</div><div class="arch-node tone-purple"><div class="arch-node-title">GAE (γ=0.99, λ=0.95)</div><div class="arch-node-sub">5 epochs×4 mb 更新 V_ψ<br>下游速度直接走 WM RL</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  可微软存活权重与 32 步想象解析回报目标  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Ĵ(θ) = E[ Σ_{t=0}^{31} γᵗ ĉ_t r̂_{t+1} + γ³² ĉ_32 V_ψ(ŝ_32, g_32, ξ) ]   ·   ĉ_{t+1} = ĉ_t(1 - d̂_{t+1})</div><div class="arch-node-sub">1× H100 3 h 超越 128 卡 7 天 SONIC（省 >1000× GPU-h）· 彻底移除自碰撞惩罚（w=0）</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">开源仓库：HybridRobotics/supermimic (Apache-2.0, 基于 mjlab)</div><div class="arch-node-sub">速度 RL 编码器在 672 组阶跃测试中 650/672 胜出蒸馏（中位误差 0.16 vs. 0.49）</div></div>
+          <figcaption class="arch-caption">全动作库共享动力学摊销 × 11–62× 想象吞吐加速 × 64× 一阶解析梯度样本效率，共同构成了千倍算力缩减。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -267,6 +313,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>

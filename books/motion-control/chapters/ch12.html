@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -105,6 +105,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong>125D 构型描述符、单调风险头、Position-Free 双接口（670D/465D）与三机对比表取自论文 PDF（<code>morphmimic.pdf</code>，无独立 arXiv 号）；代码、<code>vr_teleop</code> 模块及 GitHub Releases 预训练统一 ONNX（<code>morphmimic_policy.zip</code>）已对照 <code>lzyang2000/morphmimic</code> 核验。
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>跨三机 100% 权重共享残差世界模型 + FiLM 调制策略</strong>：以 29 标准关节 + 25% 力矩等比例映射对齐硬件，局部骨盆零初始化残差 WM 配单调风险头，构型无关编码器 + 逐层 FiLM 调制解码器。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>输入</strong>：125D 物理构型描述符 $\bm{m}_b$ + 930D 原生 IMU 系本体历史 + <strong>Position-Free</strong> 670D 全动作或 <strong>465D 五点关键点</strong>（未来 10 帧，0.20 s）；<strong>输出</strong>：三款异构人形 29-DoF 关节目标（50 Hz）。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>3× H100 同步跨构型训练仅 16.3 GPU-h</strong>（40k it，128,786 条三机共有动作）：跨机等权梯度平均 + $H_m=8$ 残差拟合 + $H_\pi=32$ BPTT + 跨机同源帧潜指令对齐 + 冻结解码器训五点编码器。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">MorphMimic 跨构型共享局部残差世界模型与 FiLM 统一策略架构</span>
+          </div>
+          <div class="arch-cols arch-cols-3">
+            <div class="arch-col"><div class="arch-col-title">动作意图 (Position-Free)</div><div class="arch-split-2"><div class="arch-node tone-mint"><div class="arch-node-title">全动作 E · 670D</div><div class="arch-node-sub">10×67D 首帧参考系<br>不输入 m_b</div></div><div class="arch-node tone-mint"><div class="arch-node-title">五点 E_kp · 465D</div><div class="arch-node-sub">骨盆+双腕+双踝+掩码<br>不输入 m_b</div></div></div><div class="arch-merge-arrows"><span>↘</span><span>↙</span></div><div class="arch-node tone-dark"><div class="arch-node-title">构型无关意图 z · 32D</div><div class="arch-node-sub">跨三机同源帧均值潜对齐<br>同套 PICO 五点通控多机</div></div></div><div class="arch-col"><div class="arch-col-title">你是哪款机器人？(125D)</div><div class="arch-node tone-blue"><div class="arch-node-title">静态物理构型描述符 m_b</div><div class="arch-node-sub">116D 执行器对数 (α,kp,kd,τ_max)<br>+ 9D 质量/肢长/子树质量</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-blue"><div class="arch-node-title">25% 力矩等比例映射</div><div class="arch-node-sub">α_{b,j} = 0.25 τ_max / k_p<br>G1(33kg) · X2(43.5kg) · T2(42kg)</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-blue"><div class="arch-node-title">局部残差 WM + 单调风险头</div><div class="arch-node-sub">骨盆投影系 F_t 零初始化残差<br>消化骨盆 IMU vs T2 躯干 IMU</div></div></div><div class="arch-col"><div class="arch-col-title">各机本体观测 (纯机载)</div><div class="arch-node tone-peach"><div class="arch-node-title">原生 IMU 系历史 · 930D</div><div class="arch-node-sub">10×93D (T2 读躯干 IMU)<br>经各机本地归一化器 N_o^b</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">共享 vs 本地严格解耦</div><div class="arch-node-sub">网络权重 100% 全局共享<br>归一化器/RMS/回放池本地保留</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  FiLM 构型调制解码器：z (32D) + 归一化本体 (930D) + 每隐藏层 FiLM(m_b)  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">FiLM-Conditioned Shared Decoder D  ·  h̃_l = h_l ⊙ (1 + Γ_l m_b + μ_l) + B_l m_b + ν_l</div><div class="arch-node-sub">零初始化逐层 FiLM 调制 · 单一网络权重同时驾驭三款质量差 >30% 且 IMU 位置不同的人形</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">29 标准受控关节 → 按各机符号/力矩比例 α_{b,j} 映射至 G1 / X2 Ultra / T2 · 50 Hz</div><div class="arch-node-sub">128,786 条全量动作存活率 99.75% / 99.89% / 99.89% · 追平并反超三套单机专家</div></div>
+          <figcaption class="arch-caption">25% 最大力矩等比例动作映射与本地归一化隔离了量纲差异，使跨构型共享世界模型与 FiLM 解码器在 16.3 GPU-h 内稳定收敛。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">MorphMimic 三机同步等权梯度平均与双接口四步闭环训练流</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. 三机同步采样</div><div class="arch-node tone-mint"><div class="arch-node-title">3× H100 (每卡 1 机型)</div><div class="arch-node-sub">每机 4,096 MuJoCo Warp<br>50% 全动作 + 50% 五点</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 共享局部残差 WM</div><div class="arch-node tone-blue"><div class="arch-node-title">H_m = 8 步残差自回归</div><div class="arch-node-sub">单调风险头 (e_z=0.25, e_u=0.8)<br>跨机等权平均 ∇_ω L</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 全动作 BPTT + 对齐</div><div class="arch-node tone-peach"><div class="arch-node-title">H_π = 32 步 + 跨机对齐</div><div class="arch-node-sub">N_a=1024 同源帧拉向均值 z̄<br>0–40 ms 执行器延迟随机</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. 冻结 D 训五点 E_kp</div><div class="arch-node tone-purple"><div class="arch-node-title">仅更新 E_kp 与 V_kp</div><div class="arch-node-sub">注入有界五点抖动<br>0.1 权重对齐 z^{motion}</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  跨构型与跨接口潜空间双重对齐损失  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">L_motion^b = -Ĵ_b + 0.05‖z^b - sg(z̄)‖²   ·   L_kp^b = -Ĵ_b^{kp} + 0.1‖z^{kp} - sg(z^{motion})‖²</div><div class="arch-node-sub">总算力仅 16.3 GPU-h（5 h 26 m），与三套单机专家总和 (13.9 GPU-h) 相当</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">开源仓库：lzyang2000/morphmimic (Apache-2.0) + Releases 预训练多机 ONNX</div><div class="arch-node-sub">内含 PICO 5 件套 vr_teleop 管线，已在真实 Unitree G1 实现纯机载五点全身遥操</div></div>
+          <figcaption class="arch-caption">揭示跨机迁移崩溃的两大真因——力矩缩放失配与骨盆/躯干 IMU 安装差异——并用一脑多机架构彻底化解。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -267,6 +313,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>

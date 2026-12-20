@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -105,6 +105,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong>System 0 精确维度（1026D/2283D/47M）、32D 意图 Token、5 台 G1 80 参数 CMA-ES 标定、Motion Retokenization、10,466 h 数据引擎、GR00T 2 Lightning / Qwen3.5-9B 双架构、207.36 万次 Flow-GRPO 与真机全表均核验自官方 123 页报告 <code>SuperSONIC_v0.pdf</code>；SuperSONIC 新代码与权重尚处 Coming soon（前代 SONIC 部署栈开源于 <code>NVlabs/GR00T-WholeBodyControl</code>）。
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>三层全能感知大一统（System 2 + 1 + 0）</strong>：S2（GPT-6 Astra / Skydive + 3D 空间记忆）→ S1（<strong>GR00T 2 Lightning 2B 流匹配</strong> 或 <strong>Qwen3.5-9B 分组自回归</strong>，&lt;100 ms 吐 80 步×98D）→ S0（<strong>47M</strong> TRT 50 Hz 29-DoF + 32D 意图 Token $c$ + 独立夹爪/主动颈部）。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>S1 输入（零深度图、零 LiDAR）</strong>：头部 RGB + 75 mm 同步灰度双目 + 双腕 RGB（5 帧 0.8 s）+ 语言/准星 + 3 帧本体；<strong>S0 输入 1026D</strong>（64D $z$ + 32D $c$ + 930D 本体）→ <strong>29-DoF + 双夹爪</strong>。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>四阶段工业全栈</strong>：① <strong>256 GPU (524k envs)</strong> 7 任务多 Critic PPO（3,328 h）；② <strong>10,466 h</strong>（1,467.5 h 遥操 + 8,827.9 h 解耦合成 + <strong>Motion Retokenization</strong>）；③ S1 预训练；④ <strong>207.36 万次 Flow-GRPO</strong> 闭环后训练。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">SuperSONIC System 2 + System 1 + System 0 全能感知三层大一统架构</span>
+          </div>
+          <div class="arch-cols arch-cols-3">
+            <div class="arch-col"><div class="arch-col-title">System 2 建筑级编排</div><div class="arch-node tone-purple"><div class="arch-node-title">GPT-6 Astra / Skydive GUI</div><div class="arch-node-sub">异步中位延迟 1.9 s<br>预扫 3D 地图 + iPhone VIO/ICP</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-purple"><div class="arch-node-title">自然语言 + 头部十字准星</div><div class="arch-node-sub">TAPNext++ (≤10 Hz) 点跟踪<br>视觉核验跨房长程整理</div></div></div><div class="arch-col"><div class="arch-col-title">System 1 统一感知策略</div><div class="arch-node tone-blue"><div class="arch-node-title">纯 RGB + 75 mm 灰度双目</div><div class="arch-node-sub">OAK-D W + 双腕 RGB (零深度/LiDAR)<br>224×320 · 5 帧历史 (0.8 s)</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-dark"><div class="arch-node-title">GR00T 2 Lightning (2B DiT) / Qwen3.5-9B</div><div class="arch-node-sub">Wan2.2 16× VAE · 因果隔离注意力<br>Jetson Thor TRT < 100 ms (1 / 2.5 Hz)</div></div></div><div class="arch-col"><div class="arch-col-title">System 0 统一运动小脑</div><div class="arch-node tone-mint"><div class="arch-node-title">80 步 (1.6 s) × 98D 统一块</div><div class="arch-node-sub">64D 运动 z + 32D 意图 c + 2D 夹爪<br>(地形监督时变 c_t · 其余默认 c_0)</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">10 帧本地本体 · 930D</div><div class="arch-node-sub">无输入归一化 · 拼 96D Token<br>总计 1026D 喂入 D_c</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  System 0 机载 C++ TensorRT (50 Hz 零拷贝共享内存) + 双旁路执行器  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">System 0 Decoder D_c (47.0M)  ·  [4096×2 → 2048×2 → 1024×2 → 512×2 → 29]</div><div class="arch-node-sub">新增 32D 意图 Token c (编码夹爪 b_t / 腕轨迹 w_t / 14 连杆全局 x_t) 将长梯成功率 30.3% → 77.3%</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Unitree G1 Thor YAM v4 (29-DoF 500 Hz PD)  +  双腕 YAM 夹爪  +  3 轴主动颈部</div><div class="arch-node-sub">单策略真机：桌面抓 94% · 地面抓 78% · 开关门柜 78% · 野外未知楼梯 97.2% · 导航 97% · 爬起 40/40</div></div>
+          <figcaption class="arch-caption">彻底结束操作、地形与导航三栈割裂：单技能 100% 运行在机载 Jetson Thor，无需深度图与 LiDAR，并打通 7.5 min 跨房长程递送。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">SuperSONIC 四阶段工业级训练、运动重分词与 207 万次 Flow-GRPO 流</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. S0 7 任务多 Critic PPO</div><div class="arch-node tone-mint"><div class="arch-node-title">256 GPU · 524,288 envs</div><div class="arch-node-sub">3,328 h (144.2 万条) 交互数据<br>7 台 42.7M Critic + 抗阻课程</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 万小时数据 + 重分词</div><div class="arch-node tone-blue"><div class="arch-node-title">1,467.5 h 遥操 + 8,827.9 h 合成</div><div class="arch-node-sub">80 参数 CMA-ES 标定 5 台 G1<br>Motion Retokenization 挽救 90%</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. S1 双骨干模仿预训练</div><div class="arch-node tone-peach"><div class="arch-node-title">2B Flow-Matching / 9B AR</div><div class="arch-node-sub">视频-动作联合流匹配 (B=3944)<br>4 组×22 位置并行自回归</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. 207 万次 Flow-GRPO</div><div class="arch-node tone-purple"><div class="arch-node-title">冻结 S0 仿真闭环后训练</div><div class="arch-node-sub">11 项严苛鞋底力学规则<br>地面放置 66.6%→96.4%</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  System 0 单向对齐 + 跨代刚度重分词 + Flow-GRPO 符号感知信用分配  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">L_S0 = L_ppo + 0.01 L_recon + ‖e_h - sg[e_r]‖² + L_int   ·   L_retok (名义力矩 + 32 方向闭环刚度)</div><div class="arch-node-sub">Motion Retokenization 免仿真免定位，将跨代真机抓取从 63.3% 跃升至 86.7–96.7%；8 电机 >85°C 热模型惩罚</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">123 页技术报告公开 (SuperSONIC_v0.pdf) · 新代码/权重 Coming soon</div><div class="arch-node-sub">工程落地可先从已开源的前代 NVlabs/GR00T-WholeBodyControl C++ TRT 栈与 BONES-SEED 起步</div></div>
+          <figcaption class="arch-caption">物理/视觉解耦合成（3DGS/SAGE-10k）让 100% 仿真训练的楼梯与导航策略在野外未知建筑中达到 97.2% 与 97% 零样本成功率。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -281,6 +327,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>

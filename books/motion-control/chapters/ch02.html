@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -105,6 +105,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong>框架对象模型、数值推进公式与吞吐/版本演进（1.0 GA 至 v1.9.0，含 MuJoCo Warp / Kamino / Steel / Optix 光追）均已对照 <code>newton-physics/newton</code> 官方仓库与官方文档核验。
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>GPU 并行多求解器可微物理底座（基础设施）</strong>：以 <code>ModelBuilder → Model / State / Control / Contacts → Solver</code> 统一封装 MuJoCo Warp、Kamino、Steel、Featherstone、XPBD、VBD 与 MPM。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>输入</strong>：OpenUSD / MJCF / URDF 静态资产 + GPU <code>Control</code> 张量（关节目标/力矩/肌腱）；<strong>输出</strong>：零拷贝 GPU <code>State</code>（位姿/速度/$q,\dot{q}$）与 <code>Contacts</code>（接触法向/力）。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>零拷贝 RL 并行 + Warp 自动微分</strong>：支撑 500–1000 Hz 物理子步与 50 Hz 策略训练（Isaac Lab 3 + <code>mujoco_warp</code> 吞吐达 224k–440k+ env steps/s），并支持系统辨识（SysID）与轨优梯度反传。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">Newton GPU 零拷贝物理引擎与多求解器耦合架构</span>
+          </div>
+          <div class="arch-cols arch-cols-3">
+            <div class="arch-col"><div class="arch-col-title">场景与资产描述</div><div class="arch-node tone-mint"><div class="arch-node-title">OpenUSD / MJCF / URDF</div><div class="arch-node-sub">人形机器人 (G1/H1)<br>柔体 · 布料 · 沙土颗粒</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-mint"><div class="arch-node-title">ModelBuilder.finalize()</div><div class="arch-node-sub">生成不可变静态 Model<br>质量 · 惯量 · 碰撞体 · 材质</div></div></div><div class="arch-col"><div class="arch-col-title">动态控制与状态张量</div><div class="arch-node tone-peach"><div class="arch-node-title">GPU Control 张量</div><div class="arch-node-sub">关节目标 / 力矩 / 肌腱<br>实验性电气执行器模型</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">GPU State & Contacts</div><div class="arch-node-sub">世界系位姿 · q / q̇<br>Broad+Narrow 碰撞检测</div></div></div><div class="arch-col"><div class="arch-col-title">外感知与可微能力</div><div class="arch-node tone-blue"><div class="arch-node-title">Warp-Optix 硬件光追</div><div class="arch-node-sub">高并发视觉 / 深度图<br>与物理共享显存</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-blue"><div class="arch-node-title">NVIDIA Warp 自动微分</div><div class="arch-node-sub">∂J/∂u 轨迹优化<br>∂J/∂θ 系统辨识 SysID</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  同一份 GPU Model & State 无缝切换或双向耦合多求解器  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Multi-Solver Core  ·  500–1000 Hz 物理子步</div><div class="arch-node-sub">MuJoCo Warp (RL 主力) · Kamino (闭链机构) · Steel · Featherstone · XPBD / VBD / Implicit MPM</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">GPU Next State → 零拷贝直连 RL 观测、奖励计算与策略推理</div><div class="arch-node-sub">Isaac Lab 3.0 / MuJoCo Playground 新一代底座  |  吞吐 224k–440k+ env steps/s</div></div>
+          <figcaption class="arch-caption">全流程驻留 GPU 显存，彻底避免每步 PCIe Host-Device 同步拷贝；Apache-2.0 协议由 Linux Foundation 开放治理。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">基于 Newton 的大规模并行 RL / 可微物理闭环流</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. GPU 批量域随机化</div><div class="arch-node tone-mint"><div class="arch-node-title">张量级物理随机</div><div class="arch-node-sub">摩擦 · 质量 · PD 增益<br>延迟 · 零偏 · 外力推扰</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 多子步物理推进</div><div class="arch-node tone-blue"><div class="arch-node-title">互补接触求解</div><div class="arch-node-sub">M q̈ + C + g = Sᵀτ + J_cᵀλ<br>4–20 子步 / 策略步</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 观测裁剪与奖励</div><div class="arch-node tone-peach"><div class="arch-node-title">特权 vs 部署拆分</div><div class="arch-node-sub">Critic 读全 State/Contacts<br>Actor 仅读真机可观子集</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. 策略或参数更新</div><div class="arch-node tone-purple"><div class="arch-node-title">RL / MBRL / SysID</div><div class="arch-node-sub">PPO / TGI 世界模型<br>或 Warp AD 反向求导</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  跨求解器一致性与接触梯度核查  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Sim-to-Sim 交叉标定 + 有限差分梯度校验</div><div class="arch-node-sub">核对静立支持力、落地冲击反弹、脚滑阈值与 action hold 延迟；接触非光滑分支须验证 AD 梯度</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">支撑全栈运控生态：从 MPC Rollout 到 TGI / 大规模 PPO</div><div class="arch-node-sub">pip install "newton[examples]"  |  Linux CUDA 驱动 545+（macOS 仅 CPU 后端）</div></div>
+          <figcaption class="arch-caption">Newton 本身不绑定特定奖励函数，而是将高性能多物理场仿真与可微算子统一开放给上层训练框架。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -282,6 +328,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>

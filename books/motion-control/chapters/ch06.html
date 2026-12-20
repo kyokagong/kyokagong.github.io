@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -106,6 +106,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong>方法机制、1,081 h 数据分布、0.06 s 五点规格与真机/仿真基准取自论文 <code>arXiv:2611.00193</code>；最新核实官方已于 <code>ArchonRobotics/anchor</code>（Apache-2.0）及 Hugging Face（CC BY-NC 4.0）开源完整 MuJoCo/Isaac Sim/TensorRT 部署栈、遥操数采工具与预训练权重 <code>anchor_1_release_v0</code>（上游 RL 训练代码与 1,081 h 私有动捕未开源）。
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>误差解耦四模块小脑（System 0）</strong>：纯净运动编码器 $E$ → 量化器 $Q$（Token $\bm{z}_t$）→ <strong>部署期在线运行的近端重建头 $D_{\text{recon}}$</strong> → 误差直通控制解码器 $D_{\text{ctrl}}$（50 Hz 控 29-DoF，12-DoF 灵巧手独立旁路）。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>输入</strong>：免在线 IK 的校准五点 $H_5'$（<strong>4 帧 × 45D = 180D，仅 0.06 s 前瞻</strong>）或上层 VLA Token + 本体历史 + <strong>FK 显式误差直通解码器</strong>；<strong>输出</strong>：29-DoF 关节目标（500 Hz 底层 PD）。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>1,081 h 离线配对分布塑形 PPO</strong>（406,222 段，77% 自采操作动捕）：Actor 仅看稀疏 $H_5'$，Critic 与 Reward 使用物理筛查后的全关节参考 $R$；PPO 梯度穿透误差公式反向优化 $D_{\text{recon}}$。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">Anchor 1 误差解耦编码、在线近端重建与控制解码架构</span>
+          </div>
+          <div class="arch-cols arch-cols-3">
+            <div class="arch-col"><div class="arch-col-title">稀疏运动意图 (免在线 IK)</div><div class="arch-node tone-mint"><div class="arch-node-title">校准五点参考 H_5' · 4 × 45D</div><div class="arch-node-sub">骨盆+双腕+双踝 (Pos3+Rot6D)<br>仅 0.06 s 前瞻 · 固定几何缩放</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-mint"><div class="arch-node-title">纯净编码器 E + 量化器 Q</div><div class="arch-node-sub">严禁混入跟踪误差<br>保护纯运动意图流形</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-dark"><div class="arch-node-title">运动 Token z_t</div><div class="arch-node-sub">Sparse 遥操来自 Q(E)<br>自主部署由 VLA 直接下发</div></div></div><div class="arch-col"><div class="arch-col-title">误差如何直通？(核心创新)</div><div class="arch-node tone-blue"><div class="arch-node-title">近端目标重建头 D_recon(z_t)</div><div class="arch-node-sub">输出 Ĥ_5'（受 PPO 梯度优化）<br>Token 自主模式下实时在线运行</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-blue"><div class="arch-node-title">显式笛卡尔误差 e_track</div><div class="arch-node-sub">s_target^{腕/踝} ⊖ sg(s_FK^{腕/踝})<br>完全绕过 E/Q 量化瓶颈！</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-blue"><div class="arch-node-title">Global / Re-locate 双模式</div><div class="arch-node-sub">Global 锁死世界系双脚不打滑<br>Re-locate 适配纯机载移动</div></div></div><div class="arch-col"><div class="arch-col-title">身体状态与手部旁路</div><div class="arch-node tone-peach"><div class="arch-node-title">本体感知历史 s_t^p</div><div class="arch-node-sub">关节角 q · 关节速 q̇<br>IMU 角速/重力 · 上步动作</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">实时正运动学 FK</div><div class="arch-node-sub">编码器实时算出双腕/双踝位姿<br>供显式误差通路做差</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-purple"><div class="arch-node-title">12-DoF 灵巧手独立旁路</div><div class="arch-node-sub">上层 VLA 57D = 45D 五点 + 12D 手<br>手部指令不经过 Anchor 1</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  控制解码器融合：运动 Token z_t + 本体历史 s_t^p + 直通显式误差 e_track  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Control Decoder D_ctrl(z_t, s_t^p, e_track)  ·  50 Hz System 0</div><div class="arch-node-sub">解耦误差反馈将 MuJoCo 局部成功率拉升 +26.7 pp · 打通 VLA Token 自主踢箱 0% → 90%</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Unitree G1 29-DoF 关节目标 · 50 Hz (底层 500 Hz PD)  +  并行 12-DoF 手部</div><div class="arch-node-sub">真机全局手腕误差 44.58 mm · 脚踝 35.70 mm（比 SONIC-SMPL 降 73%）</div></div>
+          <figcaption class="arch-caption">显式跟踪误差彻底绕过运动编码器/量化器直通解码器，并在 Token 自主模式下靠在线重建头还原误差基准，一举打破高精度遥操与自主操作闭环瓶颈。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">Anchor 1 千小时离线配对分布塑形与梯度穿透训练流</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. 1,081 h 配对数据塑形</div><div class="arch-node tone-mint"><div class="arch-node-title">406,222 段 (77% 自采操作)</div><div class="arch-node-sub">离线配对全关节 R 经物理筛查<br>+ 专家稳固踏地姿态复核</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 非对称 Actor / Critic</div><div class="arch-node tone-blue"><div class="arch-node-title">稀疏输入 + 稠密塑形</div><div class="arch-node-sub">Actor 仅看 180D 校准 H_5'<br>Critic/Reward 用全关节 R</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 梯度穿透重建头</div><div class="arch-node tone-peach"><div class="arch-node-title">PPO → e_track → D_recon</div><div class="arch-node-sub">实测位姿 s_robot 施加 sg<br>循环一致性锁死 Token 流形</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. 双模式真机落地</div><div class="arch-node tone-purple"><div class="arch-node-title">遥操数采 & VLA 闭环</div><div class="arch-node-sub">踢箱遥操 98.03% (4.8× 提效)<br>开源部署栈 + v0 权重</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  四项端到端联合优化损失（单阶段 MuJoCo PPO）  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">L = L_PPO(R) + λ_near‖Ĥ_5' - H_5'‖² + λ_future L_future + λ_cycle‖E(Ĥ_5') - sg(E(H_5'))‖²</div><div class="arch-node-sub">L_future 赋予 0.06 s 短窗动量先验 · L_cycle 防止策略梯度把重建头拉离编码器流形</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">开源部署：ArchonRobotics/anchor (Apache-2.0) + HF v0 权重 (CC BY-NC)</div><div class="arch-node-sub">含 MuJoCo/Isaac Sim/TensorRT 推理与 PICO/Noitom 遥操数采 · 上游训练代码与数据未开源</div></div>
+          <figcaption class="arch-caption">离线配对全关节参考 R 仅用于训练期塑形分布，既释放了部署期机器人内部关节冗余，又彻底消除稀疏目标下的膝盖内扣与双脚微滑。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -288,6 +334,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>

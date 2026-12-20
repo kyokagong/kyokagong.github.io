@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -105,6 +105,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong>全系统 394.41M / 部署 33.08M 精确参数表、300M 步训练梯度动力学、BeJEPA-MPC 三模式表与 20 s 无截断基准均取自论文正文与附录（<code>arXiv:2610.23127</code>）；经 Web 核查，<code>ylyem9x/BeJEPA-project</code> 仅为项目展示页，官方训练与部署源码尚未发布。
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>球面 JEPA 双时间尺度行为世界模型</strong>：共享编码器 $E_\phi\in\mathbb{S}_{16}^{255}$ 将姿态与世界根位姿 $\rho=(x,y,\sin\psi,\cos\psi)$ 统一映射，解耦为<strong>目标无关单步 $D_\nu(z,a)$</strong> 与<strong>动作无关后继 $S_\xi(z,z_g)$</strong>；纯策略部署仅 <strong>33.08M</strong>。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>输入</strong>：机载本体 + LiDAR <strong>FAST-LIO 世界根位姿 $\hat{\rho}_t$</strong> + 孤立目标 $z_g$ 或轨迹序列；<strong>输出</strong>：29-DoF 关节目标（50 Hz），支持推理期复用冻结 $D_\nu$ 做在线动作残差精炼 <code>BeJEPA-MPC</code>。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>Isaac Sim 4,096 envs 离策略 300M 步</strong>（4.78 h G1 动捕 + 30% 倒地初态 + 多源目标重标记）：沿 $\pi_\theta \to D_\nu \to S_\xi$ <strong>免多步滚动一阶解析梯度</strong>更新策略，$\lambda_D$ 退火实现物理筑基→行为精调三阶段接力。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">BeJEPA 球面共享潜空间、双预测器解耦与在线 MPC 架构</span>
+          </div>
+          <div class="arch-cols arch-cols-3">
+            <div class="arch-col"><div class="arch-col-title">世界目标是什么？</div><div class="arch-node tone-mint"><div class="arch-node-title">孤立世界目标 / 参考序列</div><div class="arch-node-sub">含无奇异世界根位姿<br>ρ = (x, y, sin ψ, cos ψ)</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-dark"><div class="arch-node-title">共享编码器 E_φ(s_g) → z_g</div><div class="arch-node-sub">ResMLP 1024×6 (7.12M)<br>超球面 S_16^255 内积等价距离</div></div></div><div class="arch-col"><div class="arch-col-title">Dynamic–Successor 双预测器</div><div class="arch-node tone-blue"><div class="arch-node-title">单步物理 Dynamic D_ν(z, a)</div><div class="arch-node-sub">2048×3 ×2 集成 (27.44M)<br>目标无关 · 精准局部物理雅可比</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-blue"><div class="arch-node-title">长程后继 Successor S_ξ(z, z_g)</div><div class="arch-node-sub">2048×6 ×2 集成 (53.57M)<br>动作无关 · 一步汇总无穷时域</div></div></div><div class="arch-col"><div class="arch-col-title">当前真机观测？(33.08M)</div><div class="arch-node tone-peach"><div class="arch-node-title">本体 + LiDAR FAST-LIO ρ̂_t</div><div class="arch-node-sub">编码器/IMU + 机载全局里程计<br>历史观测蒸馏 E_η^{obs} (1.44M)</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">几何读出头 H_ζ^w / H_ζ^ρ</div><div class="arch-node-sub">腕 (0.27M) + 根 (0.05M)<br>专供测试时在线 MPC 精炼</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  纯策略部署仅 33.08M (E_η^{obs} + π_θ)  ·  可选启用冻结 D_ν 在线精炼  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Actor π_θ(z̃_t, h_t, z_g) (31.64M)  +  可选 BeJEPA-MPC 有界残差 δ_k</div><div class="arch-node-sub">推理期零重训切换 Balanced (H=16) / Root xy (H=24) / Wrist rot. (H=3) 三种精度优先级</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Unitree G1 29-DoF 世界锚定全身控制 · 50 Hz</div><div class="arch-node-sub">20 s AMASS 全局误差 219.5 mm（较 BFM-Zero 降 61.7%、较 SONIC 降 58.7%）· 滞后 94.8→21.2 ms</div></div>
+          <figcaption class="arch-caption">复合价值 Q̂_g = ⟨(1-γ)z_t + γ S_ξ(D_ν(z_t,a_t), z_g), z_g⟩ 仅需 1 次单步物理预测 + 1 次后继预测即可反传长程解析梯度，免除长时想象滚动发散。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">BeJEPA 三阶段梯度接力训练（300M 步）与复合解析梯度链</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. 多源采数与重标记</div><div class="arch-node tone-mint"><div class="arch-node-title">4.78 h 动捕 + 30% 倒地初态</div><div class="arch-node-sub">50% 轨迹 + 50% 3 m 固定目标<br>p_g = 0.20b + 0.32r + 0.48ref</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 物理筑基 (0–10M)</div><div class="arch-node tone-blue"><div class="arch-node-title">λ_D = 0.1 主导编码器</div><div class="arch-node-sub">D_ν 靠真实转移立稳物理坐标<br>+ 球面正交防坍缩 + 手腕读出</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 协同塑形 (15–100M)</div><div class="arch-node tone-peach"><div class="arch-node-title">∇L_D 与 ∇L_S 余弦恒正</div><div class="arch-node-sub">λ_D 余弦退火 0.1→0.001<br>S_ξ 纯状态 TD 自举免采 a_{t+1}</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. 悲观集成策略更新</div><div class="arch-node tone-purple"><div class="arch-node-title">2×2 悲观聚合 + CPR/AUX</div><div class="arch-node-sub">沿 π_θ→D_ν→S_ξ 解析反传<br>历史编码器 MSE 蒸馏部署</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  免多步想象展开的三段式解析策略梯度链  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">∇_θ Q̂_g = γ · (∂π_θ / ∂θ)ᵀ · (∂D_ν / ∂a)ᵀ · (∂S_ξ / ∂z⁺)ᵀ z_g</div><div class="arch-node-sub">L_world = λ_D L_D + L_S + 10⁻⁴ L_orth + 0.05 L_wrist · 悲观策略目标 -(q⁻ + w(0.005 C⁻ + 0.005 A⁻))/d</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">G1 真机 (+FAST-LIO) 抗猛踢两步回原金环 · 趴卧自主起立</div><div class="arch-node-sub">论文与展示页公开 (arXiv:2610.23127) · 官方训练/推理源码暂未开源</div></div>
+          <figcaption class="arch-caption">Dynamic 与 Successor 在 3 亿步训练中完成无缝接力：早期物理先接地，中后期按长远可达性重塑球面流形，推理期再复用 D_ν 消除滞后。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -282,6 +328,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>

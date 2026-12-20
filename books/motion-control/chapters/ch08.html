@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -105,6 +105,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong>LOGO 超球面对数映射、4:3 局部-全局配比及 MuJoCo/真机基准取自论文 <code>arXiv:2610.06129</code>；最新核实官方已于 <code>Roboparty/I-BFM-Code</code> 完整开源 8× H200 分布式训练代码、Carry/Push/Kick 演示、G1/RP1 资产与 166.560M 步预训练 Checkpoint。
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>交互耦合 FB + LOGO 超球面切空间算子</strong>：在半径 $r=16$ 的 256D 超球面 $\mathbb{S}_{16}^{255}$ 上编码身体-物体-接触耦合状态，用球面对数映射解耦单步局部接触与长程搬运目标。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>输入</strong>：四元耦合状态 $(s^{\text{hum}}, s^{\text{obj}}, s^{\text{con}}, s^{\text{id}})$（含物体存在二值标志与共享任务 ID）+ 历史 $h_t$ + LOGO 切空间向量 $m_t(z_\star)$；<strong>输出</strong>：29-DoF 关节目标（50 Hz，双手掌接触刚体箱）。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>全状态离策略 URL 混训</strong>（8× H200，166.56M 步）：纯人体动捕（物体标志 0）与仿真箱体探索（标志 1，含倒地/脱手）混训，Actor 叠加 <strong>4:3 黄金配比 LOGO 正则</strong>（$\beta=0.005$）。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">I-BFM 身体-物体-接触耦合与 LOGO 超球面切空间架构</span>
+          </div>
+          <div class="arch-cols arch-cols-3">
+            <div class="arch-col"><div class="arch-col-title">人-物-接触耦合状态</div><div class="arch-node tone-mint"><div class="arch-node-title">s^hum + s^obj + s^con</div><div class="arch-node-sub">29 关节/IMU + 物体 6D/速度<br>物体存在标志 ∈{0,1} + 掌物向量</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-mint"><div class="arch-node-title">共享任务 ID (s^id)</div><div class="arch-node-sub">Carry / Push / Kick 强制同 ID<br>学习通用物理交互动力学</div></div></div><div class="arch-col"><div class="arch-col-title">LOGO 黎曼切空间解耦</div><div class="arch-node tone-blue"><div class="arch-node-title">超球面投影 B_ψ(s) ∈ S_16^255</div><div class="arch-node-sub">z_t (当前) · z_local (t+1 接触)<br>z_goal (t+H=8 长程目标)</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-dark"><div class="arch-node-title">Spherical Log-Map · m_t(z_*)</div><div class="arch-node-sub">切平面 T_{z_t}S^255 最短测地方向<br>解耦高频手掌触碰与长程搬运</div></div></div><div class="arch-col"><div class="arch-col-title">价值与稳定护航</div><div class="arch-node tone-peach"><div class="arch-node-title">交互前向网 F_φ(s,a,z)</div><div class="arch-node-sub">Q_F = F_φᵀ z · 动态平衡 w=|Q_F|<br>拟合交互状态后继测度</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">风格 Q_D + 物理安全 Q_aux</div><div class="arch-node-sub">保持自然步态与硬件安全<br>支持 4 模态零样本提示</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  统一策略接收观测历史 h_t + 切空间多尺度目标向量 m_t(z_*)  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Shared Interactive Policy π_ϑ(a_t | h_t, m_t)  ·  50 Hz</div><div class="arch-node-sub">单一冻结策略免微调执行 Carry / Push / Kick、风格混合、技能链串联与倒地爬起复抓</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Unitree G1 29-DoF (代码亦含 RP1)  ·  50 Hz 双手掌刚体物理交互</div><div class="arch-node-sub">2000 N 击倒后复抓恢复率 SR-R 89.3%（对比 OmniContact 1.3%）</div></div>
+          <figcaption class="arch-caption">传统 8 步时间平均会抹杀建立接触瞬间的高频手掌动作（Carry 暴跌 -43.3 pp）；LOGO 切空间算子彻底消除多尺度接触二义性。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">I-BFM 全状态无监督混合探索与 LOGO 正则训练流</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. 双源混合数据池</div><div class="arch-node tone-mint"><div class="arch-node-title">动捕 (标志 0) + 箱交互 (标志 1)</div><div class="arch-node-sub">LAFAN1 保自然步态<br>多尺寸/质量箱全状态探索</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 极端失败状态覆盖</div><div class="arch-node tone-blue"><div class="arch-node-title">主动包含倒地与脱手</div><div class="arch-node-sub">无监督探索自发涌现<br>50 Hz 零延迟摔倒爬起</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 8× H200 离策略 URL</div><div class="arch-node tone-peach"><div class="arch-node-title">166.56M 步 · γ = 0.98</div><div class="arch-node-sub">三元损失 L_FB + L_D + L_aux<br>LOGO 对 B_ψ 施加 sg</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. 四模态零样本推理</div><div class="arch-node tone-purple"><div class="arch-node-title">奖励 / 目标 / 跟踪 / 技能链</div><div class="arch-node-sub">Push → Carry → Place<br>G1 真机 50 Hz 闭环验证</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  Actor 黄金 4:3 LOGO 局部-全局残差正则目标  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">L_LOGO = L_base + 0.005 · ( (4/7) L_local(t+1) + (3/7) L_goal(t+8) )</div><div class="arch-node-sub">原生价值 Q_native = Q_F + detach(|Q_F|)·(λ_D Q_D + λ_aux Q_aux) 自动平衡量纲</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Carry 94.3% · Push 75.0% · Kick 70.0% · 开源：Roboparty/I-BFM-Code</div><div class="arch-node-sub">含完整 8× H200 训练脚本与 166.56M 步预训练 Checkpoint（真机目前需 MoCap 测箱位姿）</div></div>
+          <figcaption class="arch-caption">全状态无监督探索是 89.3% 摔倒自愈率的根本来源——即便被击倒或箱子被人工移走，策略仍在已探索流形内直接重规划。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -272,6 +318,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>

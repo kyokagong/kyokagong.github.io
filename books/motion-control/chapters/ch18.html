@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -105,6 +105,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong><code>DeploySparse5</code> 五项后训练、Eq. (2) $k=0$ 锁定/$k\ge 1$ 限幅防漂移前瞻、跨四机确定性四级编译、Kim–Kim–Shin $\mathrm{SO}(3)$ 累积 B 样条、阻尼 PD-ILC 及 6 阶 22 任务（52/52 &amp; 12 机 699-DoF）数据全部取自论文 <code>arXiv:2612.09664</code>；经 Web 核查，官方 GitHub 代码与 HF ONNX 权重尚处 Coming soon（上游底座为开源 PartyMimic / SuperMimic）。
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>三层零作弊自动仿真生成引擎</strong>：多模态代理输出构型无关 <code>PlanSpec</code> DSL → <strong>四级确定性 FK/$C^2$ 李群编译器（0 在线臂/腿 IK）</strong> → 冻结 50 Hz <strong><code>DeploySparse5</code></strong>（主体 28–29 DoF）+ 独立五指手（22–40 DoF）。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>输入（跨 4 机统一维度）</strong>：<strong>51D × 11 步前瞻 = 561D</strong>（$k\in\{-1\dots 9\}$，Eq. 2 锁定 $k=0$ 不破接触几何、仅对 $k\ge 1$ 叠加限幅防漂移反馈）；<strong>输出</strong>：G1/RP1/A3U/H2 四款 50–69 DoF 五指人形。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>离线后训练 + 在线两级零梯度自修复</strong>：离线用 MoCap + 6-DoF 扰动 + 静姿/深蹲/单腿悬停训冻结 <code>DeploySparse5</code>；生成期用<strong>内层参考空间阻尼 PD-ILC（$N_{\text{in}}\le 4$）+ 外层 Agent 诊断重写 <code>PlanSpec</code></strong> 闭环通过物理验收谓词。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">SparseToBody 构型无关 PlanSpec 编译与跨四机五指协同架构</span>
+          </div>
+          <div class="arch-cols arch-cols-3">
+            <div class="arch-col"><div class="arch-col-title">上层智能体写什么？</div><div class="arch-node tone-purple"><div class="arch-node-title">Frontier Agent · PlanSpec DSL</div><div class="arch-node-sub">Opus 5.5 / Gemini 4 / LongCat 2.5<br>完全不接触 50–69 底层关节</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-purple"><div class="arch-node-title">物体局部路标 + 五指 + 谓词 ψ_k</div><div class="arch-node-sub">4 类原语 · 4 种五指协同<br>多机同步屏障与物理验收条件</div></div></div><div class="arch-col"><div class="arch-col-title">四级确定性李群编译器</div><div class="arch-node tone-blue"><div class="arch-node-title">跨形态解析消解奇异点</div><div class="arch-node-sub">RP1 缺腰俯仰 → 髋铰链前倾<br>H2 +16° 反踝 → 胫屈抬脚 27–31 cm</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-blue"><div class="arch-node-title">C² SO(3) 累积 B 样条 + ZMP</div><div class="arch-node-sub">Kim-Kim-Shin 李群平滑 (0.18 s ZMP)<br>Ray-OBB 避障 · 0 在线臂/腿 IK</div></div></div><div class="arch-col"><div class="arch-col-title">防漂移稀疏前瞻 &amp; 五指</div><div class="arch-node tone-mint"><div class="arch-node-title">51D × 11 步 = 561D 稀疏窗</div><div class="arch-node-sub">Eq.(2): 锁定 k=0 护接触几何<br>仅 k ≥ 1 注入限幅水平纠偏</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">旁路独立五指手 q^{hand}</div><div class="arch-node-sub">22 / 24 / 32 / 40 DoF 直驱 PD<br>0 粘滞焊接 · 固定库仑摩擦</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  跨 1.42× 身高跨度四机共享同一 561D 稀疏接口进入冻结小脑  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Frozen DeploySparse5 (50 Hz, 28–29 DoF)  +  独立五指手 PD  (MuJoCo 4.0 500 Hz)</div><div class="arch-node-sub">按机基于 PartyMimic/SuperMimic 后训练并冻结 · 单机本地碰撞组隔离支撑 12 机同场并发</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">G1 (53D) · RP1 (50D) · A3 Ultra (61D) · H2 (69D)  ·  全 22 任务 0 摔倒</div><div class="arch-node-sub">单机 52/52 满贯（弹琴/高尔夫/空中魔方）· 4 机 233-DoF 推门 +94° · 12 机 699-DoF 圣诞派对</div></div>
+          <figcaption class="arch-caption">彻底淘汰破物理的 IK 覆盖与粘滞抓取，在严格刚体摩擦 μ=[1.0, 0.005, 0.0001] 中让一套 DSL 通控四款机械结构迥异的五指人形。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">SparseToBody 离线静姿防滑后训练 + 两级无梯度自修复闭环</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. DeploySparse5 后训</div><div class="arch-node tone-mint"><div class="arch-node-title">可微 WM + BPTT + Muon</div><div class="arch-node-sub">MoCap + 6-DoF 扰动 + 静姿/单腿<br>放宽骨盆 · 增防滑与静止阻尼</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 确定性编译回放</div><div class="arch-node tone-blue"><div class="arch-node-title">MuJoCo 4.0 (500 Hz)</div><div class="arch-node-sub">无作弊物理执行<br>校验全剧集物理谓词 ψ_k</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 内层阻尼 PD-ILC</div><div class="arch-node tone-peach"><div class="arch-node-title">零梯度快速数值修 (≤4 轮)</div><div class="arch-node-sub">按实测误差修稀疏参考曲线<br>+ 零相位低通 F[·] 保 C²</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. 外层符号重编译</div><div class="arch-node tone-purple"><div class="arch-node-title">失败诊断 + 关键帧回传</div><div class="arch-node-sub">Agent 重写 PlanSpec<br>强制从 t=0 无重置验收</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  Eq. (2) 接触保护防漂移与离线五项损失重配  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">p̂_{t+k}^{xy} = p_{t+k}^{xy} + clip(k_p (p_t^{ref,xy} - p_t^{sim,xy})) · kΔt  (k ≥ 1)   +   阻尼 PD-ILC</div><div class="arch-node-sub">绝不改动冻结权重 · 离线解绑动态 MoCap“一动腕就滑脚”强耦合 · 在线用谓词 ψ_k 硬门控防作弊</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">纯物理高保真数据工厂（Stage-1 仿真）· 面向 Stage-2 跨端视觉 VLA 蒸馏</div><div class="arch-node-sub">论文 arXiv:2612.09664 & 交互主页公开 · GitHub Harness 与 HF 权重 Coming soon</div></div>
+          <figcaption class="arch-caption">目前 Stage-1 仅限 MuJoCo 仿真（Eq. 2 依赖仿真骨盆真值），但其纯物理零作弊多机数据流天然适合作为下游 VLA 合成底座。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -273,6 +319,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>

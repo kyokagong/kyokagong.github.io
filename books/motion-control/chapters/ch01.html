@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -105,6 +105,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong>数学框架取自 MIT Underactuated Robotics 与经典足式控制文献；求解器特性、实时频率与开源接口均已对照 <code>leggedrobotics/ocs2</code> 与 <code>acados/acados</code> 官方仓库核验。
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>分层在线优化栈（非神经网络）</strong>：步态调度（10–50 Hz）→ 质心/全身 MPC（20–500 Hz）→ 逆动力学 WBC QP（200–1000 Hz）→ 电机伺服环（1–10 kHz）。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>输入</strong>：高频估计状态 $\hat{x}_t$（浮动基 6-DoF + 质心动量 $h_{\text{com}}$ + 关节角）与未来 $N$ 步参考/接触时序；<strong>输出</strong>：满足摩擦锥与 CoP 的接触力/质心轨迹 → 全关节力矩 $\tau$。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>无离线大数据训练</strong>：每周期在线求解凸 QP 或 NLP（SQP-RTI / iLQR / DDP），结合 Warm Start、多重射击、Partial Condensing 与 C 代码生成实现毫秒级闭环。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">MPC + WBC 分层在线控制与输入输出架构</span>
+          </div>
+          <div class="arch-cols arch-cols-2">
+            <div class="arch-col"><div class="arch-col-title">任务往哪走？</div><div class="arch-node tone-mint"><div class="arch-node-title">期望速度 / 路点指令</div><div class="arch-node-sub">上层参考轨迹 r_{0:N-1}<br>未来有限时域 N 步</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-mint"><div class="arch-node-title">步态与接触调度器</div><div class="arch-node-sub">10–50 Hz · Mode Schedule<br>指定支撑足 / 摆动足切换</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-dark"><div class="arch-node-title">物理约束与目标集合</div><div class="arch-node-sub">线性化摩擦锥 · CoP · 力矩上限</div></div></div><div class="arch-col"><div class="arch-col-title">当前状态是什么？</div><div class="arch-node tone-peach"><div class="arch-node-title">IMU + 编码器 + 接触检测</div><div class="arch-node-sub">500–1000 Hz 传感器采样<br>EKF / 广义动量观测器</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">估计全状态初值 x̂_t</div><div class="arch-node-sub">浮动基 6-DoF 位姿与线/角速<br>质心动量 h_com (6D) + 关节 q</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-blue"><div class="arch-node-title">质心动力学模型</div><div class="arch-node-sub">m·c̈ = Σf_i + mg<br>L̇_c = Σ(r_i - c)×f_i + τ_i</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  每控制周期输入初值 x̂_t + 参考 r_{0:N-1} + 显式不等式约束  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Centroidal / Whole-Body MPC  ·  20–500 Hz</div><div class="arch-node-sub">SQP-RTI / DDP / HPIPM 在线求解未来 N 步最优接触力 f_i* 与动量轨迹 · 仅执行首步 u_0*</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">WBC 逆动力学 QP (200–1000 Hz) → 电机伺服 (1–10 kHz)</div><div class="arch-node-sub">输出满足摩擦锥与执行器包络的全关节力矩 τ  |  超时/不可行时切 Fallback 安全站立</div></div>
+          <figcaption class="arch-caption">经典 MPC 以显式物理约束和滚动重规划换取极强可解释性；acados 简化模型单次求解可低于 1 ms，OCS2 原生支持切换接触系统与 Pinocchio 质心建模。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">单周期实时数值求解（Receding-Horizon OCP）流程</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. Warm Start 热启动</div><div class="arch-node tone-mint"><div class="arch-node-title">前移上周期解</div><div class="arch-node-sub">ũ_k = u*_{k+1}<br>末端补齐稳定控制</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 线性化与离散化</div><div class="arch-node tone-blue"><div class="arch-node-title">多重射击 + 自动微分</div><div class="arch-node-sub">CasADi / CppAD<br>计算雅可比与 Gauss-Newton</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 稀疏 QP 求解</div><div class="arch-node tone-peach"><div class="arch-node-title">Partial Condensing</div><div class="arch-node-sub">HPIPM / BLASFEO<br>SQP-RTI 单步硬实时迭代</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. 校验与下发</div><div class="arch-node tone-purple"><div class="arch-node-title">KKT 残差 & 超时检查</div><div class="arch-node-sub">通过→下发 u_0*<br>异常→触发安全 Fallback</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  有限时域目标函数与软硬约束配置  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">min Σ l(x_k, u_k, r_k) + V_f(x_N) + ρ‖s‖_1</div><div class="arch-node-sub">硬件力矩上限保持硬约束 · 参考/碰撞边界引入松弛变量 s ≥ 0 防传感噪声诱发无解</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">开源工程入口：OCS2 (ETH RSL, C++) · acados (C 代码生成)</div><div class="arch-node-sub">零离线 GPU 训练成本 · 强依赖高频低漂移状态估计与精确刚体动力学建模</div></div>
+          <figcaption class="arch-caption">每个周期在严格时间预算内重复以上 4 步；与学习方法结合时，MPC 常充当外层安全过滤器或提供潜空间滚动规划思想。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -289,6 +335,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>

@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -105,6 +105,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong>四大子包架构、<code>hist=1</code> 源码实情、<code>ImpulseWorldModel</code> 升级至 G1 2.5D（含 CoP 力矩界限）、4 cm STE 高程图与 Warp 双 LiDAR 体素核均<strong>逐行核验自官方开源仓库 <code>leggedrobotics/terrain-grounded-imagination</code></strong>；与 PPO 的定量对比和真机实验取自论文 <code>arXiv:2611.41771</code>。
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>地形接地脉冲世界模型 + 静态地形精确可微查询</strong>：局部 <code>SE(2)</code> 不变 <code>3×1024</code> <strong><code>ImpulseWorldModel</code></strong> 硬编码摩擦锥、CoP 与接触雅可比 $J_c^\top W$；策略为轻量 ELU MLP <code>[512,256,128]</code>（<code>hist=1</code>）配 FPM 或 3 层体素 CNN。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>零参考动作输入</strong>：单帧本体（G1 99D / ANYmal 50D，<strong>含 3D <code>v_b</code></strong>）+ 速度/局部目标 + FPM 高程图块（102/108D）或 10 Hz 前后双 LiDAR <strong>$32\times 32\times 40$ 体素</strong>；<strong>输出</strong>：G1 29-DoF / ANYmal 12-DoF（50 Hz）。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>Isaac Lab 3 + Newton（快 PPO 4.9–6.1×，省 10× 步）</strong>：零人类动捕，推力跳变自动屏蔽，$W=8$ 步 WM + $H=32$ 步<strong>低支撑触地边缘事件梯度截断 + 0.1× 似然比</strong> + Muon + SGS 课程（16 GB 5080 12.1 h 训完 3D G1）。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">TGI 已知静态地形精确可微查询与接触脉冲世界模型架构</span>
+          </div>
+          <div class="arch-cols arch-cols-3">
+            <div class="arch-col"><div class="arch-col-title">零参考任务与本体 (hist=1)</div><div class="arch-node tone-mint"><div class="arch-node-title">速度 / 局部目标指令</div><div class="arch-node-sub">零人类动捕参考动作<br>G1 2.5D cmd / 3D 局部目标</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">单帧本体 · 99D / 50D</div><div class="arch-node-sub">显式含 3D 基座线速 v_b<br>ω · g · q-q0 · q̇ · a_prev</div></div></div><div class="arch-col"><div class="arch-col-title">地形在哪？(精确可微查询)</div><div class="arch-split-2"><div class="arch-node tone-blue"><div class="arch-node-title">2.5D STE / FPM</div><div class="arch-node-sub">4 cm 高程网格<br>落脚点高程 102D</div></div><div class="arch-node tone-blue"><div class="arch-node-title">3D 柱体+SDF / LiDAR</div><div class="arch-node-sub">前后双 LiDAR 光追<br>32×32×40 → 64D CNN</div></div></div><div class="arch-merge-arrows"><span>↘</span><span>↙</span></div><div class="arch-node tone-blue"><div class="arch-node-title">仿真与想象 100% 共享几何</div><div class="arch-node-sub">世界模型不预测地形/视觉<br>Warp 融合光追耗时降 94%</div></div></div><div class="arch-col"><div class="arch-col-title">物理结构化脉冲 WM (训练)</div><div class="arch-node tone-purple"><div class="arch-node-title">局部 SE(2) 不变 3×1024</div><div class="arch-node-sub">外侧解析刚体位姿积分<br>间隙门控接触概率 ĉ_k</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-dark"><div class="arch-node-title">ImpulseWorldModel · J_cᵀ W</div><div class="arch-node-sub">硬编码摩擦锥 + G1 足底 CoP<br>想象期直接可微计算冲击力！</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  部署策略输入：单帧本体 (99D/50D) + FPM 高程图块 (102/108D) 或双 LiDAR 体素 (64D)  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Perceptive Policy π_φ (EMA 0.995)  ·  ELU MLP [512 → 256 → 128 → J]</div><div class="arch-node-sub">G1 2.5D 91.8% (真机跨钢梯/双层床垫) · ANYmal 3D 攀爬 91.0% · G1 3D 钻低杆 99.7%</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Unitree G1 29-DoF / ANYmal-D 12-DoF  ·  50 Hz 复杂地形感知闭环</div><div class="arch-node-sub">MIT 全量开源：leggedrobotics/terrain-grounded-imagination (fpm / tgi / tgi_g1_3d / tgi_anymal)</div></div>
+          <figcaption class="arch-caption">第一性原理分工：神经网络只学习局部 SE(2) 不变的机器人自身动力学与接触脉冲，一切地形特征与传感器查询由精确可微几何内核实时计算。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">TGI 边缘事件梯度截断 + 混合似然比与 SGS 课程训练流</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. Newton 异步采集</div><div class="arch-node tone-mint"><div class="arch-node-title">4k–8k envs · UTD = 0.4</div><div class="arch-node-sub">自动检测并屏蔽推力跳变<br>SGS 滑窗锁定 80% 成功率</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 接触脉冲 WM 拟合</div><div class="arch-node tone-blue"><div class="arch-node-title">W = 8 步自回归 · Muon</div><div class="arch-node-sub">Δ_f(x) + B(x) J_cᵀ Ŵ<br>足触地召回 99% · 力相关 0.90</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 边缘事件截断 BPTT</div><div class="arch-node tone-peach"><div class="arch-node-title">H = 32 步动态截断</div><div class="arch-node-sub">低支撑触地置 λ_t = 0<br>交 Critic V_ψ 自举接管</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. 似然比补齐 + 镜像</div><div class="arch-node tone-purple"><div class="arch-node-title">0.1× LR + 2.0 镜像对称</div><div class="arch-node-sub">梅花桩梯度余弦 0.48→0.91<br>G1 跌倒率 2.6%→1.0%</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  动态事件截断一阶回报 + 混合似然比策略损失  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">G_t = r_t + γ(1-ρ_t)[ e_t V_ψ(ŝ_{t+1}) + (1-e_t) G_{t+1} ]   ·   L_π = -E[G_0] - 0.1 L_LR + 2.0 L_mirror</div><div class="arch-node-sub">配合 ~20 项手工步态/边缘奖励 + 450N/600N 可微接触冲击惩罚 · 快 PPO 4.9–6.1×、省 10× 样本</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">16 GB RTX 5080 仅 12.1 h 训完 3D 双 LiDAR G1（到达率 99.7%）</div><div class="arch-node-sub">边界：OOD 软地面/1.4× 超载下 WM 误差放大，强冲击 (>450 N) 低估至 0.65×</div></div>
+          <figcaption class="arch-caption">事件门控梯度截断精准破解稀疏梅花桩边缘的接触不连续梯度爆炸，把可微世界模型正式推向 3D 复杂地形真机。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -265,6 +311,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>

@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -105,6 +105,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong>48 探针公式、50/50 联合与 <code>sg[R]</code> 梯度夹角验证、PHP5/Parkour16 与跨 4 引擎数据取自论文 <code>arXiv:2612.23596</code>；训练栈、数据集下载脚本与全部基线复现已核验自 <code>SuperVisualMimic/SuperVisualMimic</code>（Apache-2.0）。<strong>明确标注：截至 2026-12 尚未发布真实 G1 硬件实测。</strong>
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>48 探针地形世界模型 + 单阶段双编码器共享解码器</strong>：<code>3×2048</code> LN+GELU WM 消费 192D 身体中心探针；部署端仅保留 <strong>3 层深度 CNN (16-32-64) + 视觉 MLP (→32D)</strong> 与共享解码器（→29D），彻底抛弃参考动作与 WM。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>部署输入（零参考、零 <code>v_b</code>、零里程计）</strong>：单视角 <strong>$58\times 87$ 延迟深度图</strong>（3–4 步延迟 + 自身胶囊遮挡）+ 15D 离散方向指令 + 930D 10 帧本体历史；<strong>输出</strong>：G1 29-DoF 跑酷动作（50 Hz）。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>50/50 单阶段联合 BPTT（单卡 1.3–7.6 h）</strong>：2,048 特权跟踪 + 2,048 深度视觉同训，<strong><code>sg[R]</code> 渲染梯度截断提速 2.2×（夹角 &lt;8°）</strong> + 单向潜对齐 <code>sg[z_m]</code> + Muon，免去 40 h 多阶段蒸馏。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">SuperVisualMimic 48 探针地形 WM 与单阶段视觉跑酷架构</span>
+          </div>
+          <div class="arch-cols arch-cols-3">
+            <div class="arch-col"><div class="arch-col-title">部署视觉感知 (零参考)</div><div class="arch-node tone-blue"><div class="arch-node-title">单视角延迟深度图 · 58×87</div><div class="arch-node-sub">[0.3, 3.0 m] · 延迟 60–80 ms<br>含自身胶囊遮挡 + ±3 cm 噪声</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-blue"><div class="arch-node-title">3 层深度 CNN (16-32-64)</div><div class="arch-node-sub">线性压至 128D + 15D 方向指令<br>渲染器施加 sg[R] (提速 2.2×)</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-dark"><div class="arch-node-title">视觉潜变量 z_t^v · 32D</div><div class="arch-node-sub">部署期唯一前端编码器<br>无需跟踪器与运动生成器</div></div></div><div class="arch-col"><div class="arch-col-title">训练期特权护航 (50% 环境)</div><div class="arch-node tone-mint"><div class="arch-node-title">特权跟踪编码器 E_θ^m(g_t)</div><div class="arch-node-sub">仅训练期运行 → z_t^m (32D)<br>单向潜对齐稳住 1.34 m 高墙翻滚</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-purple"><div class="arch-node-title">48 身体中心地形探针 · 192D</div><div class="arch-node-sub">全碰撞球/胶囊端点距离+法向<br>触箱 8 步 WM 误差仅 0.37 cm</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-purple"><div class="arch-node-title">地形感知 WM f_ω · 3×2048</div><div class="arch-node-sub">LN+GELU · 保留探针梯度<br>部署时彻底移除</div></div></div><div class="arch-col"><div class="arch-col-title">身体怎么样？(纯本体)</div><div class="arch-node tone-peach"><div class="arch-node-title">本体历史 h_t · 10 × 93D</div><div class="arch-node-sub">29 q + 29 q̇ + 29 a_{t-1}<br>3 ω + 3 重力 g = 930D</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">免 v_b · 免 LiDAR · 免里程计</div><div class="arch-node-sub">纯自中心视觉锚定起跳<br>原生匹配单颗 D435i 深度相机</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  共享运动解码器：32D 潜变量 z_t (部署用 z_t^v) + 930D 本体历史 h_t  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Shared Motion Decoder D_θ(z_t, h_t)  ·  [2048 → 1024 → 512 → 256 → 29]</div><div class="arch-node-sub">单阶段免蒸馏学全 16 类高动态跑酷（跨栏 / 撑箱跃 / 1.34 m 高墙滚翻）· 导出单一 50 Hz ONNX</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Unitree G1 29-DoF 多部位全身跑酷 · 50 Hz (跨 4 引擎零样本迁移)</div><div class="arch-node-sub">PHP5 1.3–1.6 h 达 40/40 · Parkour16 7.6 h 达 166.7/185（最高 173）· 未见组合 82.0%</div></div>
+          <figcaption class="arch-caption">48 刚体探针精准刻画垂直墙面与手膝撑箱几何；50/50 联合训练与 sg[R] 解耦渲染让单阶段视觉跑酷在单卡数小时内超越 40 h 多阶段蒸馏。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">SuperVisualMimic 50/50 单阶段联合训练与梯度解耦流</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. Parkour16 数据与赛道</div><div class="arch-node tone-mint"><div class="arch-node-title">1,618 条 (6.8 h) · 16 技能</div><div class="arch-node-sub">508 条 2–3 障碍组合<br>每环境 ≤16 静态长方体</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 50/50 并行环境采集</div><div class="arch-node tone-blue"><div class="arch-node-title">2,048 跟踪 + 2,048 视觉</div><div class="arch-node-sub">跟踪环境免渲染省一半算力<br>单迭代仅 267.4 ms</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 48 探针 WM (K=8)</div><div class="arch-node tone-peach"><div class="arch-node-title">每步重算 FK + 探针 φ(ŝ)</div><div class="arch-node-sub">32 步接触梯度仅 6.6× 轻尾<br>(对比仿真有限差分 346×)</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. sg[R] + sg[z_m] 联合 BPTT</div><div class="arch-node tone-purple"><div class="arch-node-title">H = 32 · Muon (CNN 用 Adam)</div><div class="arch-node-sub">切断渲染梯度 (夹角 <8°)<br>单向对齐防后期解码器坍塌</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  联合优化目标（无显式速度奖励却涌现 3.7–6.3% 速度精度）  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">max_θ  J_BPTT(θ) - (0.1 / 32) ‖z_t^v - sg(z_t^m)‖²   ·   I_t = sg[ R(ŝ_{t-l}) ]</div><div class="arch-node-sub">对比单阶段视觉 PPO (≤ 2/185) 与多阶段 DAgger (< 130/185) 实现断层超越</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Apache-2.0 全量开源：SuperVisualMimic/SuperVisualMimic + 浏览器交互演示</div><div class="arch-node-sub">注：截至 2026-12 为纯仿真验证（真机 G1 待发布；无接触力惩罚，PhysX 掉点 14.8 pp）</div></div>
+          <figcaption class="arch-caption">对深度渲染器施加 stop-gradient 提速 2.2× 却几乎无损策略梯度方向，但对 48 刚体地形探针必须保留梯度以传递接触反力。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -272,6 +318,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>

@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -106,6 +106,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong>网络层宽、FSQ 64D 设计、611 h / 21k GPU-h 规模与 99.6% / 23.2 mm 基准取自论文 <code>arXiv:2511.07820</code>；训练代码、C++ TensorRT 部署栈、预训练权重及 BONES-SEED (288 h) 子集均已对照 <code>NVlabs/GR00T-WholeBodyControl</code> 核验（双许可：Apache-2.0 代码 + NVIDIA Open Model License 权重）。
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>三编码器 → 64D FSQ 离散 Token → 42M 大解码器</strong>：统一承接机器人轨迹 $E_r$、人体 SMPL $E_h$ 与稀疏混合 $E_m$；控制解码器 <code>[4096×2, 2048×2, 1024×2, 512×2]</code> 50 Hz 运行（Orin TRT 1–2 ms）。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>输入</strong>：930D 局部本体历史（10 帧 × 93D，<strong>免基座线速估计</strong>，Position-Free）+ 未来 10 帧参考（机器人 1.0 s / SMPL 0.2 s）或 64D Token；<strong>输出</strong>：29-DoF 关节目标（VLA 灵巧手 14-DoF 独立并行）。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>单阶段 128 GPU 规模化非对称 PPO</strong>（~21,000 GPU-h，611 h / 317k 片段 / 8,447 类），联合优化 PPO、三模态重建、Token 对齐与循环一致性损失，配目标命令随机化。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">SONIC 多模态统一 FSQ Token 与 42M 控制解码器架构</span>
+          </div>
+          <div class="arch-cols arch-cols-3">
+            <div class="arch-col"><div class="arch-col-title">上层多模态指令</div><div class="arch-split-2"><div class="arch-node tone-mint"><div class="arch-node-title">E_r 机器人参考</div><div class="arch-node-sub">未来 10 帧 · 1.0 s<br>MLP [2048..512]</div></div><div class="arch-node tone-mint"><div class="arch-node-title">E_h / E_m 人体与三点</div><div class="arch-node-sub">SMPL 0.2 s / VR 3点<br>MLP [2048..512]</div></div></div><div class="arch-merge-arrows"><span>↘</span><span>↙</span></div><div class="arch-node tone-dark"><div class="arch-node-title">64D FSQ 统一运动 Token z</div><div class="arch-node-sub">无码本坍缩 · STE 回传梯度<br>MotionBricks / VLA 直接输入</div></div></div><div class="arch-col"><div class="arch-col-title">训练期隐式重定向头</div><div class="arch-node tone-blue"><div class="arch-node-title">参考动作解码器 D_r(z)</div><div class="arch-node-sub">MLP [2048, 1024, 512, 512]<br>重建机器人参考 ĝ_r</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-blue"><div class="arch-node-title">跨模态对齐 & 循环一致</div><div class="arch-node-sub">E_h + D_r 构成隐式重定向<br>仅训练期存在，部署移除</div></div></div><div class="arch-col"><div class="arch-col-title">身体怎么样？(纯本体)</div><div class="arch-node tone-peach"><div class="arch-node-title">本体历史 s_t^p · 10 × 93D</div><div class="arch-node-sub">29 q + 29 q̇ + 29 a_{t-1}<br>3 IMU 角速 ω + 3 投影重力 g</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">Position-Free · 930D</div><div class="arch-node-sub">无全局 (x,y) · 无基座线速估计<br>全部局部系 + Rot6D</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  控制解码器输入：64D 统一 FSQ Token z + 930D 局部本体历史  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Control Decoder D_c (最高 42M)  ·  [4096×2 → 2048×2 → 1024×2 → 512×2 → 29]</div><div class="arch-node-sub">单一统一部署网络覆盖 8,447 类行为 · Jetson Orin TensorRT + CUDA Graph 单步 1–2 ms</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Unitree G1 29-DoF 关节位置目标 · 50 Hz (底层 500 Hz PD)</div><div class="arch-node-sub">对接 GR00T VLA 时采用 64D 运动 Token + 14D 独立灵巧手并行输出  |  MotionBricks 10 Hz 规划</div></div>
+          <figcaption class="arch-caption">SONIC 用 64D FSQ 把 VR、视频、文字、音乐、运动规划器与 VLA 统一到同一条安全可执行流形上，彻底消除基座线速度估计器依赖。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">SONIC 128-GPU 单阶段大规模非对称 PPO 训练流程</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. 611 h 多模态清洗</div><div class="arch-node tone-mint"><div class="arch-node-title">317,189 片段 / 8,447 类</div><div class="arch-node-sub">GMR/PyRoki 重定向<br>剔除楼梯等非平地片段</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 128 GPU 并行采集</div><div class="arch-node tone-blue"><div class="arch-node-title">524,288 环境 (4096/卡)</div><div class="arch-node-sub">失败率自适应采样<br>目标命令噪声随机化</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 非对称 PPO + FSQ</div><div class="arch-node tone-peach"><div class="arch-node-title">42M Critic 享特权状态</div><div class="arch-node-sub">Actor 仅看 930D 局部本体<br>STE 穿 FSQ 端到端反传</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. TRT 导出与真机闭环</div><div class="arch-node tone-purple"><div class="arch-node-title">Orin C++ TRT 部署</div><div class="arch-node-sub">500 Hz 电机 / 50 Hz 策略<br>10 Hz MotionBricks 规划</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  联合优化总损失与算力消耗（~21,000 GPU-h）  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">L = L_ppo + L_recon(D_r) + L_token(z_r, z_h, z_m) + L_cycle</div><div class="arch-node-sub">PPO 跟踪核对头/双腕/双踝末端赋予最高权重（σ=0.3 m）+ 5 类防抖/越界/冲击物理正则</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Held-out AMASS 99.6% · MPJPE-L 23.2 mm（降 41%）</div><div class="arch-node-sub">全栈开源：NVlabs/GR00T-WholeBodyControl + BONES-SEED (288 h 公开动作子集)</div></div>
+          <figcaption class="arch-caption">验证了人形运控的数据与参数 Scaling Law；纯局部表征在 20 s 长程下有世界位置漂移，已在后继 SuperSONIC 中借 32D 意图 Token 补齐。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -282,6 +328,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>

@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -105,6 +105,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong>阶段一 160D 观测、统一奖励核、早停条件与 C++/ROS 2 部署栈均已核验自 <code>HybridRobotics/whole_body_tracking</code> 与 <code>motion_tracking_controller</code>；阶段二条件 VAE（32D）与 19.8M Transformer 引导扩散部分为<strong>论文报告（主仓库未完整开源）</strong>。
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>两阶段架构</strong>：阶段一为 50 Hz 轻量 PPO 专家 <code>MLP [512,256,128]</code>（10 Hz 低刚度 PD）；阶段二为条件 VAE（32D 连续潜动作）+ <strong>19.8M Transformer 扩散模型</strong>（6 层 8 头，25 Hz）。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>阶段一输入</strong>：160D 单帧（58D 参考 + 9D 锚点误差 + 6D 基座速 + 87D 本体/上步动作，锚点相对系）→ 29D 关节目标；<strong>阶段二</strong>：4 步历史 + 16 步未来（0.64 s）状态-潜动作轨迹 → 实时解码 29D。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>阶段一</strong>：Isaac Lab 2.1 PPO（30k it，自适应失败率采样 + 4 核 3 正则统一奖励）；<strong>阶段二</strong>：采集 ≥5 s 专家轨迹训 VAE 与 $x_0$-扩散，部署时用 <strong>Classifier Guidance $-\nabla G(\tau)$</strong> 零样本组合任务。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">BeyondMimic 两阶段跟踪专家与状态-潜动作引导扩散架构</span>
+          </div>
+          <div class="arch-cols arch-cols-3">
+            <div class="arch-col"><div class="arch-col-title">阶段一：高动态跟踪 (50 Hz)</div><div class="arch-node tone-mint"><div class="arch-node-title">单帧 160D 观测</div><div class="arch-node-sub">58D 参考角/速 + 9D 锚点误差<br>6D 基座速 + 87D 本体/上步动作</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-dark"><div class="arch-node-title">PPO 专家 MLP</div><div class="arch-node-sub">[512 → 256 → 128 → 29]<br>ONNX CPU 推理 < 1 ms</div></div></div><div class="arch-col"><div class="arch-col-title">阶段二：轨迹先验 (25 Hz)</div><div class="arch-node tone-blue"><div class="arch-node-title">轨迹窗口 τ (N=4, H=16)</div><div class="arch-node-sub">4 步历史 + 16 步未来 (0.64 s)<br>Character-Yaw 局部系</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-blue"><div class="arch-node-title">19.8M Transformer 扩散</div><div class="arch-node-sub">6L · 8H · d=512 · 20 步去噪<br>预测干净轨迹 x_0</div></div></div><div class="arch-col"><div class="arch-col-title">测试时零样本任务引导</div><div class="arch-node tone-peach"><div class="arch-node-title">可微任务代价 G(τ̂)</div><div class="arch-node-sub">摇杆速度 G_js · 路点 G_wp<br>碰撞球 SDF 避障 G_sdf</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">Classifier Guidance</div><div class="arch-node-sub">每步去噪注入 -∇_τ G(τ)<br>无需重训自由组合多目标</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  去噪输出当前潜动作 z_t ∈ R^32 + 最新本体观测实时闭环解码  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">条件 VAE 轻量解码器 D(z_t, o_t)  ·  [2048 → 1024 → 512 → 29]</div><div class="arch-node-sub">将连续 32D 潜动作结合最新本体状态实时解码为关节目标，平滑吸收扩散延迟与触地冲击</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Unitree G1 29-DoF  ·  10 Hz 低刚度阻抗 PD (τ = Kp(a - q) - Kd·q̇)</div><div class="arch-node-sub">阶段一 50 Hz 已完整开源（含 C++/ROS 2 部署） | 阶段二 25 Hz 扩散为论文级实现</div></div>
+          <figcaption class="arch-caption">锚点相对坐标系容忍无害的全局平移/偏航漂移；10 Hz 低刚度 PD 与反射惯量精确建模是高动态杂技零调参 Sim-to-Real 的基石。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">BeyondMimic 两阶段训练与测试时引导闭环</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. 单配方 PPO 专家</div><div class="arch-node tone-mint"><div class="arch-node-title">Isaac Lab 2.1 (30k it)</div><div class="arch-node-sub">自适应失败率采样<br>4 跟踪核 + 3 通用正则</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 闭环 Rollout 采数</div><div class="arch-node tone-blue"><div class="arch-node-title">过滤稳定 ≥ 5 s 片段</div><div class="arch-node-sub">纯物理闭环轨迹<br>矢状面左右镜像增强</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 条件 VAE 压缩</div><div class="arch-node tone-peach"><div class="arch-node-title">32D 连续潜动作空间</div><div class="arch-node-sub">LR 5e-4 · β = 0.01<br>消除原始 PD 动作尖峰</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. 状态-潜动作扩散</div><div class="arch-node tone-purple"><div class="arch-node-title">x_0 预测 + 测试时引导</div><div class="arch-node-sub">独立噪声等级 · Batch 512<br>推理时 20 步滚动去噪</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  核心统一奖励（阶段一）与可微引导代价（阶段二）  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">r = Σ exp(-ē_s / σ_s²) - 10 r_limit - 0.1 r_smooth - 0.1 r_contact</div><div class="arch-node-sub">核尺度 σ = (位置 0.3m, 旋转 0.4rad, 线速 1.0, 角速 3.14) · 阶段二测试时直接相加 G_wp + G_sdf</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Held-out AMASS 94.3% / 39.1 mm · 真机侧手翻/旋风踢/冲刺</div><div class="arch-node-sub">开源训练：HybridRobotics/whole_body_tracking · 部署：motion_tracking_controller</div></div>
+          <figcaption class="arch-caption">BeyondMimic 确立了现代 Mimic 家族的 10 Hz 物理建模与 4 核 + 3 正则标准，并首次在人形真机上展示“生成式 MPC”范式。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -287,6 +333,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>

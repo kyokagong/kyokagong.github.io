@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=3">
+  <link rel="stylesheet" href="../motion-control.css?v=4">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -105,6 +105,52 @@
         <div class="provenance-note">
           <strong>事实来源边界说明：</strong>网络层宽（WM $3\times 1024$）、99D/96D 本体 + 27D <code>kp_err</code> + 51D <code>sparse5</code> 张量、<code>FlatAdam</code>/<code>Muon</code>、320k 防崩护栏与自动地形反推已<strong>逐行核验自官方开源源码 <code>Roboparty/PartyMimic</code></strong>；60 项消融与 5 集零样本误差取自官方报告页（注：上层 Qwen3.6 VLM 规划器集成脚本未开源）。
         </div>
+
+        <section class="article-section">
+          <h2 id="sec-overview">0. 核心设计全景总结（模型设计 · 输入输出 · 训练过程）</h2>
+          <div class="core-summary-grid">
+            <div class="core-summary-card cs-model">
+              <span class="core-summary-k">模型设计 · Model Architecture</span>
+              <div class="core-summary-v"><strong>消费级单卡工业级半隐式世界模型架构</strong>：瘦身 <code>3×1024</code> 半隐式 WM（梯形漂移权重 0.625）；双编码器 <code>mlp</code>(32D)/<code>xattn</code>(128D) + <strong>参考动作残差直连</strong> + <strong>27D <code>kp_err</code> 绕过编码器直通解码器</strong>。</div>
+            </div>
+            <div class="core-summary-card cs-io">
+              <span class="core-summary-k">输入与输出 · I/O Interface</span>
+              <div class="core-summary-v"><strong>输入（100% 纯本体）</strong>：10 帧本体历史（含关键 <strong>6D <code>rel</code> 锁死 Yaw</strong>，990/960D）+ 27D <code>kp_err</code> + 未来 10 帧全关节（730/710D）或跨形态 <strong>6 点 <code>sparse5</code>（510D）</strong>；<strong>输出</strong>：G1 29D / RP1 28D（50 Hz）。</div>
+            </div>
+            <div class="core-summary-card cs-train">
+              <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
+              <div class="core-summary-v"><strong>单张 RTX 4090 仅 28 min</strong>（41 h 多样性精选库，8.2 it/s 单 CUDA Graph）：<strong>Muon (wd=0.1)</strong> + <code>FlatAdam</code> + 窄核 <code>0.35</code> + <code>v_gcons</code> + <strong>320k 四重防崩护栏（去收集噪声）</strong> + 延迟建模 + 自动地形反推。</div>
+            </div>
+          </div>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
+            <span class="arch-diagram-title">PartyMimic 双接口编码、27D 误差直通与参考残差直连架构</span>
+          </div>
+          <div class="arch-cols arch-cols-3">
+            <div class="arch-col"><div class="arch-col-title">未来 0.20 s 参考目标</div><div class="arch-split-2"><div class="arch-node tone-mint"><div class="arch-node-title">joint 全关节</div><div class="arch-node-sub">10 帧 × 73D/71D<br>Position-Free</div></div><div class="arch-node tone-mint"><div class="arch-node-title">sparse5 6 点</div><div class="arch-node-sub">10 帧 × 51D = 510D<br>跨形态对接 VLM</div></div></div><div class="arch-merge-arrows"><span>↘</span><span>↙</span></div><div class="arch-node tone-dark"><div class="arch-node-title">编码器 mlp (32D) / xattn (128D)</div><div class="arch-node-sub">sparse5 挂 kp_aux 辅助监督全关节<br>mlp 32 步想象可一次批算</div></div></div><div class="arch-col"><div class="arch-col-title">显式误差直通 &amp; 残差先验</div><div class="arch-node tone-blue"><div class="arch-node-title">27D 显式关键点误差 kp_err</div><div class="arch-node-sub">双腕双踝 Pos(12)+so3(12)+头(3)<br>ONNX 内置 FK 计算 · 绕过编码器！</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-blue"><div class="arch-node-title">参考残差直连 (Skip Connection)</div><div class="arch-node-sub">joint: 直接叠加 q_ref[f+1] (-5.6 mm)<br>sparse5: 冻结 kp2q 先验网络</div></div></div><div class="arch-col"><div class="arch-col-title">身体怎么样？(纯本体)</div><div class="arch-node tone-peach"><div class="arch-node-title">基础本体历史 · 10 × (99/96D)</div><div class="arch-node-sub">q · q̇ · ω · g · a_{t-1}<br>+ 关键 6D 相对根姿态 rel (锁 Yaw)</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">特权半隐式 WM (仅训练)</div><div class="arch-node-sub">3×1024 · DRIFT_W = 0.625<br>含 55 点地形扫描 + 隐形 2 kg 腕载</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  解码器直连：潜向量 z + 990/960D 本体 + 27D 直通 kp_err  →  叠加参考残差  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Policy Decoder [2048 → 1024 → 512 → 256 → J]  +  pi_ref_skip / kp2q 残差直连</div><div class="arch-node-sub">开启全自碰撞 FULL_COLLISION · 内置 act_lag(1,4) 抗 5–20 ms ZMQ 延迟（踝震颤 1.40°→0.39°）</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">G1 (29-DoF) / RP1 (28-DoF 缺腰俯仰)  ·  50 Hz 纯本体盲视 ONNX</div><div class="arch-node-sub">5 集零样本均值 37.4 mm (G1) / 38.7 mm (RP1) · 操作集 16.3–21.4 mm · 隐形 2 kg 误差 16–19 mm</div></div>
+          <figcaption class="arch-caption">近 60 项全因子消融集大成：半隐式 3×1024 WM + Muon (单项 -10.7 mm) + 窄核 0.35 + 残差直连 + 误差直通全面刷新零样本精度纪录。</figcaption>
+        </figure>
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
+            <span class="arch-diagram-title">PartyMimic 单卡 28 分钟极速训练与 320k 四重防崩溃闭环</span>
+          </div>
+          <div class="arch-stages">
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. 多样性精选 &amp; 地形反推</div><div class="arch-node tone-mint"><div class="arch-node-title">41 h (10,745 段) 全标签覆盖</div><div class="arch-node-sub">32D PCA + 2000 聚类精选<br>--terrain 10 Hz 自动反推 ≤16 盒</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. Muon + FlatAdam 引擎</div><div class="arch-node tone-blue"><div class="arch-node-title">单张 RTX 4090 · 8.2 it/s</div><div class="arch-node-sub">Muon (wd=0.1) 护稀有动作<br>单 CUDA Graph + bf16/fp32</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 320k 四重防崩护栏</div><div class="arch-node tone-peach"><div class="arch-node-title">根治长程崩溃与噪声病</div><div class="arch-node-sub">action_noise = 0 · v_clip_raw<br>wm_guard / v_guard 零同步门控</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. SIL + 价值梯度一致性</div><div class="arch-node tone-purple"><div class="arch-node-title">v_gcons 0.5 + SIL 1.0</div><div class="arch-node-sub">复用 BPTT 中间梯度监督 ∇V<br>50% 左右镜像增强 WM</div></div></div>
+          </div>
+          <div class="arch-join-bar">↓  窄高斯核跟踪与真机级延迟/防滑奖励体系  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">std_scale = 0.35 (σ_p = 10.5 cm) · 双腕极窄核 5.25 cm · 接触防滑 0.25 · v_gcons = 0.5</div><div class="arch-node-sub">13 min 单卡全量 129,205 条 BONES-SEED 破 99.05%（170k 达 99.80%，地形片 26.4%→97.2%）</div></div>
+          <div class="arch-arrow">↓</div>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">MIT 全量开源：Roboparty/PartyMimic（自带 G1 & RP1 预训练权重）</div><div class="arch-node-sub">sparse5 (41.3 mm) 仅凭 6 点超越所有全关节基线，并直接作为 SparseToBody 与 VLM 搬箱底座</div></div>
+          <figcaption class="arch-caption">去收集噪声（action_noise=0）与零同步护栏让 4 组随机种子稳跑 320k 迭代零崩至 17.9–18.6 mm，成为消费级单卡标杆配方。</figcaption>
+        </figure>
+        </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
@@ -275,6 +321,7 @@
       <aside class="mc-toc" aria-label="本章目录">
         <div class="mc-toc-title">On this page</div>
         <ul>
+          <li><a href="#sec-overview">0. 核心设计全景与结构图</a></li>
           <li><a href="#sec-problem">1. 定位与解决的问题</a></li>
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
