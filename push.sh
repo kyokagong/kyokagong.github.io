@@ -31,6 +31,11 @@ export GIT_TERMINAL_PROMPT
 : "${GITHUB_USER:=kyokagong}"
 export GITHUB_USER
 
+# 3.5) 自动为新增 HTML 页面补齐统计脚本，防止漏统
+if [[ -f scripts/inject_analytics.py ]]; then
+  python3 scripts/inject_analytics.py
+fi
+
 # 4) 推送
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
 COMMIT_MSG="${1:-chore: daily update $(date -u +%Y-%m-%dT%H:%M:%SZ)}"
