@@ -1,0 +1,1725 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="具身智能开源数据集整理 — 按运控数据（Locomotion / WBC）与操控数据（Manipulation / Loco-Manipulation）分类整理数据描述、默认本体、数据量、数据质量、数据样例与下载链接。">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://kyokagong.github.io/datasets/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="开源数据整理 | kyokagong">
+  <meta property="og:description" content="人形机器人运控（MotionDecode / BONES-SEED / BotWorld Parkour / PHP / OmniRetarget / 100STYLE / LAFAN1）与操控（HIW-500 / UnifoLM-WBT / LocoManiLab / OpenHLM / OakInk-v2 / EgoWalk）开源数据集全景整理。">
+  <meta property="og:url" content="https://kyokagong.github.io/datasets/">
+  <title>开源数据整理 | kyokagong</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="../assets/css/profile.css">
+  <link rel="stylesheet" href="datasets.css">
+  <script defer src="/assets/js/analytics.js"></script>
+</head>
+<body class="ds-page">
+
+  <!-- ============== Topbar ============== -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="../index.html" class="brand">
+        <span class="brand-mark">KG</span>
+        <span>kyokagong</span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="../index.html#projects">我的“高达”梦</a>
+        <a href="index.html" class="active">开源数据整理</a>
+        <a href="../books/index.html">个人电子书</a>
+        <a href="../about/index.html">About</a>
+        <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="../gundam-dream/index.html">起点</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <nav class="breadcrumb" aria-label="面包屑导航">
+      <a href="../index.html">← 返回主页</a>
+      <span>/</span>
+      <span>开源数据整理</span>
+    </nav>
+
+    <!-- ============== Hero ============== -->
+    <section class="hero" style="padding-top: 12px;">
+      <p class="hero-kicker">OPEN-SOURCE DATASETS · LOCOMOTION &amp; MANIPULATION</p>
+      <h1>具身智能开源数据集整理</h1>
+      <p class="hero-bio">
+        面向人形机器人全身运动控制（<strong>运控</strong>）与移动操作 / 灵巧操作（<strong>操控</strong>）研发，基于 <code>BeMimic</code> 与 <code>WamMimic</code> 实际训练接入的一手经验整理。每个数据集统一梳理<strong>数据描述、默认本体、数据量、数据质量、真实数据样例与下载方式</strong>，方便快速选型、清洗与复现。
+      </p>
+
+      <div class="ds-stats-grid">
+        <div class="ds-stat-card">
+          <div class="ds-stat-value">7</div>
+          <div class="ds-stat-label">运控数据集（BeMimic 实训库）</div>
+        </div>
+        <div class="ds-stat-card">
+          <div class="ds-stat-value">6</div>
+          <div class="ds-stat-label">操控 / 移动操作数据集（持续扩充）</div>
+        </div>
+        <div class="ds-stat-card">
+          <div class="ds-stat-value">G1 · BVH</div>
+          <div class="ds-stat-label">默认本体（实训重定向至灵犀 X2 31-DoF）</div>
+        </div>
+        <div class="ds-stat-card">
+          <div class="ds-stat-value">2026.12</div>
+          <div class="ds-stat-label">最近核验与清洗口径同步</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============== Category Tab Switcher ============== -->
+    <div class="ds-tabs-bar" role="region" aria-label="数据集分类切换">
+      <div class="ds-tabs-inner">
+        <div class="ds-tab-group" role="tablist" aria-label="数据大类">
+          <button
+            type="button"
+            class="ds-tab-btn active"
+            id="tab-locomotion"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panel-locomotion"
+            data-ds-tab="locomotion"
+          >
+            <span>运控数据 · Locomotion</span>
+            <span class="ds-tab-count">7</span>
+          </button>
+          <button
+            type="button"
+            class="ds-tab-btn"
+            id="tab-manipulation"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-manipulation"
+            data-ds-tab="manipulation"
+          >
+            <span>操控数据 · Manipulation</span>
+            <span class="ds-tab-count">6</span>
+          </button>
+        </div>
+        <span class="ds-tabs-hint">支持 URL Hash 直达（<code>#locomotion</code> / <code>#manipulation</code>）</span>
+      </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- TAB 1: 运控数据（LOCOMOTION & WHOLE-BODY CONTROL）                  -->
+    <!-- ================================================================== -->
+    <section
+      class="ds-panel active"
+      id="panel-locomotion"
+      role="tabpanel"
+      aria-labelledby="tab-locomotion"
+    >
+      <div class="ds-jump-bar" aria-label="运控数据快速跳转">
+        <span class="ds-jump-label">快速跳转：</span>
+        <a class="ds-jump-pill" href="#motiondecode">MotionDecode</a>
+        <a class="ds-jump-pill" href="#bones-seed">BONES-SEED</a>
+        <a class="ds-jump-pill" href="#botworld-g1-parkour">BotWorld G1 Parkour</a>
+        <a class="ds-jump-pill" href="#php-parkour">PHP Parkour</a>
+        <a class="ds-jump-pill" href="#omniretarget">OmniRetarget</a>
+        <a class="ds-jump-pill" href="#100style">100STYLE</a>
+        <a class="ds-jump-pill" href="#lafan1">LAFAN1</a>
+      </div>
+
+      <!-- Overview Table -->
+      <section class="section" style="padding-top: 28px;">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">运控数据总览对比（BeMimic 实训数据源）</h2>
+            <p class="section-subtitle">覆盖平地全身动捕、风格化步态、翻滚起身、配对跑酷地形接触与人-物-场景交互，全部已在本地完成格式核验与重定向接入。</p>
+          </div>
+        </div>
+
+        <div class="ds-table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>数据集</th>
+                <th>核心动作 / 场景</th>
+                <th>默认本体</th>
+                <th>帧率与格式</th>
+                <th>数据量（官方 / 本地接入）</th>
+                <th>质量与特点</th>
+                <th>下载</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <a class="ds-table-name" href="#motiondecode">MotionDecode</a>
+                  <span class="ds-table-sub">ChingMu 1000H</span>
+                </td>
+                <td>高动态跳跃/翻腾、起身、舞蹈、武术、人机环境交互、搬运</td>
+                <td>Unitree G1 (29-DoF)<br><span class="ds-table-sub">原始 22 关节光学 BVH</span></td>
+                <td><code>120 Hz</code><br><code>.csv</code> / <code>.bvh</code></td>
+                <td>官方 1000+ 小时<br><span class="ds-table-sub">本地 7.5 GB / 8,853 条 CSV</span></td>
+                <td><span class="ds-stars">★★★★★</span><br><span class="ds-table-sub">亚毫米光学动捕，高动态需筛限位</span></td>
+                <td><a href="https://huggingface.co/datasets/CMRobot/MotionDecode" target="_blank" rel="noopener">HF ↗</a></td>
+              </tr>
+              <tr>
+                <td>
+                  <a class="ds-table-name" href="#bones-seed">BONES-SEED</a>
+                  <span class="ds-table-sub">bones-studio/seed</span>
+                </td>
+                <td>大规模舞蹈、特技翻转、日常步态与多语语义标注全身动捕</td>
+                <td>Unitree G1 / SOMA<br><span class="ds-table-sub">MuJoCo 友好骨架</span></td>
+                <td><code>50–120 Hz</code><br><code>.npz</code> / 骨架</td>
+                <td>官方 142,220 条<br><span class="ds-table-sub">BeMimic 接入 1,944–2,046 条（~6.5 h）</span></td>
+                <td><span class="ds-stars">★★★★★</span><br><span class="ds-table-sub">专业舞者/特技光学动捕，节奏丰富</span></td>
+                <td><a href="https://huggingface.co/datasets/bones-studio/seed" target="_blank" rel="noopener">HF ↗</a></td>
+              </tr>
+              <tr>
+                <td>
+                  <a class="ds-table-name" href="#botworld-g1-parkour">BotWorld G1 Parkour</a>
+                  <span class="ds-table-sub">ACP G1 动作数据集</span>
+                </td>
+                <td>越障、翻越、梅花桩、攀爬、楼梯、爬梯、滑降、低矮爬行、起身</td>
+                <td>Unitree G1 (23-DoF)<br><span class="ds-table-sub">无 6 个腕部自由度</span></td>
+                <td><code>50 Hz</code><br><code>.npz</code> + <code>.geoms.yaml</code></td>
+                <td>863 条 / 133 分钟<br><span class="ds-table-sub">815 配对地形 / 101 MB</span></td>
+                <td><span class="ds-stars">★★★★★</span><br><span class="ds-table-sub">自带解析几何碰撞体 + 9 部位逐帧接触</span></td>
+                <td><a href="https://botworld.enkeebot.com/asset/94201b8e-0cba-4bfb-86d0-95f1a5c3f291" target="_blank" rel="noopener">BotWorld ↗</a></td>
+              </tr>
+              <tr>
+                <td>
+                  <a class="ds-table-name" href="#php-parkour">PHP Parkour</a>
+                  <span class="ds-table-sub">Amazon FAR · RSS 2026</span>
+                </td>
+                <td>感知型跑酷：平地变速跑、高低台阶、76cm 高/低障碍攀爬</td>
+                <td>Unitree G1 (29-DoF)<br><span class="ds-table-sub">32 追踪连杆 + 速度指令</span></td>
+                <td><code>50 Hz</code><br><code>.npz</code> + <code>.npy</code></td>
+                <td>5 场景包 / 296 条<br><span class="ds-table-sub">60.4 分钟 / 293 MB</span></td>
+                <td><span class="ds-stars">★★★★☆</span><br><span class="ds-table-sub">Motion Matching 拼接，含多地形变体</span></td>
+                <td><a href="https://github.com/amazon-far/php_parkour" target="_blank" rel="noopener">GitHub ↗</a></td>
+              </tr>
+              <tr>
+                <td>
+                  <a class="ds-table-name" href="#omniretarget">OmniRetarget</a>
+                  <span class="ds-table-sub">Loco-Manipulation</span>
+                </td>
+                <td>搬箱、椅子与平台攀爬、箱体+复杂地形联合交互</td>
+                <td>Unitree G1 (29-DoF)<br><span class="ds-table-sub">含 7D 物体位姿（43D）</span></td>
+                <td><code>30 Hz</code><br><code>.npz</code> + URDF/OBJ</td>
+                <td>2,119 条 / 4.0 小时<br><span class="ds-table-sub">1.1 GB（含模型与压缩包）</span></td>
+                <td><span class="ds-stars">★★★★★</span><br><span class="ds-table-sub">交互保持轨优，显著抑制滑步与穿模</span></td>
+                <td><a href="https://huggingface.co/datasets/omniretarget/OmniRetarget_Dataset" target="_blank" rel="noopener">HF ↗</a></td>
+              </tr>
+              <tr>
+                <td>
+                  <a class="ds-table-name" href="#100style">100STYLE</a>
+                  <span class="ds-table-sub">Stylized Locomotion</span>
+                </td>
+                <td>100 种风格化走/跑/侧移/后退/静立过渡（含标准 Neutral 静立池）</td>
+                <td>人体动捕骨架 (28 关节)<br><span class="ds-table-sub">BVH <code>Hips</code> 根坐标</span></td>
+                <td><code>60 Hz</code><br><code>.bvh</code> + <code>.csv</code></td>
+                <td>官方 100 风格 / ~400 万帧<br><span class="ds-table-sub">本地 106 BVH (2.93 h) → 407 X2 切片</span></td>
+                <td><span class="ds-stars">★★★★☆</span><br><span class="ds-table-sub">步态与静立覆盖极全，需切分与重定向</span></td>
+                <td><a href="https://www.ianxmason.com/100style/" target="_blank" rel="noopener">官网 ↗</a></td>
+              </tr>
+              <tr>
+                <td>
+                  <a class="ds-table-name" href="#lafan1">LAFAN1 Retargeting</a>
+                  <span class="ds-table-sub">Ubisoft La Forge → G1</span>
+                </td>
+                <td>经典走、跑、跳、舞蹈、摔倒起身、武打与跨越基准动捕</td>
+                <td>Unitree G1 (29-DoF)<br><span class="ds-table-sub">原始 22 关节 BVH</span></td>
+                <td><code>30 Hz</code>（重采样 50 Hz）<br><code>.csv</code> / <code>.bvh</code></td>
+                <td>官方 77 条（~4.6 h）<br><span class="ds-table-sub">G1 重定向 40 条（2.5 h）</span></td>
+                <td><span class="ds-stars">★★★★☆</span><br><span class="ds-table-sub">业界标准基准，足底俯仰建议校准</span></td>
+                <td><a href="https://huggingface.co/datasets/lvhaidong/LAFAN1_Retargeting_Dataset" target="_blank" rel="noopener">HF ↗</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Detailed Cards -->
+      <section class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">运控数据集逐项详拆</h2>
+            <p class="section-subtitle">包含数据描述、默认本体、精确数据量、清洗与质量评估、真实数据样例及下载入口。</p>
+          </div>
+        </div>
+
+        <div class="ds-card-list">
+
+          <!-- 1. MotionDecode -->
+          <article class="ds-card" id="motiondecode">
+            <div class="ds-card-header">
+              <div class="ds-card-title-group">
+                <h3 class="ds-card-title">1. MotionDecode（ChingMu 1000H Embodied Motion Dataset）</h3>
+                <p class="ds-card-subtitle">CMRobot/MotionDecode · 青瞳视觉千小时具身光学动捕数据集</p>
+              </div>
+              <div class="ds-card-badges">
+                <span class="tag tag-accent">光学动捕真值</span>
+                <span class="tag tag-status">BeMimic 核心库</span>
+                <span class="tag">120 Hz</span>
+              </div>
+            </div>
+
+            <p class="ds-card-desc">
+              由青瞳视觉（ChingMu）开源的高精度光学动作捕捉与机器人重定向数据集，覆盖 <strong>15+ 真实场景</strong>（工业、家庭、零售、医疗、物流、表演等）与 <strong>500+ 标准化任务</strong>，包含全身骨架、手指运动、200+ 道具 6D 位姿、多视角同步视频与三级语义标签。在 BeMimic 中主要作为<strong>高动态动作（前后空翻、侧翻、跳跃、武术、舞蹈）与起身恢复（Prone-to-Stand / GetUp）</strong>的主力数据源。
+            </p>
+
+            <div class="ds-meta-grid">
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>默认本体</span><span>Embodiment</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>已重定向本体</strong>：<strong>Unitree G1（29-DoF）</strong>，36 列 CSV（3D 根位置 + 4D 四元数 <code>wxyz</code> + 29 关节角 rad）。</li>
+                    <li><strong>原始人体骨架</strong>：22 关节光学动捕 <code>.bvh</code>（Y-up、YXZ 旋转、毫米单位）。</li>
+                    <li><strong>BeMimic 接入</strong>：已重采样至 50 Hz 并重定向至 <strong>灵犀 X2 Ultra（31-DoF）</strong>。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据量</span><span>Scale</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>官方全量</strong>：<strong>1000+ 小时</strong> @ 120 Hz，482 个细分三级动作类目（<code>metadata/index.csv</code>）。</li>
+                    <li><strong>本地落地</strong>：<strong>7.5 GB</strong>，共 <strong>8,853 条 G1 CSV</strong>（基础动作 1,892 / 基础环境交互 1,944 / 复杂地形 1,253 / 极限环境交互 2,833 / 搬运 467 / 舞蹈 464）。</li>
+                    <li><strong>BeMimic 实训</strong>：<code>x2_v5</code> 精选 637 条（12.25 h）；<code>data_g1_v1</code> 精选 1,267 条（14.87 h）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据质量</span><span class="ds-stars">★★★★★ 光学真值</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>采集精度</strong>：光学动捕关节误差 <strong>&lt;1 mm</strong>、物体位姿 ±2 mm / ±0.5°、帧同步 &lt;1 帧；提供 <code>pass/warning/fail</code> 质检标记。</li>
+                    <li><strong>实训清洗注意点</strong>：极限起身/翻腾类动作（如 <code>Prone_to_Stand</code>、<code>Backflip</code>）重定向到 X2 时容易触发腰部/膝部关节限位钉死（<code>limit_pinned</code>），BeMimic Stage 0 清洗阶段据此筛除了部分超限起身切片。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>下载与许可</span><span>Access</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>Hugging Face</strong>：<code>CMRobot/MotionDecode</code>（公开可访问，使用需注明来源 ChingMu）。</li>
+                    <li><strong>许可证</strong>：<code>chingmu-terms</code>（详见仓库 <code>LICENSE.md</code>）。</li>
+                    <li><strong>注意</strong>：CSV 内含表头，根位置单位为米，四元数为 <code>w, x, y, z</code>。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <details class="ds-sample-details">
+              <summary>数据样例 · 目录结构、36 列 CSV 表头与下载代码</summary>
+              <div class="ds-sample-content">
+                <p class="ds-sample-note">真实样例路径：<code>samples/2.1.Basic_Environment_Interaction/2.1.2.Various_Sitting_Postures/2.1.2.5.Crossed_Leg_Sitting/BEI_Crossed_Leg_Sitting_00158.csv</code>（1,336 帧 @ 120 Hz，共 36 列）：</p>
+                <pre class="ds-code"># CSV Header (36 cols: 7D root pose + 29D Unitree G1 joints)
+root_pos_x(m),root_pos_y(m),root_pos_z(m),root_rot_w,root_rot_x,root_rot_y,root_rot_z,
+dof_left_hip_pitch_joint(rad),dof_left_hip_roll_joint(rad),dof_left_hip_yaw_joint(rad),
+dof_left_knee_joint(rad),dof_left_ankle_pitch_joint(rad),...,dof_right_wrist_yaw_joint(rad)
+
+# Frame 0 sample
+1.00593,0.0437287,0.770768,0.993589,-0.0181386,-0.0273592,-0.108182,0.244298,0.0398423,...
+
+# Quick download via huggingface_hub
+from huggingface_hub import hf_hub_download
+path = hf_hub_download(
+    repo_id="CMRobot/MotionDecode",
+    filename="samples/1.1.Basic_Movement_Category/1.1.1.High_Dynamic_Movement/1.1.1.1.Standing_High_Jump/BM_Standing_High_Jump_00001.csv",
+    repo_type="dataset",
+)</pre>
+              </div>
+            </details>
+
+            <div class="ds-card-actions">
+              <div class="tag-list">
+                <span class="tag">Optical MoCap</span>
+                <span class="tag">Unitree G1 29-DoF</span>
+                <span class="tag">Flip / Dance / GetUp</span>
+              </div>
+              <div class="ds-link-group">
+                <a class="btn btn-primary" href="https://huggingface.co/datasets/CMRobot/MotionDecode" target="_blank" rel="noopener">Hugging Face 下载 ↗</a>
+                <a class="btn" href="https://chingmudata.github.io/MotionDecode/" target="_blank" rel="noopener">交互展示站 ↗</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- 2. BONES-SEED -->
+          <article class="ds-card" id="bones-seed">
+            <div class="ds-card-header">
+              <div class="ds-card-title-group">
+                <h3 class="ds-card-title">2. BONES-SEED（bones-studio/seed）</h3>
+                <p class="ds-card-subtitle">Bones Studio · 超大规模带语义标注人形动捕数据集</p>
+              </div>
+              <div class="ds-card-badges">
+                <span class="tag tag-accent">专业演员动捕</span>
+                <span class="tag tag-status">BeMimic 最大条数来源</span>
+                <span class="tag tag-warn">Gated 需申请</span>
+              </div>
+            </div>
+
+            <p class="ds-card-desc">
+              由 Bones Studio 发布的大规模人形机器人与物理 AI 动作数据集，邀请专业舞者、特技演员与运动员录制，配备多条自然语言描述、时间分段和层级动作分类体系。覆盖日常行走、多样化街舞/现代舞、高速旋转、高动态翻转等丰富全身协调动作，是 BeMimic 平地全身追踪库中<strong>条目数量最多</strong>的主干语料。
+            </p>
+
+            <div class="ds-meta-grid">
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>默认本体</span><span>Embodiment</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>官方适配本体</strong>：<strong>NVIDIA SOMA</strong> 与 <strong>Unitree G1</strong>（含 MuJoCo 兼容骨架）。</li>
+                    <li><strong>BeMimic 接入</strong>：已批量重定向为 50 Hz <strong>Unitree G1（29-DoF）</strong>与<strong>灵犀 X2 Ultra（31-DoF / 14 追踪连杆）</strong>标准 <code>.npz</code>。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据量</span><span>Scale</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>官方全量</strong>：<strong>142,220 条</strong>标注动作（71,132 条原始序列 + 71,088 条左右镜像），累计数百小时。</li>
+                    <li><strong>BeMimic 实训</strong>：<code>x2_v5</code> 接入 <strong>1,938 条舞蹈/全身</strong> + <strong>6 条翻转</strong>（合计 <strong>6.49 小时</strong>）；<code>data_g1_v1</code> 接入 <strong>2,046 条</strong>（6.87 小时）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据质量</span><span class="ds-stars">★★★★★ 高韵律一致性</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>动作表现力极强</strong>：重心转移流畅、上下肢协同自然，对提升全身策略的节奏跟随与动态平衡极为有效。</li>
+                    <li><strong>实训注意点</strong>：自带大量左右镜像片段（后缀 <code>_M</code>），切分 train/val/test 时需按动作家族（去 <code>__</code> 后缀）分组隔离，避免数据泄漏。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>下载与许可</span><span>Access</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>Hugging Face</strong>：<code>bones-studio/seed</code>（Gated 数据集，需登录 HF 同意 <code>bones-seed-license</code> 并提交机构信息解锁）。</li>
+                    <li><strong>配套工具</strong>：官网提供在线动作浏览器与预览工具。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <details class="ds-sample-details">
+              <summary>数据样例 · BeMimic X2 重定向 NPZ 结构与文件名样例</summary>
+              <div class="ds-sample-content">
+                <p class="ds-sample-note">真实样例文件（已重定向至灵犀 X2 Ultra 31-DoF @ 50 Hz）：<code>dance_seed_dance_basic_chaines_180_R_001__A307_M.npz</code>（772 帧 ≈ 15.4 s）：</p>
+                <pre class="ds-code"># NPZ keys &amp; shapes (BeMimic standardized X2 31-DoF format)
+fps            : ()          int64    # 50
+robot          : ()          str      # "x2"
+root_body      : ()          str      # "pelvis"
+joint_pos      : (772, 31)   float32  # 31-DoF joint angles (rad)
+joint_vel      : (772, 31)   float32  # finite-diff joint velocities (rad/s)
+body_pos_w     : (772, 14, 3) float32 # 14 tracked link world positions (m)
+body_quat_w    : (772, 14, 4) float32 # 14 tracked link world quats (wxyz)
+body_lin_vel_w : (772, 14, 3) float32
+body_ang_vel_w : (772, 14, 3) float32
+
+# Sample clip names in manifest
+# - dance_seed_dance_hiphop_upstairs_downstairs_R_001__A311
+# - seed_flip_180_R_001__A304</pre>
+              </div>
+            </details>
+
+            <div class="ds-card-actions">
+              <div class="tag-list">
+                <span class="tag">142K Clips</span>
+                <span class="tag">Text-Annotated</span>
+                <span class="tag">Dance &amp; Stunt</span>
+              </div>
+              <div class="ds-link-group">
+                <a class="btn btn-primary" href="https://huggingface.co/datasets/bones-studio/seed" target="_blank" rel="noopener">Hugging Face 申请下载 ↗</a>
+                <a class="btn" href="https://bones.studio/datasets/seed" target="_blank" rel="noopener">Bones Studio 官网 ↗</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- 3. Unitree_G1_Parkour_Dataset (BotWorld) -->
+          <article class="ds-card" id="botworld-g1-parkour">
+            <div class="ds-card-header">
+              <div class="ds-card-title-group">
+                <h3 class="ds-card-title">3. Unitree_G1_Parkour_Dataset（BotWorld ACP G1 动作数据集）</h3>
+                <p class="ds-card-subtitle">BotWorld / Enkeebot · 配对解析地形 + 9 部位逐帧接触跑酷数据集</p>
+              </div>
+              <div class="ds-card-badges">
+                <span class="tag tag-accent">配对解析地形</span>
+                <span class="tag tag-purple">9 部位逐帧接触</span>
+                <span class="tag tag-status">BeMimic 地形主库</span>
+              </div>
+            </div>
+
+            <p class="ds-card-desc">
+              专为复杂地形与跑酷全身控制（ACP / Parkour WBC）打造的精选聚合包，汇集自 <strong>AME2、PartyMimic、RoboParty、BONES-SEED 与 MotionDecode</strong> 五大来源。最大亮点在于<strong>每条动作均严格配对同坐标系地形</strong>（同时提供渲染网格 STL/OBJ 与 MuJoCo 原生碰撞基本体 <code>.geoms.yaml</code>）以及 <strong>9 个身体部位的逐帧接触标注</strong>（含接触点、法向量与接触段起点），开箱即可驱动物理仿真器开展多接触跑酷训练。
+            </p>
+
+            <div class="ds-preview-row">
+              <figure class="ds-preview-fig">
+                <button
+                  type="button"
+                  class="gallery-thumb-btn"
+                  data-lightbox-src="../assets/img/datasets/botworld-g1-parkour.jpg"
+                  data-lightbox-caption="Unitree_G1_Parkour_Dataset 官方预览：滑降、越障跳跃、金刚翻越（Kong Vault）与梅花桩（Stepping Stones）"
+                  aria-label="放大查看 Unitree_G1_Parkour_Dataset 预览图"
+                >
+                  <img src="../assets/img/datasets/botworld-g1-parkour.jpg" alt="Unitree G1 Parkour Dataset 场景预览" loading="lazy">
+                </button>
+                <figcaption>官方概览图：涵盖滑降（Slide Descent）、越障（Obstacle Leap）、金刚翻越（Kong Vault）与梅花桩（Stepping Stones）等 19 类跑酷地形（点击放大）。</figcaption>
+              </figure>
+            </div>
+
+            <div class="ds-meta-grid">
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>默认本体</span><span>Embodiment</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>随包本体</strong>：<strong>Unitree G1（23-DoF 简化版）</strong>，无 6 个手腕关节，配套 <code>robot/g1_acp_23dof_simplified.xml</code>。</li>
+                    <li><strong>拼接 qpos</strong>：<code>base_pos_w (3) + base_quat_w (4, wxyz) + joint_pos (23)</code> = 30D。</li>
+                    <li><strong>BeMimic 接入</strong>：经地形对齐重映射到 X2 31-DoF（构建 <code>botworld_bank_x2_31dof.pt</code>）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据量</span><span>Scale</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>总规模</strong>：<strong>863 条动作</strong> / <strong>400,135 帧</strong> / <strong>133.1 分钟</strong>（7,985.4 s）@ <strong>50 Hz</strong>，本地仅 <strong>101 MB</strong>（极紧凑）。</li>
+                    <li><strong>配对地形</strong>：<strong>815 个独立地形</strong>（703 STL + 112 OBJ，均附 <code>.geoms.yaml</code>）。</li>
+                    <li><strong>高频类目</strong>：越障 171 / 翻越 137 / 梅花桩 53 / 攀爬 49 / 楼梯 48 / 上台阶 40 / 斜坡 30 / 细横条 26 / 爬梯 11 / 爬行 33。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据质量</span><span class="ds-stars">★★★★★ 仿真开箱即用</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>物理对齐极佳</strong>：BeMimic 足底校准审计显示，足底俯仰中位误差仅 <code>-0.65°</code>、横滚 <code>-0.10°</code>，无需二次俯仰补偿即可直接上地形训练。</li>
+                    <li><strong>接触监督完备</strong>：9 部位（双膝/骨盆/双脚/双肘/双手）逐帧法向与段 ID 标注，完美契合 ACP / 接触奖励训练。</li>
+                    <li><strong>切分注意点</strong>：多条动作可能共用同一 <code>terrain_id</code>，划分验证集必须按地形块隔离。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>下载与许可</span><span>Access</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>BotWorld 平台</strong>：Enkeebot BotWorld 资产页下载完整压缩包。</li>
+                    <li><strong>许可状态</strong>：聚合包标注 <code>internal_pending_source_redistribution_clearance</code>，沿用 BONES-SEED / MotionDecode 等上游原许可条款，二次分发需遵循原库协议。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <details class="ds-sample-details">
+              <summary>数据样例 · 动作 NPZ + 9 部位接触 NPZ + 解析地形 YAML</summary>
+              <div class="ds-sample-content">
+                <p class="ds-sample-note">真实样例：<code>motions/precision_stepping/stepping_stones/expanded__posts_62cm_013_upright.npz</code>（178 帧 @ 50 Hz，关联 <code>terrain_id: 2</code>）：</p>
+                <pre class="ds-code"># 1) Motion NPZ (T=178, 23-DoF G1)
+base_pos_w  : (178, 3)  float64  # pelvis xyz (m), Z-up
+base_quat_w : (178, 4)  float64  # unit quaternion wxyz
+joint_pos   : (178, 23) float64  # 23 joints (rad)
+
+# 2) Paired .contacts.npz (B=9: left_knee, right_knee, pelvis, left_foot, right_foot, left_elbow, right_elbow, left_hand, right_hand)
+contact_flag       : (178, 9)    bool
+contact_pos_w      : (178, 9, 3) float32
+contact_normal_w   : (178, 9, 3) float32
+onset_pos_w        : (178, 9, 3) float32
+contact_segment_id : (178, 9)    int32   # -1 when no contact
+
+# 3) Paired terrains/.../terrain_0002.geoms.yaml
+- name: pit_floor
+  type: box
+  pos:  [2.0, 0.0, -0.74]
+  size: [6.0, 2.5, 0.10]   # MuJoCo half-extents (m)
+  quat: [1.0, 0.0, 0.0, 0.0]</pre>
+              </div>
+            </details>
+
+            <div class="ds-card-actions">
+              <div class="tag-list">
+                <span class="tag">863 Clips · 815 Terrains</span>
+                <span class="tag">9-Part Contacts</span>
+                <span class="tag">MuJoCo XML + YAML</span>
+              </div>
+              <div class="ds-link-group">
+                <a class="btn btn-primary" href="https://botworld.enkeebot.com/asset/94201b8e-0cba-4bfb-86d0-95f1a5c3f291" target="_blank" rel="noopener">BotWorld 资产页 ↗</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- 4. PHP Parkour -->
+          <article class="ds-card" id="php-parkour">
+            <div class="ds-card-header">
+              <div class="ds-card-title-group">
+                <h3 class="ds-card-title">4. PHP Parkour Motion Dataset（Perceptive Humanoid Parkour）</h3>
+                <p class="ds-card-subtitle">Amazon FAR / UC Berkeley / Stanford / CMU · RSS 2026 感知跑酷数据集</p>
+              </div>
+              <div class="ds-card-badges">
+                <span class="tag tag-accent">RSS 2026</span>
+                <span class="tag tag-purple">Motion Matching 拼接</span>
+                <span class="tag">50 Hz · Holosoma 格式</span>
+              </div>
+            </div>
+
+            <p class="ds-card-desc">
+              来自 Amazon FAR 开源的 <em>Perceptive Humanoid Parkour: Chaining Dynamic Human Skills via Motion Matching</em>。通过 Motion Matching 将重定向后的原子人类动捕片段无缝拼接为长时程连续跑酷轨迹（含起停、转向、高速冲刺、跨步与 76 cm 高低障碍攀爬），并与随机化障碍盒地形及速度指令（<code>vel_cmd</code>）成对打包，用于特权 Teacher 训练与深度视觉 Student 蒸馏。
+            </p>
+
+            <div class="ds-meta-grid">
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>默认本体</span><span>Embodiment</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>官方本体</strong>：<strong>Unitree G1（29-DoF）</strong>，兼容 Holosoma / Isaac Sim / MuJoCo 管线。</li>
+                    <li><strong>状态维度</strong>：<code>joint_pos</code> 36D（7D 浮动基座 + 29D 关节）、<code>joint_vel</code> 35D、32 个追踪连杆全量位姿与速度，以及 15D <code>vel_cmd</code>。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据量</span><span>Scale</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>本地 5 大场景包</strong>（293 MB 压缩包）：共 <strong>296 条配对轨迹</strong> / <strong>60.41 分钟</strong> @ 50 Hz：
+                      <code>locomotion</code>（100 条 / 23.7 min）、<code>high-step</code>（60 条 / 8.8 min）、<code>low-step</code>（56 条 / 8.6 min）、<code>low-climb-76</code>（40 条 / 10.9 min）、<code>high-climb-76</code>（40 条 / 8.4 min）。</li>
+                    <li><strong>附加资产</strong>：官方 Release 另含 10+ 场景的 Motion Matching 二进制数据库（<code>.bin</code>，支持无限重生成）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据质量</span><span class="ds-stars">★★★★☆ 长时程连贯</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>衔接流畅</strong>：涵盖 <code>stand → walk/run → turn 45°/90° → climb → stand</code> 完整闭环，弥补单段短切片缺乏过渡的问题。</li>
+                    <li><strong>实训注意点</strong>：每个 <code>_terrain.npy</code> 包含多组随机化障碍箱体变体（如 <code>(6, 10, 10)</code> 张量），且不含逐帧接触标签，BeMimic 接入时将其作为 BotWorld 地形库的补充来源（约占 10% 采样权）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>下载与许可</span><span>Access</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>GitHub Releases</strong>：<code>amazon-far/php_parkour</code> Release 直接下载五大 <code>php-motions-*-v1.tar.gz</code> 与 <code>php-motion-matching-database-v1.tar.gz</code>，无需额外申请或 W&amp;B 账号。</li>
+                    <li><strong>论文</strong>：<code>arXiv:2602.15827</code>。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <details class="ds-sample-details">
+              <summary>数据样例 · Holosoma 动作 NPZ + 地形 NPY 结构与下载命令</summary>
+              <div class="ds-sample-content">
+                <p class="ds-sample-note">真实样例对：<code>locomotion/cfg0085_stand_2.0s_run_right_45_2.8s_stand_2.0s_motion.npz</code> + 同名 <code>_terrain.npy</code>（339 帧 ≈ 6.78 s @ 50 Hz）：</p>
+                <pre class="ds-code"># *_motion.npz (Holosoma format, Unitree G1 29-DoF, 32 bodies)
+fps            : (1,)           int64    # [50]
+joint_pos      : (339, 36)      float64  # 7D floating base + 29D joints
+joint_vel      : (339, 35)      float64  # 6D base vel + 29D joint vel
+body_pos_w     : (339, 32, 3)   float64
+body_quat_w    : (339, 32, 4)   float64
+body_lin_vel_w : (339, 32, 3)   float64
+body_ang_vel_w : (339, 32, 3)   float64
+vel_cmd        : (339, 15)      float32  # velocity / transition command
+
+# *_terrain.npy (e.g. high-climb-76/run_forward_0.6s_step0.8s_terrain.npy)
+# shape (num_boxes, num_variants, 10): [pos_xyz(3), quat_xyzw/wxyz(4), size_xyz(3)]
+
+# Direct asset download from GitHub Releases
+git clone https://github.com/amazon-far/php_parkour.git
+# Download php-motions-{locomotion,low-step,high-step,low-climb-76,high-climb-76}-v1.tar.gz from Releases</pre>
+              </div>
+            </details>
+
+            <div class="ds-card-actions">
+              <div class="tag-list">
+                <span class="tag">296 Motion/Terrain Pairs</span>
+                <span class="tag">Unitree G1 29-DoF</span>
+                <span class="tag">Motion Matching</span>
+              </div>
+              <div class="ds-link-group">
+                <a class="btn btn-primary" href="https://github.com/amazon-far/php_parkour" target="_blank" rel="noopener">GitHub 仓库与 Releases ↗</a>
+                <a class="btn" href="https://php-parkour.github.io/" target="_blank" rel="noopener">项目主页 ↗</a>
+                <a class="btn" href="https://arxiv.org/abs/2602.15827" target="_blank" rel="noopener">论文 ↗</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- 5. OmniRetarget -->
+          <article class="ds-card" id="omniretarget">
+            <div class="ds-card-header">
+              <div class="ds-card-title-group">
+                <h3 class="ds-card-title">5. OmniRetarget Dataset（Humanoid Loco-Manipulation &amp; Scene Interaction）</h3>
+                <p class="ds-card-subtitle">omniretarget/OmniRetarget_Dataset · 交互保持轨迹优化数据集（跨运控/移动操作）</p>
+              </div>
+              <div class="ds-card-badges">
+                <span class="tag tag-accent">MIT 开源</span>
+                <span class="tag tag-purple">人-物-地形联合交互</span>
+                <span class="tag">30 Hz</span>
+              </div>
+            </div>
+
+            <p class="ds-card-desc">
+              由 UC Berkeley / CMU / Stanford 等机构推出的 <strong>OmniRetarget</strong> 数据生成引擎产出的高质量轨迹集，基于互动网格（Interaction Mesh）轨迹优化将 OMOMO 与自采光学动捕重定向至人形机器人。核心价值在于严格保留机器人与物体、地形之间的接触与空间拓扑关系，覆盖<strong>搬运箱体（<code>robot-object</code>）、高难地形攀爬（<code>robot-terrain</code>）与搬椅登台联合交互（<code>robot-object-terrain</code>）</strong>三大子集。
+            </p>
+
+            <div class="ds-preview-row">
+              <figure class="ds-preview-fig">
+                <button
+                  type="button"
+                  class="gallery-thumb-btn"
+                  data-lightbox-src="../assets/img/datasets/omniretarget-teaser.jpg"
+                  data-lightbox-caption="OmniRetarget Dataset 演示帧：Unitree G1 借椅子辅助翻越蓝色高台（robot-object-terrain 子集）"
+                  aria-label="放大查看 OmniRetarget 场景帧"
+                >
+                  <img src="../assets/img/datasets/omniretarget-teaser.jpg" alt="OmniRetarget Dataset 机器人借椅子攀爬高台" loading="lazy">
+                </button>
+                <figcaption>实拍渲染帧（提取自官方 <code>teaser.mp4</code>）：Unitree G1 利用椅子作为踏板跃上平台，完整记录机器人 36D 状态与物体 7D 位姿（点击放大）。</figcaption>
+              </figure>
+            </div>
+
+            <div class="ds-meta-grid">
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>默认本体</span><span>Embodiment</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>官方本体</strong>：<strong>Unitree G1（29-DoF）</strong>。</li>
+                    <li><strong>向量布局</strong>：<code>qpos</code> 为 <strong>36D</strong>（无物体：<code>[qw,qx,qy,qz,x,y,z]</code> + 29 关节）或 <strong>43D</strong>（含 7D 物体位姿）。注意：四元数在前、位置在后（与 MuJoCo 常见顺序相反）。</li>
+                    <li><strong>随包资产</strong>：<code>models/</code> 内含 G1、椅子、大箱子及地形的 URDF / SDF / OBJ。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据量</span><span>Scale</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>总规模</strong>：<strong>2,119 条 NPZ</strong> / <strong>4.0 小时</strong> @ <strong>30 Hz</strong>，本地占用 <strong>1.1 GB</strong>（含 zip 与模型资产）。</li>
+                    <li><strong>三子集明细</strong>：<code>robot-object</code> 1,826 条（3.00 h，源于 OMOMO，含旋转/平移数据增强）；<code>robot-terrain</code> 145 条（0.51 h）；<code>robot-object-terrain</code> 148 条（0.48 h）。</li>
+                    <li><strong>BeMimic 接入</strong>：<code>data_g1_v1</code> 接入 893 条（600 object + 148 object-terrain + 145 terrain）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据质量</span><span class="ds-stars">★★★★★ 零穿模低滑步</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>运动学可行性极高</strong>：显式约束防滑步（foot-skating）、防穿模与关节限位，交互接触干净。</li>
+                    <li><strong>使用注意点</strong>：同一原始动作常附带多个几何增广变体（如 <code>_rot_0</code>、<code>_z_scale_0.8</code>），训练采样与评估切分时需注意去重。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>下载与许可</span><span>Access</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>Hugging Face</strong>：<code>omniretarget/OmniRetarget_Dataset</code>（完全公开，支持 <code>git lfs clone</code>）。</li>
+                    <li><strong>许可证</strong>：<strong>MIT License</strong>（极度友好）；内置 <code>visualize.py</code>（Drake + Meshcat 一键回放）。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <details class="ds-sample-details">
+              <summary>数据样例 · 43D qpos 结构与 Python 读取示例</summary>
+              <div class="ds-sample-content">
+                <p class="ds-sample-note">真实样例：<code>robot-object-terrain/Take 2025-09-02 08.48.33 PM_Skeleton 001_joint_positions_f0-2618_chair_2_stage.npz</code>（375 帧 ≈ 12.5 s @ 30 Hz）：</p>
+                <pre class="ds-code"># Clone via Git LFS
+git lfs install
+git clone https://huggingface.co/datasets/omniretarget/OmniRetarget_Dataset
+
+# Load trajectory
+import numpy as np
+with np.load("robot-object-terrain/Take 2025-09-02 ..._chair_2_stage.npz") as z:
+    fps  = float(z["fps"])   # 30.0
+    qpos = z["qpos"]         # shape: (375, 43), float64
+    robot_quat_wxyz = qpos[:, 0:4]
+    robot_pos_xyz   = qpos[:, 4:7]
+    robot_joints_29 = qpos[:, 7:36]
+    obj_quat_pos_7  = qpos[:, 36:43]  # [qw, qx, qy, qz, x, y, z]</pre>
+              </div>
+            </details>
+
+            <div class="ds-card-actions">
+              <div class="tag-list">
+                <span class="tag">MIT License</span>
+                <span class="tag">2,119 Clips · 4.0h</span>
+                <span class="tag">Object + Terrain</span>
+              </div>
+              <div class="ds-link-group">
+                <a class="btn btn-primary" href="https://huggingface.co/datasets/omniretarget/OmniRetarget_Dataset" target="_blank" rel="noopener">Hugging Face 下载 ↗</a>
+                <a class="btn" href="https://omniretarget.github.io/" target="_blank" rel="noopener">项目主页 ↗</a>
+                <a class="btn" href="https://arxiv.org/abs/2509.26633" target="_blank" rel="noopener">论文 ↗</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- 6. 100STYLE -->
+          <article class="ds-card" id="100style">
+            <div class="ds-card-header">
+              <div class="ds-card-title-group">
+                <h3 class="ds-card-title">6. 100STYLE（100 Styles Stylized Locomotion Dataset）</h3>
+                <p class="ds-card-subtitle">Ian Mason, Sebastian Starke &amp; Taku Komura · 经典百种风格化步态动捕库</p>
+              </div>
+              <div class="ds-card-badges">
+                <span class="tag tag-accent">步态多样性</span>
+                <span class="tag tag-status">BeMimic 静立/步态补强</span>
+                <span class="tag">60 Hz BVH</span>
+              </div>
+            </div>
+
+            <p class="ds-card-desc">
+              动作风格迁移与运动控制领域的经典开源光学动捕数据集，涵盖 <strong>100 种鲜明的人类步态风格</strong>（<code>Neutral</code>、<code>Crouched</code>、<code>HighKnees</code>、<code>BigSteps</code>、<code>Drunk</code>、<code>Balance</code>、<code>CrowdAvoidance</code> 等）。每种风格均按固定剧本录制前走（<code>FW</code>）、后退（<code>BW</code>）、侧移（<code>SW</code>）、前跑（<code>FR</code>）、后跑（<code>BR</code>）、侧跑（<code>SR</code>）、原地静立（<code>ID</code>）与过渡段（<code>TR1–TR3</code>），并附精确起止帧切片表 <code>Frame_Cuts.csv</code>。在 BeMimic 中尤其用于<strong>扩充全向步态多样性</strong>及提取经逐窗审计的<strong>高质量双脚稳定静立池（<code>ID</code> clips）</strong>。
+            </p>
+
+            <div class="ds-preview-row">
+              <figure class="ds-preview-fig ds-preview-wide">
+                <button
+                  type="button"
+                  class="gallery-thumb-btn"
+                  data-lightbox-src="../assets/img/datasets/100style-x2-audit.jpg"
+                  data-lightbox-caption="100STYLE Neutral_FW 重定向至灵犀 X2 Ultra（31-DoF @ 50 Hz）后的逐帧着地与足底俯仰审计图"
+                  aria-label="放大查看 100STYLE X2 重定向审计图"
+                >
+                  <img src="../assets/img/datasets/100style-x2-audit.jpg" alt="100STYLE 重定向至灵犀 X2 审计渲染图" loading="lazy">
+                </button>
+                <figcaption>BeMimic 实训审计图（<code>s100_Neutral_FW_c00_audit</code>）：100STYLE BVH 重定向至灵犀 X2 后的步态序列与双足高度/俯仰核验（点击放大）。</figcaption>
+              </figure>
+            </div>
+
+            <div class="ds-meta-grid">
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>默认本体</span><span>Embodiment</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>原始骨架</strong>：<strong>人体光学动捕骨架（BVH）</strong>，根骨骼 <code>Hips</code>，28 关节层级（含 4 节脊柱 <code>Chest–Chest4</code>、<code>Collar</code>、肩肘腕与下肢）。</li>
+                    <li><strong>BeMimic 接入</strong>：经 GMR/IK 重定向至 <strong>灵犀 X2 Ultra（31-DoF @ 50 Hz）</strong>，共生成 <strong>407 条切片</strong>（<code>100style_x2</code>）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据量</span><span>Scale</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>官方全量</strong>：100 种风格 × 约 8 种步态模式，总计约 400 万帧（@ 60 Hz）。</li>
+                    <li><strong>本地精选</strong>：<strong>426 MB</strong>，106 个原始 <code>.bvh</code>（633,796 帧 / <strong>2.93 小时</strong> @ 60 Hz）+ <code>Dataset_List.csv</code> + <code>Frame_Cuts.csv</code>。</li>
+                    <li><strong>BeMimic 实训</strong>：<code>x2_v4_1</code> / <code>x2_v5</code> 切分入库 <strong>407 条切片（67.8 分钟）</strong>。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据质量</span><span class="ds-stars">★★★★☆ 规范可控</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>结构极规范</strong>：同一受试者录制，附 <code>Frame_Cuts.csv</code> 明确剔除首尾校准帧，且标注是否对称（Symmetric）与随机性（Stochastic）。</li>
+                    <li><strong>重定向实测指标</strong>：BeMimic X2 重定向报告显示足底俯仰中位 <code>0.07°</code>、最小离地高 <code>-3.04 mm</code>、骨盆跳变中位 <code>7.52 mm</code>，平地步态非常干净。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>下载与许可</span><span>Access</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>官方项目页</strong>：<code>ianxmason.com/100style</code>（提供 Zenodo 完整归档与 Google Drive 纯 BVH 归档）。</li>
+                    <li><strong>社区重定向</strong>：另见 <code>orangeduck/100style-retarget</code>（FBX / 蒙皮骨骼版本）。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <details class="ds-sample-details">
+              <summary>数据样例 · BVH 骨架头与 Frame_Cuts.csv 切片标注</summary>
+              <div class="ds-sample-content">
+                <p class="ds-sample-note">真实样例：<code>bvh/ArmsBySide_FW.bvh</code>（4,530 帧 @ 60 Hz）及 <code>Frame_Cuts.csv</code> 切片区间：</p>
+                <pre class="ds-code"># 1) bvh/ArmsBySide_BR.bvh skeleton &amp; timing header
+HIERARCHY
+ROOT Hips
+  JOINT Chest -&gt; Chest2 -&gt; Chest3 -&gt; Chest4 -&gt; Neck -&gt; Head
+  JOINT RightCollar -&gt; RightShoulder -&gt; RightElbow -&gt; RightWrist
+  ...
+MOTION
+Frames: 4530
+Frame Time: 0.016667   # 60 Hz
+
+# 2) Frame_Cuts.csv (effective frame ranges per locomotion mode)
+STYLE_NAME,BR_START,BR_STOP,BW_START,BW_STOP,FR_START,FR_STOP,FW_START,FW_STOP,ID_START,ID_STOP,...
+Aeroplane,318,5593,324,9121,299,4428,351,7411,443,1313,...
+Angry,440,3102,535,4538,443,3013,569,4407,587,1374,...</pre>
+              </div>
+            </details>
+
+            <div class="ds-card-actions">
+              <div class="tag-list">
+                <span class="tag">100 Styles</span>
+                <span class="tag">60 Hz BVH</span>
+                <span class="tag">Gait &amp; Stand Pool</span>
+              </div>
+              <div class="ds-link-group">
+                <a class="btn btn-primary" href="https://www.ianxmason.com/100style/" target="_blank" rel="noopener">100STYLE 官方下载页 ↗</a>
+                <a class="btn" href="https://github.com/orangeduck/100style-retarget" target="_blank" rel="noopener">社区重定向仓库 ↗</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- 7. LAFAN1 -->
+          <article class="ds-card" id="lafan1">
+            <div class="ds-card-header">
+              <div class="ds-card-title-group">
+                <h3 class="ds-card-title">7. LAFAN1 Retargeting Dataset（Ubisoft La Forge → Unitree G1）</h3>
+                <p class="ds-card-subtitle">lvhaidong/LAFAN1_Retargeting_Dataset · 人形运控最经典基准动捕集</p>
+              </div>
+              <div class="ds-card-badges">
+                <span class="tag tag-accent">业界黄金基准</span>
+                <span class="tag tag-status">BeMimic &amp; WamMimic 共用</span>
+                <span class="tag">30 Hz → 50 Hz</span>
+              </div>
+            </div>
+
+            <p class="ds-card-desc">
+              Ubisoft La Forge 开源的经典高质量光学动捕数据集 LAFAN1（包含 <code>dance1/2</code>、<code>walk1–4</code>、<code>run1–2</code>、<code>sprint1</code>、<code>jumps1</code>、<code>fallAndGetUp1–3</code>、<code>fight1</code> 等），配合社区广泛采用的 Unitree G1 29-DoF 重定向版本（<code>lvhaidong/LAFAN1_Retargeting_Dataset</code>）。几乎所有主流人形模仿学习论文（BeyondMimic、ASAP、OmniH2O、SuperMimic 等）均将其作为核心对照基准；在 BeMimic 中更是提供了核心的摔倒起身恢复（<code>fallAndGetUp</code>）与长序列舞蹈评测样本。
+            </p>
+
+            <div class="ds-preview-row">
+              <figure class="ds-preview-fig ds-preview-wide">
+                <button
+                  type="button"
+                  class="gallery-thumb-btn"
+                  data-lightbox-src="../assets/img/datasets/lafan1-x2-audit.jpg"
+                  data-lightbox-caption="LAFAN1 walk1 经过足底俯仰校准并重定向至灵犀 X2 Ultra 后的着地审计图"
+                  aria-label="放大查看 LAFAN1 X2 足底校准审计图"
+                >
+                  <img src="../assets/img/datasets/lafan1-x2-audit.jpg" alt="LAFAN1 walk1 灵犀 X2 足底着地审计图" loading="lazy">
+                </button>
+                <figcaption>BeMimic 实训审计图（<code>walk1_heelstrike_audit</code>）：对 LAFAN1 重定向轨迹完成足跟触地与足底俯仰归零（3.67° → 0.0°）后的可视化核验（点击放大）。</figcaption>
+              </figure>
+            </div>
+
+            <div class="ds-meta-grid">
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>默认本体</span><span>Embodiment</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>社区重定向版</strong>：<strong>Unitree G1（29-DoF）</strong>，无表头 36 列 CSV（<code>x,y,z,qx,qy,qz,qw</code> + 29 关节角）。</li>
+                    <li><strong>Ubisoft 原版</strong>：22 关节人体光学动捕 <code>.bvh</code>（30 Hz）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据量</span><span>Scale</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>Ubisoft 原版</strong>：77 条长序列，约 496,672 帧（<strong>4.6 小时</strong> @ 30 Hz），5 名演员。</li>
+                    <li><strong>本地 G1 重定向</strong>：<strong>40 条精选长序列</strong>（如 <code>dance1_subject1</code> 6,824 帧 @ 50 Hz），累计 <strong>2.5 小时</strong>；另派生 39 条中性躺姿起身恢复切片（<code>base_neutral_recovery</code>）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据质量</span><span class="ds-stars">★★★★☆ 经典但需注意细节</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>长时程无剪辑</strong>：单条常达 2–4 分钟，动作自然连贯，非常适合作为跨本体追踪与生存率（Survival）标尺。</li>
+                    <li><strong>实训排坑</strong>：G1 CSV 无表头且四元数为 <code>xyzw</code>（与 MuJoCo 的 <code>wxyz</code> 相反！）；原始 30 Hz 上采样至 50 Hz 建议用 SLERP + 样条平滑，且重定向后常存在 ~3.5° 足底前倾，校准后步态显著改善。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>下载与许可</span><span>Access</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>G1 重定向版</strong>：Hugging Face <code>lvhaidong/LAFAN1_Retargeting_Dataset</code>（开源直下，同时含 H1 / H1-2 版本）。</li>
+                    <li><strong>原始 BVH</strong>：GitHub <code>ubisoft/ubisoft-laforge-animation-dataset</code>（非商业研究许可）。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <details class="ds-sample-details">
+              <summary>数据样例 · 无表头 36 列 G1 CSV 格式（注意 xyzw 四元数）</summary>
+              <div class="ds-sample-content">
+                <p class="ds-sample-note">真实样例：<code>lafan1_g1/dance2_subject1.csv</code>（6,771 行 × 36 列，无表头）：</p>
+                <pre class="ds-code"># Columns (no header, 36 floats per row):
+# [0:3]  root_pos (x, y, z in meters)
+# [3:7]  root_quat (qx, qy, qz, qw)  &lt;-- NOTE: xyzw order, convert to wxyz for MuJoCo!
+# [7:36] 29-DoF Unitree G1 joint positions (rad)
+
+# Row 0 of dance2_subject1.csv:
+0.000131,-0.000101,0.799877, 0.004652,0.006535,-0.037703,0.999257, 0.000996,0.099242,0.242348,...
+
+# Quick download via huggingface_hub
+huggingface-cli download lvhaidong/LAFAN1_Retargeting_Dataset --repo-type dataset --include "g1/*.csv" --local-dir ./lafan1_g1</pre>
+              </div>
+            </details>
+
+            <div class="ds-card-actions">
+              <div class="tag-list">
+                <span class="tag">40 G1 Clips · 2.5h</span>
+                <span class="tag">Standard Benchmark</span>
+                <span class="tag">Dance / Walk / GetUp</span>
+              </div>
+              <div class="ds-link-group">
+                <a class="btn btn-primary" href="https://huggingface.co/datasets/lvhaidong/LAFAN1_Retargeting_Dataset" target="_blank" rel="noopener">G1 重定向版 (HF) ↗</a>
+                <a class="btn" href="https://github.com/ubisoft/ubisoft-laforge-animation-dataset" target="_blank" rel="noopener">Ubisoft 原始 BVH ↗</a>
+              </div>
+            </div>
+          </article>
+
+        </div>
+
+        <!-- Engineering Summary Box for BeMimic -->
+        <div class="ds-recipe-box">
+          <h3>BeMimic 运控实训融合配方与数据清洗经验（灵犀 X2 Ultra 31-DoF · 50 Hz）</h3>
+          <p>
+            当前 <code>BeMimic</code> 的统一训练库（<code>x2_v5</code>）由 <strong>3,387 条平地动捕切片</strong>（合计 <strong>22.9 小时</strong>）+ <strong>配对地形银行</strong>（BotWorld 863 条 + PHP 296 条）组成，所有数据统一清洗至 50 Hz、31-DoF、14 追踪连杆口径。实践中最关键的三条数据工程经验：
+          </p>
+          <ul>
+            <li><strong>足底俯仰与离地校准</strong>：平地 2,429 条步态重定向后普遍存在中位 <code>3.67°</code> 足底前倾，通过离线几何校准归零（<code>0.0°</code>）并补入 320 条经审计静立切片，实机站立与走姿稳定度显著提升。</li>
+            <li><strong>起身动作限位钉死筛查</strong>：<code>MotionDecode</code> 等极限起身数据直接重定向易出现腰/膝关节长时间顶死限位（<code>limit_pinned</code>），Stage 0 清洗据此过滤了 171 条超限切片并控制初始穿地 &lt; 0.61 mm。</li>
+            <li><strong>按动作家族与地形块严防泄漏</strong>：对 BONES-SEED 镜像变体按动作前缀聚类、对 BotWorld / PHP 按 <code>terrain_id</code> 隔离，确保 train / val / test 零共享地形块。</li>
+          </ul>
+        </div>
+      </section>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 2: 操控数据（MANIPULATION & LOCO-MANIPULATION）                 -->
+    <!-- ================================================================== -->
+    <section
+      class="ds-panel"
+      id="panel-manipulation"
+      role="tabpanel"
+      aria-labelledby="tab-manipulation"
+    >
+      <div class="ds-jump-bar" aria-label="操控数据快速跳转">
+        <span class="ds-jump-label">快速跳转：</span>
+        <a class="ds-jump-pill" href="#hiw-500">HIW-500</a>
+        <a class="ds-jump-pill" href="#unifolm-wbt">UnifoLM-WBT</a>
+        <a class="ds-jump-pill" href="#locomanilab">LocoManiLab</a>
+        <a class="ds-jump-pill" href="#openhlm">OpenHLM</a>
+        <a class="ds-jump-pill" href="#oakink2">OakInk-v2</a>
+        <a class="ds-jump-pill" href="#egowalk">EgoWalk</a>
+      </div>
+
+      <!-- Overview Table -->
+      <section class="section" style="padding-top: 28px;">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">操控与移动操作数据总览（Loco-Manipulation &amp; VLA）</h2>
+            <p class="section-subtitle">围绕人形双臂全身遥操、零售/家居长时程移动操作、灵巧手-物交互与第一视角导航整理（均已在本机 <code>wammimic</code> 数据管道实测接入，后续将持续补充更多经典桌面操控数据集）。</p>
+          </div>
+        </div>
+
+        <div class="ds-table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>数据集</th>
+                <th>核心任务 / 场景</th>
+                <th>默认本体</th>
+                <th>帧率与格式</th>
+                <th>数据量（官方 / 本地子集）</th>
+                <th>质量与模态特点</th>
+                <th>下载</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <a class="ds-table-name" href="#hiw-500">HIW-500</a>
+                  <span class="ds-table-sub">BitRobot/HIW-500-LeRobot</span>
+                </td>
+                <td>真实家庭长时程移动操作（整理房间、摆桌、补货冰箱、洗衣等 11 类）</td>
+                <td>Unitree G1 (29-DoF)<br><span class="ds-table-sub">全身遥操 + 23D WBC</span></td>
+                <td><code>30 Hz</code><br>LeRobot <code>v3.0</code></td>
+                <td>官方 500+ h / 23.7K 条<br><span class="ds-table-sub">本地 90 GB / 2,250 条（29.3 h）</span></td>
+                <td><span class="ds-stars">★★★★★</span><br><span class="ds-table-sub">12 真实家庭，含子任务事件语言标注</span></td>
+                <td><a href="https://huggingface.co/datasets/BitRobot/HIW-500-LeRobot" target="_blank" rel="noopener">HF ↗</a></td>
+              </tr>
+              <tr>
+                <td>
+                  <a class="ds-table-name" href="#unifolm-wbt">UnifoLM-WBT &amp; Retail</a>
+                  <span class="ds-table-sub">unitreerobotics</span>
+                </td>
+                <td>家居家务（6 任务）+ 商超零售理货/分拣/入柜（20 任务）</td>
+                <td>Unitree G1 + 灵巧手<br><span class="ds-table-sub">BrainCo / Inspire Hand</span></td>
+                <td><code>30 Hz</code><br>LeRobot <code>v3.0</code></td>
+                <td>本地 26 任务 / <strong>143 GB</strong><br><span class="ds-table-sub">6,528 条轨迹（74.0 小时）</span></td>
+                <td><span class="ds-stars">★★★★★</span><br><span class="ds-table-sub">4–6 路相机 + 完整全身/末端/6D 手指</span></td>
+                <td><a href="https://huggingface.co/unitreerobotics" target="_blank" rel="noopener">HF ↗</a></td>
+              </tr>
+              <tr>
+                <td>
+                  <a class="ds-table-name" href="#locomanilab">LocoManiLab</a>
+                  <span class="ds-table-sub">GammaRobotics/LocoManiLab</span>
+                </td>
+                <td>仿真与真机人形移动操作基准（跨控制器 / Real2Sim / 复合长任务）</td>
+                <td>Unitree G1 + SONIC<br><span class="ds-table-sub">43D 状态 + 64D Token</span></td>
+                <td><code>50 Hz</code><br>LeRobot <code>v2.1</code></td>
+                <td>官方 33 GB（350 子集）<br><span class="ds-table-sub">19,116 条 / 13.16M 帧</span></td>
+                <td><span class="ds-stars">★★★★☆</span><br><span class="ds-table-sub">含 VR 3 点、SMPL 姿态与预训权重</span></td>
+                <td><a href="https://huggingface.co/datasets/GammaRobotics/LocoManiLab" target="_blank" rel="noopener">HF ↗</a></td>
+              </tr>
+              <tr>
+                <td>
+                  <a class="ds-table-name" href="#openhlm">OpenHLM</a>
+                  <span class="ds-table-sub">g1_HLM-12_full_teleop</span>
+                </td>
+                <td>12 项人形全身移动操作（走近桌面抓放、扔垃圾、上下层换物等）</td>
+                <td>Unitree G1<br><span class="ds-table-sub">34D 全身状态/动作</span></td>
+                <td><code>30 Hz</code><br>LeRobot <code>v2.1</code></td>
+                <td>480 条 / 522K 帧<br><span class="ds-table-sub">19 GB / 4.83 小时</span></td>
+                <td><span class="ds-stars">★★★★☆</span><br><span class="ds-table-sub">干净整洁，OpenPI/VLA 直接可训</span></td>
+                <td><a href="https://huggingface.co/datasets/OpenHLM/OpenHLM-data" target="_blank" rel="noopener">HF ↗</a></td>
+              </tr>
+              <tr>
+                <td>
+                  <a class="ds-table-name" href="#oakink2">OakInk-v2</a>
+                  <span class="ds-table-sub">kelvin34501/OakInk-v2</span>
+                </td>
+                <td>复杂双手灵巧操作、工具使用、可供性（Affordance）与动作原语</td>
+                <td>人类双手 MANO + 物体<br><span class="ds-table-sub">3D 手物网格与位姿</span></td>
+                <td>多视角同步<br><code>.pkl</code> + <code>.tar</code></td>
+                <td>官方百万级帧<br><span class="ds-table-sub">本地精选标注/物体 9.3 GB</span></td>
+                <td><span class="ds-stars">★★★★★</span><br><span class="ds-table-sub">手物可供性与操作程序标注极细</span></td>
+                <td><a href="https://huggingface.co/datasets/kelvin34501/OakInk-v2" target="_blank" rel="noopener">HF ↗</a></td>
+              </tr>
+              <tr>
+                <td>
+                  <a class="ds-table-name" href="#egowalk">EgoWalk</a>
+                  <span class="ds-table-sub">EgoWalk/trajectories</span>
+                </td>
+                <td>户外/室内第一视角自然行走轨迹与自然语言目标框导航</td>
+                <td>第一视角相机 / 人形高度<br><span class="ds-table-sub">1.25–1.34 m 视高</span></td>
+                <td>RGB + 轨迹<br><code>.parquet</code> + 视频</td>
+                <td>本地 24 GB<br><span class="ds-table-sub">239 条轨迹 + 双套语言标注</span></td>
+                <td><span class="ds-stars">★★★★☆</span><br><span class="ds-table-sub">含相机内参、视高与端到端语言指令</span></td>
+                <td><a href="https://huggingface.co/datasets/EgoWalk/raw-recordings" target="_blank" rel="noopener">HF ↗</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Manipulation Detailed Cards -->
+      <section class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">操控数据集逐项详拆</h2>
+            <p class="section-subtitle">覆盖真实家庭全身遥操、商超灵巧手作业、仿真-真机基准与人手交互先验；如需含箱体/椅子的运动学全身交互轨迹，也可联动查阅运控 Tab 中的 <a href="#omniretarget" data-jump-tab="locomotion">OmniRetarget</a>。</p>
+          </div>
+        </div>
+
+        <div class="ds-card-list">
+
+          <!-- M1. HIW-500 -->
+          <article class="ds-card" id="hiw-500">
+            <div class="ds-card-header">
+              <div class="ds-card-title-group">
+                <h3 class="ds-card-title">1. HIW-500（Humanoids In-the-Wild Dataset）</h3>
+                <p class="ds-card-subtitle">BitRobot/HIW-500-LeRobot · 500 小时真实家庭野外人形移动操作数据集</p>
+              </div>
+              <div class="ds-card-badges">
+                <span class="tag tag-accent">CC-BY-4.0</span>
+                <span class="tag tag-status">真实家庭 In-the-Wild</span>
+                <span class="tag">LeRobot v3.0 · 30 Hz</span>
+              </div>
+            </div>
+
+            <p class="ds-card-desc">
+              采集自 <strong>12 个真实家庭环境</strong>的大规模开源人形移动操作数据集，覆盖摆桌（<code>setting the table</code>）、房间整理（<code>clean up the room</code>）、厨房归置（<code>kitchen organization</code>）、冰箱补货（<code>restocking fridge</code>）、挂衣架、搭儿童桌等 <strong>11 大类真实家务长时程任务</strong>，不仅包含持续性任务指令（<code>language_persistent</code>），还配有 161 类细粒度子任务事件标注（<code>language_events</code>）。
+            </p>
+
+            <div class="ds-meta-grid">
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>默认本体</span><span>Embodiment</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>本体</strong>：<strong>Unitree G1（29-DoF）</strong>。</li>
+                    <li><strong>状态与动作</strong>：<code>observation.state</code>（29D 全身状态）、<code>observation.state.wbc</code>（23D 运控接口）、<code>action</code>（23D）。</li>
+                    <li><strong>视觉</strong>：头部宽视角（480×1280 AV1）+ 左右腕部双相机（480×640）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据量</span><span>Scale</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>官方全量</strong>：<strong>500+ 小时</strong> / ~23,700 条轨迹 / ~4,000 万帧 @ 30 Hz。</li>
+                    <li><strong>本地 100G 精选子集</strong>：<strong>90 GB</strong>（597 文件），涵盖全部 11 任务、<strong>2,250 条轨迹</strong> / 3,165,193 帧（<strong>29.3 小时</strong>）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据质量</span><span class="ds-stars">★★★★★ 真实杂乱场景</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>泛化价值极高</strong>：真实光照变化、杂乱家居背景与非结构化物体摆放，直接面向真机 VLA / WAM 预训练。</li>
+                    <li><strong>工程注意点</strong>：视频为 AV1 编码（PyAV 解码），大规模读取建议提前抽帧或开启硬件解码加速。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>下载与许可</span><span>Access</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>Hugging Face</strong>：<code>BitRobot/HIW-500-LeRobot</code>（LeRobot v3.0，另提供原始 ROS/MCAP 版 <code>BitRobot/HIW-500</code>）。</li>
+                    <li><strong>许可证</strong>：<strong>CC-BY-4.0</strong>（完全开放）。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <details class="ds-sample-details">
+              <summary>数据样例 · LeRobot v3.0 特征定义与任务列表</summary>
+              <div class="ds-sample-content">
+                <pre class="ds-code"># meta/info.json (codebase_version: v3.0, fps: 30, robot_type: unitree_g1)
+observation.images.head        : video [480, 1280, 3] (av1)
+observation.images.left_wrist  : video [480, 640, 3]  (av1)
+observation.images.right_wrist : video [480, 640, 3]  (av1)
+observation.state              : float32 [29]
+observation.state.wbc          : float32 [23]
+action                         : float32 [23]
+language_persistent            : language [1]   # high-level task prompt
+language_events                : language [1]   # fine-grained subtask event
+
+# Sample tasks: "clean up the room", "kitchen organization", "restocking fridge", "hang keys on a hook"</pre>
+              </div>
+            </details>
+
+            <div class="ds-card-actions">
+              <div class="tag-list">
+                <span class="tag">CC-BY-4.0</span>
+                <span class="tag">500+ Hours</span>
+                <span class="tag">12 Real Homes</span>
+              </div>
+              <div class="ds-link-group">
+                <a class="btn btn-primary" href="https://huggingface.co/datasets/BitRobot/HIW-500-LeRobot" target="_blank" rel="noopener">Hugging Face (LeRobot) ↗</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- M2. UnifoLM-WBT -->
+          <article class="ds-card" id="unifolm-wbt">
+            <div class="ds-card-header">
+              <div class="ds-card-title-group">
+                <h3 class="ds-card-title">2. UnifoLM-WBT &amp; Retail（Unitree G1 全身遥操与零售数据集）</h3>
+                <p class="ds-card-subtitle">unitreerobotics/G1_WBT_{Brainco,Inspire}_* · 宇树官方全身多指灵巧手遥操集</p>
+              </div>
+              <div class="ds-card-badges">
+                <span class="tag tag-accent">Apache-2.0</span>
+                <span class="tag tag-purple">BrainCo / Inspire 灵巧手</span>
+                <span class="tag">LeRobot v3.0 · 30 Hz</span>
+              </div>
+            </div>
+
+            <p class="ds-card-desc">
+              宇树科技（Unitree Robotics）为 <strong>UnifoLM</strong> 生态开源的超大规模真机全身遥操作（Whole-Body Teleoperation）数据集系列，按任务拆分托管于 Hugging Face。涵盖<strong>家居场景</strong>（洗衣篮入洗衣机、捡靠垫、整理拖鞋、收碗碟进洗碗机等 6 任务）与<strong>商超零售场景</strong>（货架整理、水果分拣、饮料/药品/蔬菜抓取、饮料入冰柜、料箱零件分拣等 20 任务），状态字段极为详尽。
+            </p>
+
+            <div class="ds-meta-grid">
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>默认本体</span><span>Embodiment</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>本体组合</strong>：<strong>Unitree G1 + BrainCo Hand</strong>（<code>unitree_g1_brainco</code>）及 <strong>Unitree G1 + Inspire Hand</strong>（<code>unitree_g1_inspire</code>）双灵巧手配置。</li>
+                    <li><strong>多路视觉</strong>：头部双目（<code>head_stereo_left/right</code>）+ 双腕部 RGB（零售版另含双腕部红外 IR 相机），均为 480×640 @ 30 Hz AV1。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据量</span><span>Scale</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>本地家居包（6 任务）</strong>：<strong>40 GB</strong>，<strong>1,929 条轨迹</strong> / 2,604,311 帧（<strong>24.11 小时</strong> @ 30 Hz）。</li>
+                    <li><strong>本地零售包（20 任务）</strong>：<strong>103 GB</strong>，<strong>4,599 条轨迹</strong> / 5,386,525 帧（<strong>49.88 小时</strong> @ 30 Hz）。</li>
+                    <li><strong>合计落地</strong>：<strong>143 GB / 6,528 条 / 74.0 小时</strong>（官方宇树 HF 组织下仍在持续扩充）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据质量</span><span class="ds-stars">★★★★★ 字段极其完备</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>信息密度最高</strong>：同时保存全身关节（下肢 15D / 双臂各 7D / 腰 3D）、12D 灵巧手状态与指令、基座/躯干/D435/双末端 6D 位姿（双坐标系）及 <code>recomputed_ee_valid</code> 有效性标志。</li>
+                    <li><strong>跨任务复用强</strong>：既有 <code>base_command (4D)</code> 也有全关节目标，既可用于上层 VLA 也可用于全身模仿学习。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>下载与许可</span><span>Access</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>Hugging Face</strong>：宇树官方组织 <code>huggingface.co/unitreerobotics</code> 下搜索 <code>UnifoLM-WBT-Dataset</code> / <code>G1_WBT_Brainco_*</code> / <code>G1_WBT_Inspire_*</code>。</li>
+                    <li><strong>许可证</strong>：<strong>Apache-2.0</strong>（商用友好）。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <details class="ds-sample-details">
+              <summary>数据样例 · 46 维多模态 LeRobot v3.0 观测与动作字段</summary>
+              <div class="ds-sample-content">
+                <p class="ds-sample-note">真实样例任务：<code>G1_WBT_Brainco_Laundry_Basket_Washer</code>（300 episodes / 679,803 frames @ 30 Hz）：</p>
+                <pre class="ds-code"># Video streams (480x640x3, 30 fps, AV1)
+observation.images.{head_stereo_left, head_stereo_right, wrist_left, wrist_right}
+# Retail subset also includes: wrist_left_ir, wrist_right_ir
+
+# Proprioception &amp; End-Effector States
+observation.state.lower_body                : float32 [15]
+observation.state.{left_arm, right_arm}     : float32 [7]
+observation.state.hand_state                : float32 [12]  # BrainCo / Inspire dexterous hands
+observation.state.{left,right}_ee_pose_gripper_base  : float32 [6]
+observation.state.{left,right}_ee_pose_gripper_torso : float32 [6]
+observation.state.state_base_pose           : float32 [7]
+observation.state.recomputed_ee_valid       : int8    [1]
+
+# Actions
+action.{lower_body[15], left_arm[7], right_arm[7], hand_cmd[12], base_command[4], waist_action_joint[3]}</pre>
+              </div>
+            </details>
+
+            <div class="ds-card-actions">
+              <div class="tag-list">
+                <span class="tag">Apache-2.0</span>
+                <span class="tag">26 Tasks · 74h Local</span>
+                <span class="tag">Dexterous Hands</span>
+              </div>
+              <div class="ds-link-group">
+                <a class="btn btn-primary" href="https://huggingface.co/unitreerobotics" target="_blank" rel="noopener">Unitree HF 组织主页 ↗</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- M3. LocoManiLab -->
+          <article class="ds-card" id="locomanilab">
+            <div class="ds-card-header">
+              <div class="ds-card-title-group">
+                <h3 class="ds-card-title">3. LocoManiLab Benchmark Dataset</h3>
+                <p class="ds-card-subtitle">GammaRobotics/LocoManiLab · 人形移动操作评测基准与多控制器数据集</p>
+              </div>
+              <div class="ds-card-badges">
+                <span class="tag tag-accent">MIT 开源</span>
+                <span class="tag tag-purple">Sim + Real + Real2Sim</span>
+                <span class="tag">LeRobot v2.1 · 50 Hz</span>
+              </div>
+            </div>
+
+            <p class="ds-card-desc">
+              围绕 <strong>Unitree G1 + SONIC 全身控制器</strong>构建的人形移动操作策略研究基准（涵盖 <code>main</code>、<code>data_generation</code>、<code>multi_controller</code>、<code>real</code> 与 <code>real2sim</code> 五大板块）。除常规状态与第一视角视频外，同步保存了 <strong>64D 运动 Token（<code>action.motion_token</code>）、VR 三点位姿、SMPL 关节/姿态以及规划器指令</strong>，非常适合做上下层分层控制（VLA/WAM + WBC）与多模型对比（仓库自带 GR00T N1.7、DM0.5、XR-1 微调权重）。
+            </p>
+
+            <div class="ds-meta-grid">
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>默认本体</span><span>Embodiment</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>本体</strong>：<strong>Unitree G1（<code>G1FloatingBody</code> + SONIC WBC）</strong>，43D 状态与 WBC 动作，14D 双末端状态，以及 7D+7D 双手关节。</li>
+                    <li><strong>人体接口</strong>：内含 <code>teleop.vr_3pt_position (9D)</code>、<code>vr_3pt_orientation (12D)</code> 与 <code>smpl_pose (63D)</code>。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据量</span><span>Scale</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>官方 dataset/ 全量</strong>：<strong>31–33 GB</strong>（本地已完整下载，40,312 文件），包含 <strong>350 个任务子目录</strong>、<strong>19,116 条轨迹</strong>、<strong>13,164,326 帧</strong> @ 50 Hz（约 73 小时）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据质量</span><span class="ds-stars">★★★★☆ 基准配套齐全</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>评测友好</strong>：同时覆盖 MuJoCo 仿真、Real2Sim 与真机多控制器对照，适合验证跨控制器迁移与复合长任务。</li>
+                    <li><strong>视觉注意点</strong>：部分仿真子集第一视角分辨率为 <code>240×320</code>，偏轻量快速迭代定位。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>下载与许可</span><span>Access</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>Hugging Face</strong>：<code>GammaRobotics/LocoManiLab</code>（数据、仿真资产与预训权重一体化托管）。</li>
+                    <li><strong>代码仓库</strong>：<code>Gamma-Robot/LocoManiLab</code>，<strong>MIT License</strong>。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <details class="ds-sample-details">
+              <summary>数据样例 · 50 Hz LeRobot v2.1 字段（含 Motion Token 与 VR/SMPL 信号）</summary>
+              <div class="ds-sample-content">
+                <pre class="ds-code"># Sample: dataset/data_generation/kimodo/composite/IThorBathroomNavigateToBathingAreaAndCloseShowerDoor_scene418
+observation.images.ego_view : video   [240, 320, 3] @ 50 Hz
+observation.state           : float64 [43]
+observation.eef_state       : float64 [14]
+action.wbc                  : float64 [43]
+action.motion_token         : float64 [64]   # latent motion token for SONIC / WBC
+teleop.vr_3pt_position      : float32 [9]    # head + left/right wrist 3pt
+teleop.smpl_joints          : float32 [72]
+teleop.smpl_pose            : float32 [63]</pre>
+              </div>
+            </details>
+
+            <div class="ds-card-actions">
+              <div class="tag-list">
+                <span class="tag">MIT License</span>
+                <span class="tag">19K Episodes</span>
+                <span class="tag">SONIC WBC + VR/SMPL</span>
+              </div>
+              <div class="ds-link-group">
+                <a class="btn btn-primary" href="https://huggingface.co/datasets/GammaRobotics/LocoManiLab" target="_blank" rel="noopener">Hugging Face 下载 ↗</a>
+                <a class="btn" href="https://github.com/Gamma-Robot/LocoManiLab" target="_blank" rel="noopener">GitHub 代码 ↗</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- M4. OpenHLM -->
+          <article class="ds-card" id="openhlm">
+            <div class="ds-card-header">
+              <div class="ds-card-title-group">
+                <h3 class="ds-card-title">4. OpenHLM（Open Humanoid Loco-Manipulation · g1_HLM-12）</h3>
+                <p class="ds-card-subtitle">OpenHLM/OpenHLM-data · 12 项全身遥操原生人形 VLA 数据集</p>
+              </div>
+              <div class="ds-card-badges">
+                <span class="tag tag-accent">原生全身 VLA</span>
+                <span class="tag tag-status">WamMimic 实测接入</span>
+                <span class="tag">LeRobot v2.1 · 30 Hz</span>
+              </div>
+            </div>
+
+            <p class="ds-card-desc">
+              开源人形移动操作项目 <strong>OpenHLM</strong> 发布的 12 任务全身遥操数据集（<code>g1_HLM-12_full_teleop</code>），面向端到端全身原生 VLA 模型（兼容 OpenPI 等框架）的配方验证。每条轨迹均包含“走向目标 → 精确抓取/放置/投递 → 转身走回”完整移动操作闭环，任务指令清晰统一。
+            </p>
+
+            <div class="ds-meta-grid">
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>默认本体</span><span>Embodiment</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>本体</strong>：<strong>Unitree G1</strong>。</li>
+                    <li><strong>接口简洁</strong>：<code>state</code> 34D、<code>actions</code> 34D，搭配头部左目 + 左右腕部三路 <code>224×224</code> 图像。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据量</span><span>Scale</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>本地完整包</strong>：<strong>19 GB</strong>，<strong>12 项移动操作任务</strong>、<strong>480 条轨迹</strong>（每任务约 40 条）、<strong>522,181 帧</strong>（<strong>4.83 小时</strong> @ 30 Hz）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据质量</span><span class="ds-stars">★★★★☆ 轻量干净好上手</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>开箱即训</strong>：LeRobot v2.1 规范单 chunk 打包，分辨率已统一为 <code>224×224</code>，极适合作为人形移动操作 VLA / WAM 快速消融与冒烟验证基准。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>下载与许可</span><span>Access</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>Hugging Face</strong>：<code>OpenHLM/OpenHLM-data</code>（数据集）与 <code>OpenHLM/OpenHLM-ckpts</code>（模型权重）。</li>
+                    <li><strong>代码仓库</strong>：<code>OpenHLM-project/OpenHLM</code>。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <details class="ds-sample-details">
+              <summary>数据样例 · 34D 特征结构与真实任务自然语言指令</summary>
+              <div class="ds-sample-content">
+                <pre class="ds-code"># meta/info.json (LeRobot v2.1, unitree_g1, 30 Hz)
+head_image_left  : image   [224, 224, 3]
+left_wrist_image : image   [224, 224, 3]
+right_wrist_image: image   [224, 224, 3]
+state            : float32 [34]
+actions          : float32 [34]
+
+# meta/tasks.jsonl samples
+{"task_index": 0, "task": "Walk forward to the table, put the red can on the orange mouse pad with the right hand, turn around and walk back."}
+{"task_index": 1, "task": "Walk forward to the shelf, put the white cup from the upper level to the lower level with the right hand, turn around and walk back."}
+{"task_index": 2, "task": "Walk forward to the dust bin, throw the green bottle into the dust bin, turn around and walk back."}</pre>
+              </div>
+            </details>
+
+            <div class="ds-card-actions">
+              <div class="tag-list">
+                <span class="tag">12 Tasks · 480 Episodes</span>
+                <span class="tag">224×224 3-Cam</span>
+                <span class="tag">OpenPI / LeRobot Ready</span>
+              </div>
+              <div class="ds-link-group">
+                <a class="btn btn-primary" href="https://huggingface.co/datasets/OpenHLM/OpenHLM-data" target="_blank" rel="noopener">Hugging Face 下载 ↗</a>
+                <a class="btn" href="https://github.com/OpenHLM-project/OpenHLM" target="_blank" rel="noopener">GitHub 代码 ↗</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- M5. OakInk-v2 -->
+          <article class="ds-card" id="oakink2">
+            <div class="ds-card-header">
+              <div class="ds-card-title-group">
+                <h3 class="ds-card-title">5. OakInk-v2（Complex Bimanual Object Manipulation）</h3>
+                <p class="ds-card-subtitle">kelvin34501/OakInk-v2 · 双手复杂物-物交互与可供性（Affordance）数据集</p>
+              </div>
+              <div class="ds-card-badges">
+                <span class="tag tag-accent">CC-BY-SA-4.0</span>
+                <span class="tag tag-purple">双手灵巧交互</span>
+                <span class="tag">人手 MANO + 物体 3D</span>
+              </div>
+            </div>
+
+            <p class="ds-card-desc">
+              上海交通大学 MVIG 团队推出的大规模复杂双手物体操作数据集（CVPR 2024），不仅提供多视角 RGB 与精确的双手 MANO 参数 + 物体 6D 位姿，更独创性地标注了<strong>功能可供性（Object Affordance）与操作程序图（Manipulation Program）</strong>，覆盖开瓶、倾倒、使用工具、组装等复杂双手机能任务，是灵巧手抓取规划与人类操作先验学习的重要基石。
+            </p>
+
+            <div class="ds-meta-grid">
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>默认本体</span><span>Embodiment</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>本体</strong>：<strong>人类双手（MANO 参数化模型）</strong> + 精细 3D 扫描交互物体网格（<code>object_raw / object_repair / object_affordance</code>）。</li>
+                    <li><strong>机器人迁移</strong>：需经手部重定向映射至灵巧手（如 Inspire / BrainCo / Shadow Hand）或末端 5 点表征。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据量</span><span>Scale</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>官方全量</strong>：百万级多视角帧（<code>1M&lt;n&lt;10M</code>），覆盖数百类复杂日常/实验室工具交互。</li>
+                    <li><strong>本地落地</strong>：<strong>9.3 GB</strong>（206 文件），包含 197 条 <code>anno_preview/*.pkl</code>、物体网格、可供性标注与操作程序包（<code>program.tar</code>）。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据质量</span><span class="ds-stars">★★★★★ 精细接触与语义</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>标注维度极高</strong>：包含物体修复网格、接触可供性区域与高层步骤分解，对工具使用与双臂协同任务价值极高。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>下载与许可</span><span>Access</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>Hugging Face</strong>：<code>kelvin34501/OakInk-v2</code>；官网 <code>oakink.net/v2</code>；论文 <code>arXiv:2403.19417</code>。</li>
+                    <li><strong>许可证</strong>：<strong>CC-BY-SA-4.0</strong>。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <details class="ds-sample-details">
+              <summary>数据样例 · 归档组成与序列标注文件名</summary>
+              <div class="ds-sample-content">
+                <pre class="ds-code"># Core archives in kelvin34501/OakInk-v2
+anno_preview/          # 197 per-sequence .pkl annotations
+  └─ scene_01__A001++seq__07bb164dc3d3873d6389__2023-04-27-20-45-29.pkl
+object_affordance.tar  # functional affordance regions on 3D object meshes
+object_raw.tar / object_repair.tar / object_preview.tar
+program.tar / program_extension.tar   # symbolic manipulation programs</pre>
+              </div>
+            </details>
+
+            <div class="ds-card-actions">
+              <div class="tag-list">
+                <span class="tag">CC-BY-SA-4.0</span>
+                <span class="tag">Bimanual + Affordance</span>
+                <span class="tag">MANO + 3D Mesh</span>
+              </div>
+              <div class="ds-link-group">
+                <a class="btn btn-primary" href="https://huggingface.co/datasets/kelvin34501/OakInk-v2" target="_blank" rel="noopener">Hugging Face 下载 ↗</a>
+                <a class="btn" href="https://oakink.net/v2" target="_blank" rel="noopener">项目官网 ↗</a>
+                <a class="btn" href="https://arxiv.org/abs/2403.19417" target="_blank" rel="noopener">论文 ↗</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- M6. EgoWalk -->
+          <article class="ds-card" id="egowalk">
+            <div class="ds-card-header">
+              <div class="ds-card-title-group">
+                <h3 class="ds-card-title">6. EgoWalk Trajectories（第一视角语言导航轨迹集）</h3>
+                <p class="ds-card-subtitle">EgoWalk/raw-recordings · 真实环境第一视角行走与目标导航数据</p>
+              </div>
+              <div class="ds-card-badges">
+                <span class="tag tag-accent">MIT 开源</span>
+                <span class="tag tag-purple">语言导航 + Goal Boxes</span>
+                <span class="tag">Parquet + RGB</span>
+              </div>
+            </div>
+
+            <p class="ds-card-desc">
+              面向具身导航与移动操作前置阶段（“走到目标处”）的第一视角行走数据集。提供室内外真实环境连续 RGB 视频、精确标定的相机内参、相机视高（1.25–1.34 m，与中小型人形机器人视角高度接近）、行走轨迹 <code>.parquet</code>，以及 <code>end2end</code> 与 <code>goal_boxes</code> 两套自然语言导航标注。
+            </p>
+
+            <div class="ds-meta-grid">
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>默认本体</span><span>Embodiment</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>采集平台</strong>：第一视角双目/RGB 采集架（视高 <strong>1.25–1.34 m</strong>，天然贴近 Unitree G1 / 灵犀 X2 头部相机高度）。</li>
+                    <li><strong>标定完备</strong>：提供精确相机内参 <code>camera_rgb.json</code>（fx/fy/cx/cy 与畸变系数 k1–k6）与每条轨迹高度 <code>heights.json</code>。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据量</span><span>Scale</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>本地完整提取版</strong>：<strong>24 GB</strong>（849 文件），包含 <strong>239 条完整轨迹 <code>.parquet</code></strong>、对应 RGB 视频及 <code>end2end</code> / <code>goal_boxes</code> 双套语言标注。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>数据质量</span><span class="ds-stars">★★★★☆ 视角贴近人形</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>语言标注升级</strong>：2026 年修订版补充了端到端指令与目标边界框双轨标注，适合训练世界模型（WAM）与视觉语言导航（VLN）上游策略。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="ds-meta-box">
+                <div class="ds-meta-label"><span>下载与许可</span><span>Access</span></div>
+                <div class="ds-meta-body">
+                  <ul>
+                    <li><strong>Hugging Face</strong>：<code>EgoWalk/raw-recordings</code>（及提取版轨迹）；官方读取 API 见 GitHub <code>egowalk/egowalk-dataset</code>。</li>
+                    <li><strong>许可证</strong>：<strong>MIT License</strong>。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <details class="ds-sample-details">
+              <summary>数据样例 · 目录布局与相机标定参数</summary>
+              <div class="ds-sample-content">
+                <pre class="ds-code"># Directory structure (239 trajectories)
+egowalk_raw/
+├── data/2024_07_02__15_27_22.parquet
+├── video/rgb/...
+├── annotations/{end2end, goal_boxes}/
+└── meta/
+    ├── trajectories.json   # list of 239 trajectory IDs
+    ├── heights.json        # camera height per run (e.g. 1.25m / 1.34m)
+    └── camera_rgb.json     # fx=367.544, fy=367.5575, cx=483.335, cy=298.59</pre>
+              </div>
+            </details>
+
+            <div class="ds-card-actions">
+              <div class="tag-list">
+                <span class="tag">MIT License</span>
+                <span class="tag">239 Trajectories</span>
+                <span class="tag">1.25–1.34m Ego View</span>
+              </div>
+              <div class="ds-link-group">
+                <a class="btn btn-primary" href="https://huggingface.co/datasets/EgoWalk/raw-recordings" target="_blank" rel="noopener">Hugging Face 下载 ↗</a>
+                <a class="btn" href="https://github.com/egowalk/egowalk-dataset" target="_blank" rel="noopener">官方 Python API ↗</a>
+              </div>
+            </div>
+          </article>
+
+        </div>
+
+        <div class="ds-recipe-box">
+          <h3>操控数据持续扩充计划</h3>
+          <p>
+            当前操控 Tab 优先收录了已在本机实测接入 <code>WamMimic</code> / 人形移动操作管线的 <strong>6 个核心开源数据集</strong>（总计超过 310 GB 本地实训数据）。后续将持续按相同口径补充更多跨本体桌面与双臂操控基准（如 AgiBot World、Open X-Embodiment、RoboMIND 等），欢迎通过 GitHub 交流补充。
+          </p>
+        </div>
+      </section>
+    </section>
+
+  </main>
+
+  <!-- ============== Footer ============== -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>© 2026 kyokagong · Hosted on GitHub Pages</span>
+      <div class="footer-links">
+        <a href="../index.html">主页</a>
+        <a href="index.html">开源数据整理</a>
+        <a href="../books/index.html">个人开源电子书</a>
+        <a href="../about/index.html">About Me</a>
+        <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub</a>
+        <a href="../gundam-dream/index.html">起点</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../assets/js/profile.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var tabs = document.querySelectorAll('[data-ds-tab]');
+      var panels = {
+        locomotion: document.getElementById('panel-locomotion'),
+        manipulation: document.getElementById('panel-manipulation')
+      };
+      var manipulationIds = ['hiw-500', 'unifolm-wbt', 'locomanilab', 'openhlm', 'oakink2', 'egowalk'];
+
+      function activateTab(key, updateHash) {
+        if (!panels[key]) key = 'locomotion';
+        tabs.forEach(function (btn) {
+          var isActive = btn.getAttribute('data-ds-tab') === key;
+          btn.classList.toggle('active', isActive);
+          btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        });
+        Object.keys(panels).forEach(function (k) {
+          if (panels[k]) panels[k].classList.toggle('active', k === key);
+        });
+        if (updateHash && history.replaceState) {
+          history.replaceState(null, '', '#' + key);
+        }
+      }
+
+      tabs.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activateTab(btn.getAttribute('data-ds-tab'), true);
+        });
+      });
+
+      // Cross-tab anchor jump support (e.g. from Manipulation tab to #omniretarget)
+      document.querySelectorAll('[data-jump-tab]').forEach(function (link) {
+        link.addEventListener('click', function (e) {
+          var targetTab = link.getAttribute('data-jump-tab');
+          var href = link.getAttribute('href') || '';
+          activateTab(targetTab, false);
+          if (href.charAt(0) === '#') {
+            var el = document.querySelector(href);
+            if (el) {
+              e.preventDefault();
+              el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              if (history.replaceState) history.replaceState(null, '', href);
+            }
+          }
+        });
+      });
+
+      function syncFromHash() {
+        var raw = (window.location.hash || '').replace(/^#/, '');
+        if (!raw) return;
+        if (raw === 'manipulation' || manipulationIds.indexOf(raw) !== -1) {
+          activateTab('manipulation', false);
+        } else if (raw === 'locomotion' || document.getElementById(raw)) {
+          activateTab('locomotion', false);
+        }
+        var target = document.getElementById(raw);
+        if (target && raw !== 'locomotion' && raw !== 'manipulation') {
+          setTimeout(function () {
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 40);
+        }
+      }
+
+      window.addEventListener('hashchange', syncFromHash);
+      document.addEventListener('DOMContentLoaded', syncFromHash);
+      syncFromHash();
+    })();
+  </script>
+</body>
+</html>
