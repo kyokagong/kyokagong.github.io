@@ -963,19 +963,6 @@ huggingface-cli download lvhaidong/LAFAN1_Retargeting_Dataset --repo-type datase
           </article>
 
         </div>
-
-        <!-- Engineering Summary Box for BeMimic -->
-        <div class="ds-recipe-box">
-          <h3>BeMimic 运控实训融合配方与数据清洗经验（灵犀 X2 Ultra 31-DoF · 50 Hz）</h3>
-          <p>
-            当前 <code>BeMimic</code> 的统一训练库（<code>x2_v5</code>）由 <strong>3,387 条平地动捕切片</strong>（合计 <strong>22.9 小时</strong>）+ <strong>配对地形银行</strong>（BotWorld 863 条 + PHP 296 条）组成，所有数据统一清洗至 50 Hz、31-DoF、14 追踪连杆口径。实践中最关键的三条数据工程经验：
-          </p>
-          <ul>
-            <li><strong>足底俯仰与离地校准</strong>：平地 2,429 条步态重定向后普遍存在中位 <code>3.67°</code> 足底前倾，通过离线几何校准归零（<code>0.0°</code>）并补入 320 条经审计静立切片，实机站立与走姿稳定度显著提升。</li>
-            <li><strong>起身动作限位钉死筛查</strong>：<code>MotionDecode</code> 等极限起身数据直接重定向易出现腰/膝关节长时间顶死限位（<code>limit_pinned</code>），Stage 0 清洗据此过滤了 171 条超限切片并控制初始穿地 &lt; 0.61 mm。</li>
-            <li><strong>按动作家族与地形块严防泄漏</strong>：对 BONES-SEED 镜像变体按动作前缀聚类、对 BotWorld / PHP 按 <code>terrain_id</code> 隔离，确保 train / val / test 零共享地形块。</li>
-          </ul>
-        </div>
       </section>
     </section>
 
