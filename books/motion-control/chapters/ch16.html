@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="第 16 章 ACP：基于注意力多接触规划的复杂地形全身机动：ETH RSL / Apple / NVIDIA / NUS — 9 部位显式接触计划 + 事后自举 RL 零参考爬梯翻墙 | 《运控》">
-  <title>第 16 章 ACP | 《运控》 · kyokagong</title>
+  <meta name="description" content="第 16 章 MimicNow：世界模型课程与可靠区域势垒 15 分钟全覆盖跟踪：UC Berkeley &amp; UChicago — 单张 RTX 5090 15 分钟在 129,514 条动作库上 10/10 种子零失败 | 《运控》">
+  <title>第 16 章 MimicNow | 《运控》 · kyokagong</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,7 +29,6 @@
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
   <link rel="stylesheet" href="../motion-control.css?v=4">
-  <script defer src="/assets/js/analytics.js"></script>
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -56,29 +55,28 @@
       <span>/</span>
       <a href="../index.html">《运控》</a>
       <span>/</span>
-      <a href="../index.html#chapters">接触规划与大一统</a>
+      <a href="../index.html#chapters">可微世界模型</a>
       <span>/</span>
       <span>第 16 章</span>
     </nav>
 
     <section class="project-hero">
       <div class="project-meta-row">
-        <span class="project-date">CH 16 · 2026.10 · ETH RSL / Apple / NVIDIA</span>
-        <span class="oss-badge oss-paper">○ 论文与主页公开（官方完整代码未开源；有第三方模块复现）</span>
+        <span class="project-date">CH 16 · 2026.12 · UC Berkeley / UChicago</span>
+        <span class="oss-badge oss-full">● Apache-2.0 完整开源 + 10 种子零失败 Checkpoints</span>
         <div class="tag-list">
-          <span class="tag tag-accent">多接触规划</span>
-          <span class="tag">交叉注意力</span>
-          <span class="tag">零参考跑酷</span>
-          <span class="tag">LiDAR真机</span>
+          <span class="tag tag-accent">15分钟零失败</span>
+          <span class="tag">世界模型课程</span>
+          <span class="tag">可靠区域势垒</span>
+          <span class="tag">Apache-2.0</span>
         </div>
       </div>
-      <h1>第 16 章 ACP：基于注意力多接触规划的复杂地形全身机动</h1>
-      <p class="hero-bio" style="max-width: 820px; margin-bottom: 16px;">将仅 13.2 分钟人类动捕严格限制为训练先验，以 9 部位（手/肘/膝/脚/骨盆）Top-1 真实地形接触计划取代脆弱的“全身轨迹磁带”，单策略纯机载完成爬窄梯、翻矮墙、钻低洞与跌倒自起。</p>
+      <h1>第 16 章 MimicNow：世界模型课程与可靠区域势垒 15 分钟全覆盖跟踪</h1>
+      <p class="hero-bio" style="max-width: 820px; margin-bottom: 16px;">同一个可微世界模型既承担 32 步 BPTT 策略优化，又充当 28.9 s 零物理步数的全库极速筛查器；叠加热缓存漂移重置、严格反射等变壳与前置可靠区域势垒，将 129,514 条全覆盖零失败算力再砍 78.4×。</p>
       <div class="project-cta-row">
-          <a class="btn btn-primary" href="https://arxiv.org/abs/2610.31608" target="_blank" rel="noopener">论文 (arXiv:2610.31608) ↗</a>
-          <a class="btn btn-accent" href="https://github.com/leggedrobotics/ame2_minimal" target="_blank" rel="noopener">相关官方建图底座 (leggedrobotics/ame2_minimal) ↗</a>
-          <a class="btn" href="https://github.com/lucidrains/attention-contact-planning" target="_blank" rel="noopener">社区模块复现 (lucidrains/attention-contact-planning) ↗</a>
-          <a class="btn" href="../index.html#comparison-table">返回 19 算法横向总表</a>
+          <a class="btn btn-primary" href="https://arxiv.org/abs/2612.39768" target="_blank" rel="noopener">论文 (arXiv:2612.39768) ↗</a>
+          <a class="btn btn-accent" href="https://github.com/wangyenjen/MimicNow" target="_blank" rel="noopener">官方代码与权重 (wangyenjen/MimicNow) ↗</a>
+          <a class="btn" href="../index.html#comparison-table">返回 20 算法横向总表</a>
       </div>
     </section>
 
@@ -88,24 +86,24 @@
         <div class="chapter-meta-card">
           <div class="meta-kv">
             <span class="meta-k">机构 / 来源</span>
-            <span class="meta-v">ETH Zürich RSL (Marco Hutter 团队) · NUS · NVIDIA · Apple</span>
+            <span class="meta-v">UC Berkeley (BAIR HIC, Pieter Abbeel) · University of Chicago (Haozhi Qi)</span>
           </div>
           <div class="meta-kv">
             <span class="meta-k">核心范式</span>
-            <span class="meta-v">FiLM 部位查询 + 32 头交叉注意力 Top-1 地形接触规划 + 程序化地形 PPO 与事后回放自举</span>
+            <span class="meta-v">世界模型引导课程（28.9 s 筛查 + Thompson 采样 + Carried-State + 精确反射等变）+ 前置可靠区域势垒 + SOAP BPTT</span>
           </div>
           <div class="meta-kv">
             <span class="meta-k">控制边界与频率</span>
-            <span class="meta-v">Unitree G1 23 受控全身 DoF（0 手指；覆盖手/肘/膝/脚/骨盆 9 部位接触）；50 Hz Orin NX 机载</span>
+            <span class="meta-v">Unitree G1 29-DoF 全身（开启完整自碰撞，0 手指）；50 Hz 策略 / 200 Hz MuJoCo Warp (Newton)</span>
           </div>
           <div class="meta-kv">
             <span class="meta-k">技术脉络</span>
-            <span class="meta-v">第五部分：多接触规划、智能体线束与全能移动操作大一统</span>
+            <span class="meta-v">第四部分：可微世界模型与解析梯度极速范式</span>
           </div>
         </div>
 
         <div class="provenance-note">
-          <strong>事实来源边界说明：</strong>13.2 min 动捕先验、32 头注意力与 Top-1 解码公式、468D Tracker 输入、92.5% vs. MGMT 58.8% 复合赛道成绩与 G1 真机实验均取自论文 <code>arXiv:2610.31608</code>；经 Web 核查，官方完整 ACP 训练/部署栈暂未公开发布（相关前端建图 <code>ame2_minimal</code> 与社区模块 <code>lucidrains/attention-contact-planning</code> 见第 8 节）。
+          <strong>事实来源边界说明：</strong>Eq. 1–6、990D/730D/914D 张量与 18.47M/9.12M 参数、900 s 挂钟剖析、10/10 种子零失败及闭环 BPTT 梯度余弦诊断均严格核验自论文 <code>arXiv:2612.39768</code> 正文与 Appendices A–F；同时已通过 Web 核验官方仓库 <code>wangyenjen/MimicNow</code>（Apache-2.0）公开完整训练/评测代码与全部 10 种子 Checkpoints（原生仓未内置独立 C++/ONNX 边缘部署栈）。
         </div>
 
         <section class="article-section">
@@ -113,76 +111,79 @@
           <div class="core-summary-grid">
             <div class="core-summary-card cs-model">
               <span class="core-summary-k">模型设计 · Model Architecture</span>
-              <div class="core-summary-v"><strong>神经高程建图 → 注意力多接触规划器 → 轻量接触条件 Tracker</strong>：9 部位 FiLM Query 对 187 个 3D 地形点做 32 头交叉注意力并取 <strong>Top-1 真实表面点对齐</strong>，输出未来 1.5 s 接触计划驱动 23-DoF Tracker（50 Hz）。</div>
+              <div class="core-summary-v"><strong>双职责半隐式可微 WM + 精确左右反射等变策略 + 前置可靠区域势垒</strong>：8.82M <code>3×2048</code> WM ($w=0.625$) 兼任 BPTT 引擎与 28.9 s 筛查器；9.12M 策略套代数反射等变壳 + 速度前馈残差先验 + EMA；离线冻结 <code>LegGapNet/BodyGapNet</code> (1.05M) 仅占 1.1% 耗时。</div>
             </div>
             <div class="core-summary-card cs-io">
               <span class="core-summary-k">输入与输出 · I/O Interface</span>
-              <div class="core-summary-v"><strong>部署零参考输入</strong>：头戴 Livox Mid-360 建 3 cm 神经高程图 + 5 步本体历史（375D）+ 3D 目标 → 规划 27D 接触计划 → <strong>Tracker 严格 468D</strong>；<strong>输出</strong>：Unitree G1 23-DoF（手/肘/膝/脚/骨盆 9 部位多接触）。</div>
+              <div class="core-summary-v"><strong>输入（100% 纯本体）</strong>：<strong>990D</strong> 10 帧本体历史（含 <strong>6D 相对参考根姿态</strong>）+ <strong>730D</strong> 未来 10 帧全关节目标（0.20 s, Position-Free + 初始 Yaw 锚定）；Critic 914D；<strong>输出</strong>：G1 29-DoF 关节目标（50 Hz，开启完整自碰撞）。</div>
             </div>
             <div class="core-summary-card cs-train">
               <span class="core-summary-k">训练 / 求解过程 · Optimization</span>
-              <div class="core-summary-v"><strong>13.2 min 动捕先验 + 单台 4090 工作站 &lt;5 天三阶段</strong>：① 真值接触预训 Tracker → ② DAgger 协同预热 ACP → ③ 程序化复杂地形无参考 PPO + <strong>事后回放自举（Hindsight Bootstrapping）</strong>在线升级规划器。</div>
+              <div class="core-summary-v"><strong>1× RTX 5090 15 min (0.25 GPU-h) 达成 10/10 种子零失败</strong>：每 ≥60 s 零物理步数 28.9 s WM 全库筛查（首轮召回 97%）→ 物理 Thompson 采样 + <strong>Carried-State 131k 槽漂移缓存</strong> → SOAP 32 步 BPTT + 5 cm 跨腿前置势垒（自碰降 57×）。</div>
             </div>
           </div>
         <figure class="arch-diagram">
           <div class="arch-diagram-head">
             <span class="arch-diagram-tag">FIGURE 1 · MODEL &amp; I/O</span>
-            <span class="arch-diagram-title">ACP 机载神经建图、9 部位注意力接触规划与零参考全身跟踪架构</span>
+            <span class="arch-diagram-title">MimicNow 精确反射等变策略、可靠区域势垒与半隐式世界模型架构</span>
           </div>
           <div class="arch-cols arch-cols-3">
-            <div class="arch-col"><div class="arch-col-title">周围地形在哪？(3 cm)</div><div class="arch-node tone-blue"><div class="arch-node-title">头戴 Livox Mid-360 + LIO</div><div class="arch-node-sub">10 Hz 点云 + 视线几何启发式<br>防悬空窄梯档被地面擦除</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-blue"><div class="arch-node-title">不确定性 CNN 修复高程图</div><div class="arch-node-sub">50 Hz 重采样 17×11 = 187 点<br>双路 2D CNN + 逐点 3D 编码 K,V</div></div></div><div class="arch-col"><div class="arch-col-title">9 部位该踩/抓哪里？</div><div class="arch-node tone-mint"><div class="arch-node-title">9 部位 FiLM 专属 Query</div><div class="arch-node-sub">双手·双肘·双膝·双脚·骨盆<br>融合本体历史 + 3D 目标指令</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-dark"><div class="arch-node-title">32 头交叉注意力 + Top-1 对齐</div><div class="arch-node-sub">d = 96 · 严格选真实地形表面点<br>杜绝软平均落进梯级间隙空气</div></div></div><div class="arch-col"><div class="arch-col-title">身体怎么样？(零参考)</div><div class="arch-node tone-peach"><div class="arch-node-title">本体历史 · 5 × 75D = 375D</div><div class="arch-node-sub">ω · g · 23 q · 23 q̇ · 23 a_{t-1}<br>重力对齐基座航向系</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">近身高程 63D + 接触 27D</div><div class="arch-node-sub">未来 1.5 s (75 步) 9×3 接触计划<br>占据开关 ĉ_b < 0.5 门控置零</div></div></div>
+            <div class="arch-col"><div class="arch-col-title">未来 0.20 s 目标与残差先验</div><div class="arch-node tone-mint"><div class="arch-node-title">未来 10 帧全关节 g_{m,t} · 730D</div><div class="arch-node-sub">每帧 73D (Δp·Rot6D·v·ω·q̄·0.1q̄̇)<br>Position-Free 局部航向系</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-mint"><div class="arch-node-title">目标编码器 [2048..256] → 32D</div><div class="arch-node-sub">4.26M · tanh 潜空间<br>0.3× lr 慢速稳流形</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-dark"><div class="arch-node-title">速度前馈参考残差先验 a_prior</div><div class="arch-node-sub">(q̄_{f+1} - q_def + 0.25(kd/kp)q̄̇_{f+1}) / α<br>抵消 10 Hz 过阻尼 PD 相位滞后</div></div></div><div class="arch-col"><div class="arch-col-title">半隐式 WM + 前置势垒 (训练)</div><div class="arch-node tone-blue"><div class="arch-node-title">半隐式 WM f_φ · 3×2048 (8.82M)</div><div class="arch-node-sub">133D → 70D 增量 (w = 0.625)<br>兼任 32 步 BPTT 与 28.9 s 全库筛查</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-purple"><div class="arch-node-title">离线冻结距离网 · 1.05M (仅 1.1% 时)</div><div class="arch-node-sub">LegGapNet (310k, 5cm×10× 权重)<br>BodyGapNet (737k, 287 对 1cm×1×)</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-purple"><div class="arch-node-title">可靠区域势垒 c_V(q̂) 仅注 Actor</div><div class="arch-node-sub">提前 5 cm 在梯度可信区拨开摆动腿<br>自碰撞步数 13.75% → 0.24% (降 57×)</div></div></div><div class="arch-col"><div class="arch-col-title">身体怎么样？(990D 纯本体)</div><div class="arch-node tone-peach"><div class="arch-node-title">10 帧本体历史 o_{t-9:t} · 990D</div><div class="arch-node-sub">29 q + 29 q̇ + 3 ω + 3 g + 29 a_{t-1}<br>+ 关键 6D 相对参考根姿态 (锁 Yaw)</div></div><div class="arch-arrow">↓</div><div class="arch-node tone-peach"><div class="arch-node-title">精确左右反射算子 σ (Eq. 3)</div><div class="arch-node-sub">左右肢互换 · Roll/Yaw 取反<br>fp64 零误差等变 · 想象 Batch 减半</div></div></div>
           </div>
-          <div class="arch-join-bar">↓  接触条件 Tracker 严格输入 468D · 本体 375 + 近身高程 63 + 接触计划 27 + 目标 3  ↓</div>
-          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Contact-Conditioned Tracker π_trk (轻量 PPO MLP)  ·  50 Hz Orin NX</div><div class="arch-node-sub">零参考关节角 · 零相位时钟 · 自由利用内部关节冗余吸收障碍物厘米级几何与摩擦偏差</div></div>
+          <div class="arch-join-bar">↓  控制解码器融合 1022D (32D z + 990D 本体)  →  代数反射等变包装 + a_prior  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">Equivariant Policy π_θ(o, g) = ½[ π̃_θ(o, g) + σ(π̃_θ(σ(o), σ(g))) ] + a_prior  ·  9.12M + EMA</div><div class="arch-node-sub">300 s 后启用 150 步半衰期 EMA (θ̄) 将零失败稳固至 10/10，Global MPJPE 降至 68.4 mm</div></div>
           <div class="arch-arrow">↓</div>
-          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Unitree G1 23 受控全身 DoF  ·  单一冻结策略自主爬梯/翻墙/钻洞/跌倒自起</div><div class="arch-node-sub">8 条复合障碍赛道成功率 92.5%（碾压扩散轨迹生成基线 MGMT 的 58.8%，+33.7 pp）</div></div>
-          <figcaption class="arch-caption">以 9×3 稀疏物理接触坐标取代脆性“全身姿势磁带”，并靠 Top-1 真实表面点选择保证每一处手抓、肘撑与落脚都落在实体支撑面上。</figcaption>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Unitree G1 29-DoF (开启完整物理自碰撞)  ·  50 Hz 零样本真机部署</div><div class="arch-node-sub">129,514 条 BONES-SEED 10/10 种子 0 失败 · 真机仰卧起身 / 交叉步 / 倒鸭步 / 360° 英雄落地 / 室外空翻</div></div>
+          <figcaption class="arch-caption">在距自碰撞 5 cm 前 BPTT 梯度余弦就已从 0.600 跌至 0.419；前置几何势垒在接触发生前将轨迹拦在世界模型可信区域内，彻底根治自碰绊倒。</figcaption>
         </figure>
         <figure class="arch-diagram">
           <div class="arch-diagram-head">
             <span class="arch-diagram-tag">FIGURE 2 · TRAINING &amp; OPTIMIZATION</span>
-            <span class="arch-diagram-title">ACP 13.2 分钟动捕先验 → 三阶段渐进与事后回放自举训练流</span>
+            <span class="arch-diagram-title">MimicNow 15 分钟（900 s）单卡 RTX 5090 世界模型课程闭环流</span>
           </div>
           <div class="arch-stages">
-            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">Stage 1: Tracker 预训</div><div class="arch-node tone-mint"><div class="arch-node-title">3×4090 ~24 h · 真值接触</div><div class="arch-node-sub">13.2 min 动捕接触感知 IK<br>收集初始成功回放池 B_init</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">Stage 2: ACP 协同预热</div><div class="arch-node tone-blue"><div class="arch-node-title">2×4090 ~45 h · 监督+DAgger</div><div class="arch-node-sub">软高斯空间 CE + 占据 BCE<br>混合真值与规划接触抗偏移</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">Stage 3: 程序化地形 RL</div><div class="arch-node tone-peach"><div class="arch-node-title">4×4090 ~54 h · 屏蔽模仿项</div><div class="arch-node-sub">更窄桩/更薄墙/散落干扰/跌倒<br>纯目标到达 PPO 自由探索</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">事后回放自举 (在线)</div><div class="arch-node tone-purple"><div class="arch-node-title">Hindsight Bootstrapping</div><div class="arch-node-sub">成功轨迹真实接触写回 B_ft<br>在线自监督升级规划器 (+54.8 pp)</div></div></div>
+            <div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. 物理采集 + Carried-State</div><div class="arch-node tone-mint"><div class="arch-node-title">4,320 Newton envs (50/50 噪/净)</div><div class="arch-node-sub">131,072 槽缓存 1 s 边界态<br>保留中后段累积闭环漂移</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 28.9 s 极速 WM 筛查</div><div class="arch-node tone-blue"><div class="arch-node-title">零物理步数扫 159,040 窗</div><div class="arch-node-sub">t ≥ 8 min 后每 ≥60 s 一轮<br>ψ_w > 0.6 首轮召回 97% 真失败</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 物理 Thompson 采样</div><div class="arch-node tone-peach"><div class="arch-node-title">Beta 后验选 Top-1,024 复习池</div><div class="arch-node-sub">快速降权 99.6% WM 假阳性<br>60% 复习 / 20% 逆向 / 20% 聚类</div></div></div><div class="arch-stage-arrow">→</div><div class="arch-stage-box"><div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. SOAP BPTT + 前置势垒</div><div class="arch-node tone-purple"><div class="arch-node-title">H=32 · SOAP + 双 Critic</div><div class="arch-node-sub">5 cm 跨腿 10× + 1 cm 躯体 1×<br>900 s 跑 ~5,030 it (0.25 GPU-h)</div></div></div>
           </div>
-          <div class="arch-join-bar">↓  规划器三维软高斯目标交叉熵与 Tracker 无参考目标奖励  ↓</div>
-          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">L_planner = Masked-Soft-Gaussian-CE(α_{b,i}, p*_{b,i}) + BCE(ĉ_b, c*_b)</div><div class="arch-node-sub">Stage 3 彻底屏蔽关节参考模仿项，靠事后自举让稀疏全身多接触地形成功率暴涨 +54.8 个百分点</div></div>
+          <div class="arch-join-bar">↓  高召回筛查评分 + 可靠区域前置势垒 + Beta 后验复习  ↓</div>
+          <div class="arch-node tone-dark-lime arch-core-banner"><div class="arch-node-title">ψ_w = min(max μ̂_t, 1) + max ê_body / 0.25   ·   c_V = 0.1 min(h_0.05(d_leg), 3) + 0.01 min(Σ h_0.01(d_ij), 3)</div><div class="arch-node-sub">10/10 种子全清零（对比 SuperMimic 19.6 GPU-h 省 78.4×，最差 0.01% 回报 0.347 → 0.633）</div></div>
           <div class="arch-arrow">↓</div>
-          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">总计单台 4090 工作站 < 5 天 · G1 真机全自主纯机载闭环</div><div class="arch-node-sub">官方完整 ACP 代码暂未开源（相关建图 ame2_minimal 与社区注意力模块复现已公开）</div></div>
-          <figcaption class="arch-caption">把人类动捕严格限定为“破冰先验”，再借 Stage 3 事后自举让机器人自己探索出超越人类演示范围的新颖多接触攀爬方案。</figcaption>
+          <div class="arch-node tone-mint arch-output-banner"><div class="arch-node-title">Apache-2.0 全量开源：wangyenjen/MimicNow（含全部 10 种子零失败 Checkpoints）</div><div class="arch-node-sub">训练含 8 min 一次性单机编译缓存预热 · 900 s 配方不含通信延迟与外推随机化（高延迟真机需补）</div></div>
+          <figcaption class="arch-caption">世界模型虽不适合替代最终物理评估，却是速度超 10× 的高召回难度探针；结合物理仿真驱动的 Thompson 采样实现粗筛与精排最优分工。</figcaption>
         </figure>
         </section>
 
         <section class="article-section">
           <h2 id="sec-problem">1. 一句话定位与解决了什么问题</h2>
           
-          <p>在爬窄横档直梯、手肘并用翻越薄混凝土墙、钻矮桌与跨梅花桩这类<strong>高难度多接触三维机动</strong>场景中，现有两条主流路线都会撞墙：</p>
-          <ul>
-            <li><strong>无参考纯 RL 探索爆炸</strong>：23-DoF 人形很难仅凭标量到达奖励自发探索出“左手抓横档、右膝顶墙、骨盆腾挪”的全身协调动作。</li>
-            <li><strong>在线全身轨迹生成 + 跟踪（如扩散基线 MGMT）的“姿势磁带”脆性</strong>：只要障碍物存在几厘米建模误差或摩擦偏差，强迫全关节贴合参考磁带立刻引发连环绊倒或脱手。</li>
-          </ul>
-          <p>ETH RSL 团队提出的 <strong>ACP（Attention-based Contacts）</strong>将仅 <strong>13.2 分钟</strong>人类动捕降级为训练先验，在感知与全身控制之间插入<strong>9 部位（双手、双肘、双膝、双脚、骨盆）显式三维接触计划</strong>，释放内部关节自由度去从容吸收几何误差。</p>
+          <p><strong>MimicNow</strong>（UC Berkeley BAIR &amp; University of Chicago，2026-12）直面后 SuperMimic 时代最棘手的“最后一公里”难题：<strong>如何在一张消费级显卡、短短 15 分钟内，将 129,514 条开启完整物理自碰撞的 BONES-SEED 动作库压至 100% 零失败（0 Failures）？</strong></p>
+          <p>在 MimicNow 之前，SuperMimic 达成零失败需 2× H100 训练 9.8 小时（19.6 GPU-h），压缩到 15 分钟时失败数暴增至 <strong>495.8 条</strong>；同期全部 15 分钟竞速基线（InstantTrack / BlinkMimic / XMimic / $\nabla$PO / BlinkMimic 2）仍遗留 <strong>18.0 – 196.6 条失败（0/5 零失败）</strong>。MimicNow 通过诊断揭示了两大结构性根因：</p>
+          <ol>
+            <li><strong>长尾失败高度依赖随机种子，静态排序失效且物理体检太慢</strong>：74%–100% 的残余失败仅出现在单个随机种子里（不同种子间 Jaccard 相似度最低为 <code>0.000</code>），必须在训练中反复体检当前实时策略；但在单卡 RTX 5090 上用物理仿真跑完 129,514 条需 <strong>5.2 分钟（314.5 s）</strong>，15 分钟内根本跑不起。</li>
+            <li><strong>可微世界模型在自碰撞附近梯度提前 5 cm 崩塌</strong>：光滑 MLP 无法拟合不连续自接触对动作的偏导数——实测 $H=32$ 步闭环 BPTT 梯度余弦相似度在距自碰还有 5 cm 时就从 <strong>0.600 跌至 0.419</strong>，接触时跌至 <strong>0.272</strong>（幅值低估 ~4×），导致 BeyondMimic 式“事后接触惩罚”彻底失灵（仍留 15.6 失败/种子）。</li>
+          </ol>
         
         </section>
 
         <section class="article-section">
           <h2 id="sec-arch">2. 模型结构（Model Architecture）</h2>
           
-          <p>全栈以 <strong>50 Hz 闭环运行于机载 NVIDIA Jetson Orin NX（零参考轨迹）</strong>：</p>
+          <p>MimicNow 让<strong>同一个 8.82M 结构化可微世界模型 $f_\phi$</strong> 兼任“策略 BPTT 更新”与“28.9 s 极速全库筛查”双重职责，并在策略外围嵌套两项极简却决定成败的结构设计：</p>
           <ul>
-            <li><strong>前端机载神经高程建图</strong>：头戴 <strong>Livox Mid-360</strong>（10 Hz）+ 激光惯性里程计 → <strong>3 cm 分辨率</strong> 2.5D 栅格；叠加<strong>视线几何启发式</strong>防止悬空梯档被地面擦除，再由不确定性感知 CNN 修复网络输出干净高程图并按 50 Hz 重采样。</li>
-            <li><strong>高层注意力接触规划器</strong>：对 187 个 3D 地形点双路编码（2D CNN 提取坡度/梯档上下文 + 逐点 3D 线性特征）生成 $K,V\in\mathbb{R}^{187\times 96}$；9 个可学习部位嵌入经 <strong>FiLM 调制</strong>生成部位专属 Query $\mathbf{q}_b$，执行 <strong>$h=32$ 头温度缩放交叉注意力</strong>；部署期严格取 <strong>Top-1 真实地形表面点</strong>（杜绝软平均落入梯级间隙空气中），辅以占据分类头 $\hat{c}_b < 0.5$ 时门控置零表无接触。</li>
-            <li><strong>底层接触条件全身跟踪器 $\pi_{\text{trk}}$</strong>：轻量非对称 PPO MLP，仅接收稀疏接触计划与近身高程，输出 Unitree G1 <strong>23 受控 DoF</strong> 目标关节偏置（无手指）。</li>
+            <li><strong>半隐式可微世界模型 $f_\phi$（8.82M）</strong>：输入 133D（71D 不变物理态 + 29D $a_t$ + 33D $\xi$）→ <code>3×2048 LN-SiLU</code> → 70D 增量（零初始化末层 + 半隐式速度积分权重 $w=0.625$）。</li>
+            <li><strong>严格左右反射等变策略 $\pi_\theta$（9.12M）+ 速度前馈参考残差先验</strong>：摒弃有误差的软对称正则，直接用 1 行代数对合投影壳实现 <code>fp64</code> 零误差等变：
+              $$\pi_\theta(o, g) = \frac{1}{2}\Big(\tilde{\pi}_\theta(o, g) + \sigma\!\big(\tilde{\pi}_\theta(\sigma(o), \sigma(g))\big)\Big)$$
+              总动作叠加带 <strong>0.25× 速度前馈</strong>的参考先验 $a_t^{\text{prior}} = (\bar{q}_{f+1} - q_{\text{def}} + 0.25(k_d/k_p)\bar{\dot{q}}_{f+1})/\alpha$，直接抵消过阻尼 10 Hz PD（$\zeta=2$）的高速相位滞后；300 s 后启用半衰期 150 步的 EMA 权重 $\bar{\theta}$。</li>
+            <li><strong>离线冻结神经符号距离场（1.05M，仅训练期）</strong>：基于 <code>g1_29dof.xml</code> 一次性拟合 <code>LegGapNet</code>（310k，Ref MAE 0.21 mm）与 <code>BodyGapNet</code>（737k，覆盖 287 对非腿部躯体，Ref MAE 0.51 mm），批大小 32,768 联合前向+反传仅 <strong>2.06 ms</strong>，全程仅占 900 s 预算的 <strong>1.1%</strong>。</li>
           </ul>
         
           <div class="chapter-table-wrap">
   <table class="chapter-table">
-    <thead><tr><th>子系统</th><th>核心结构 / 算法</th><th>关键防失效机制</th></tr></thead>
+    <thead><tr><th>网络模块</th><th>张量路径与结构</th><th>参数量</th><th>部署去留与关键作用</th></tr></thead>
     <tbody>
-      <tr><td>机载神经高程建图</td><td>Livox Mid-360 + DLIO/FAST-LIO + 不确定性 CNN 修复</td><td>视线启发式保护窄横档不被地面点擦除，3 cm 精度</td></tr>
-      <tr><td>注意力接触规划器</td><td>双路地形 K/V + 9 部位 FiLM Query + <strong>32 头交叉注意力 (d=96)</strong></td><td><strong>Top-1 精确表面点对齐</strong>杜绝悬空落点 + 占据开关 $\hat{c}_b$</td></tr>
-      <tr><td>接触条件 Tracker $\pi_{\text{trk}}$</td><td>轻量非对称 PPO MLP（23-DoF，50 Hz）</td><td>零参考关节角输入，自由利用冗余关节防磕绊</td></tr>
+      <tr><td>可微世界模型 $f_\phi$</td><td>133D → <code>2048×3 (LN+SiLU)</code> → 70D ($w=0.625$)</td><td><strong>8.82M</strong></td><td>仅训练与 28.9 s 筛查</td></tr>
+      <tr><td>策略目标编码器 + 控制解码器 $\tilde{\pi}_\theta$</td><td>编码 730→<code>[2048..256]</code>→32；解码 1022→<code>[2048..256]</code>→29</td><td><strong>9.12M</strong></td><td><strong>50 Hz 核心部署</strong>（套精确反射等变壳 + EMA）</td></tr>
+      <tr><td>双特权 Critic $V_\psi$</td><td>两独立头：914D → <code>[256, 128]</code> → 1（取 $\min$）</td><td>535k</td><td>仅训练（不含势垒，含 $10^{-3}$ 输入梯度平滑）</td></tr>
+      <tr><td><code>LegGapNet</code> + <code>BodyGapNet</code></td><td>36→<code>384×3</code>→1 / 87→<code>512×3</code>→324 (SiLU)</td><td>1.05M</td><td>离线冻结（仅训练期势垒与帧 0 防穿模 $\mathcal{P}_{\text{init}}$）</td></tr>
     </tbody>
   </table>
 </div>
@@ -191,15 +192,20 @@
         <section class="article-section">
           <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
           
-          <p>系统全程建立在<strong>重力对齐基座航向系</strong>下，对绝对世界坐标 $(x,y,\psi)$ 严格不变。最惊艳的是底层 Tracker 部署观测仅需 <strong>468 维</strong>且<strong>彻底不含任何参考关节角、参考根轨迹或相位时钟</strong>：</p>
+          <p>MimicNow 的部署输入严格对齐 <strong>Position-Free 目标 + 初始航向锚定 6D 相对根姿态</strong>，与 <a href="ch13.html">PartyMimic</a> 的 G1 <code>joint</code> 规格同源（共 990D 本体 + 730D 目标），且完全无外感知依赖：</p>
+          <ul>
+            <li><strong>无绕过编码器的 27D 末端显式误差直通</strong>：策略端仅将 6D 相对参考骨盆旋转 $\text{6D}(R^\top \bar{R}_{m,f})$ 随 990D 本体历史直接送入控制解码器，特权 Critic 则接收完整的 <strong>914D</strong>（含 29D 关节误差 + 42D 14 刚体位置误差 + 3D 根位置误差 + 33D 域随机化上下文 $\xi$）。</li>
+            <li><strong>帧 0 物理不可行初态修复 $\mathcal{P}_{\text{init}}$</strong>：BONES-SEED 中有 231 条动作在第 0 帧本身即双腿穿模（最深 $-9.45\,\mathrm{cm}$）；仅在帧 0 用 <code>LegGapNet</code> 做 12 步 Gauss-Newton 推至 $1.2\,\mathrm{cm}$ 净空（不改参考轨迹，仅触发 0.24% 片段；关闭它后其余 129,283 条合法片段仍 <strong>10/10 零失败</strong>）。</li>
+          </ul>
         
           <div class="chapter-table-wrap">
   <table class="chapter-table">
-    <thead><tr><th>模块</th><th>输入张量精确构成</th><th>前瞻窗口与坐标系</th></tr></thead>
+    <thead><tr><th>输入块</th><th>精确维度与窗口</th><th>构成与坐标系</th></tr></thead>
     <tbody>
-      <tr><td>规划器（Planner）</td><td>375D 本体历史 (5×75D) + 3D 截断目标 $(\Delta x,\Delta y,\Delta\psi)$ + <strong>187 个 3D 地形点</strong> ($17\times 11$, 0.1 m 距)</td><td>预测未来 <strong>1.5 s（75 步）</strong>内 9 部位下一接触位与占据开关</td></tr>
-      <tr><td>跟踪器 Actor（<strong>468D</strong>）</td><td>375D 本体历史 + 63D 近身高程 ($9\times 7$) + <strong>27D 接触计划 ($9\times 3$)</strong> + 3D 目标指令</td><td>重力对齐基座航向系；<strong>零参考动作</strong></td></tr>
-      <tr><td>特权 Critic（仅训练期）</td><td>Actor 观测 + 真值基座线速 + 各部位接触力 + 无噪高程 + DR 参数</td><td>部署完全剥离</td></tr>
+      <tr><td>策略本体历史 $o_{t-9:t}$</td><td>10 帧 × 99D = <strong>990D</strong> (0.20 s)</td><td>29 $(q-q_{\text{def}}-\Delta q)$ + 29 $\dot{q}$ + 3 $R^\top\omega$ + 3 重力 + 29 $a_{t-1}$ + <strong>6D 相对根姿态</strong></td></tr>
+      <tr><td>未来参考目标 $g_{m,t}$</td><td>10 帧 × 73D = <strong>730D</strong> (0.20 s)</td><td>每帧：3 $\Delta p$ + 6D 根旋转 + 3 $v$ + 3 $\omega$ + 29 $\bar{q}$ + 29 $0.1\bar{\dot{q}}$（Position-Free）</td></tr>
+      <tr><td>世界模型输入</td><td><strong>133D</strong></td><td>71D 局部不变物理态 + 29D $a_t$ + 33D 归一化 DR 上下文 $\xi$</td></tr>
+      <tr><td>特权 Critic 输入</td><td><strong>914D</strong>（仅训练期）</td><td>71D 状态 + 29D 关节误差 + 42D 14 刚体误差 + 3D 根误 + 6D 旋转 + 33D $\xi$ + 730D 目标</td></tr>
     </tbody>
   </table>
 </div>
@@ -208,11 +214,12 @@
         <section class="article-section">
           <h2 id="sec-train">4. 训练方法 / 求解范式（Training &amp; Optimization）</h2>
           
-          <p>在 Isaac Lab 上仅凭 <strong>13.2 分钟</strong>人类多接触动捕（接触感知 IK 重定向至 G1，以竖直力 $&gt;1\,\mathrm{N}$ 持续 $\ge 0.2\,\mathrm{s}$ 提取真值接触）和单台消费级 RTX 4090 工作站 <strong>&lt; 5 天（约 123 h）</strong>完成三阶段渐进升级：</p>
+          <p>在 <strong>1× NVIDIA RTX 5090（32 GB）仅 15 分钟（900 s，~5,030 迭代 / 54.6M 物理步，4,320 并行 Newton MuJoCo Warp 环境）</strong>内，四联世界模型课程与 SOAP 二阶优化构成极速零失败闭环：</p>
           <ol>
-            <li><strong>Stage 1（Tracker 预训练，3×4090 ~24 h）</strong>：关闭规划器，用真值接触 $\mathbf{C}_t^*$ 训 Tracker 并收集初始成功接触回放池 $\mathcal{B}_{\text{init}}$。</li>
-            <li><strong>Stage 2（ACP 协同预热，2×4090 ~45 h）</strong>：监督训练 ACP，按 DAgger 课程混合真值接触与规划接触喂给 Tracker 抗分布偏移。</li>
-            <li><strong>Stage 3（程序化地形 RL 微调 + 事后回放自举，4×4090 ~54 h）</strong>：投入远超 13.2 min 动捕范围的更窄梅花桩、更高薄墙、散落干扰物与跌倒初态；Tracker <strong>完全屏蔽参考关节模仿项</strong>仅优化到达目标，每当探索成功过障，自动将其真实产生的 9 部位物理接触回写进<strong>事后缓冲区 $\mathcal{B}_{\text{finetune}}$</strong>在线自监督升级 ACP！</li>
+            <li><strong>28.9 s 极速世界模型全库筛查（Fast WM Screening）</strong>：基础跟踪稳定后（约 8–8.5 min 触发，此后每 ≥60 s 一轮，共 4–5 轮），用冻结 $(\pi_\theta, f_\phi)$ 零物理步数扫遍全部 <strong>159,040 个 500 帧滑窗</strong>，以 $\psi_w = \min(\max_t \hat{\mu}_t, 1) + \max_{t\bmod 4=0}\hat{e}_t^{\text{body}}/0.25 > 0.6$ 标记最危时刻分段及镜像——<strong>仅标 12.6% 片段即在首轮召回 97% 真实物理失败</strong>（对比历史回报最高仅 27%）。</li>
+            <li><strong>物理驱动 Thompson 采样去伪存真</strong>：用真实仿真摔倒/通过统计维护指数衰减 Beta 后验 $\tilde{p}_b \sim \mathrm{Beta}(F_b+\bar{p}, \max(N_b+1-F_b, 0)+1-\bar{p})$，每 8 步抽 Top-1,024 入活跃复习池（占重置 <strong>60%</strong>，另 20% 逆向课程 + 20% 1,024 聚类均匀采样），迅速淘汰 99.6% 世界模型假阳性误报。</li>
+            <li><strong>Carried-State 漂移缓存重置（$2^{17}=131,072$ 哈希槽）</strong>：在每 1 s 分段边界缓存闭环真实状态与 $a_{t-1}$；中段复习直接续跑缓存态，既省去重播前缀的时间，又<strong>完整保留导致中后段（如爬行/起身）摔倒的累积闭环漂移</strong>。</li>
+            <li><strong>SOAP 优化器 + 50/50 噪净采集 + 256 局部搜索</strong>：策略用 <strong>SOAP</strong>（Shampoo-Preconditioned Adam，每 50 步更预条件器），编码器用 $0.3\,\text{lr}$ 稳流形、解码器/Critic 用 $3\,\text{lr}$；4,064 环境一半加 $\mathcal{N}(0,0.1^2)$ 噪声、一半确定性采集，加 256 局部搜索环境扩宽动作响应；300 s 后启 150 步半衰期 EMA 将零失败率从 8/10 稳固至 <strong>10/10</strong>。</li>
           </ol>
         
         </section>
@@ -220,14 +227,12 @@
         <section class="article-section">
           <h2 id="sec-reward">5. Reward / Loss 设计</h2>
           
-          <p><strong>1. 注意力接触规划器解码与三维软高斯监督损失</strong>（$\sigma_a$ 消除离散网格量化误差，掩码空间交叉熵 + 二元占据 BCE）：</p>
+          <p><strong>1. 基础跟踪奖励与解析软存活</strong>：沿用 SuperMimic 的 6 项刚体/根高斯核 + 动作平滑（$-0.1$）+ 90% 关节软限位（$-2.0$，每步 $\times 0.02$，$r_{\max}=0.1$），直接由预测状态解析算出软存活权重 $\hat{c}_k = \prod_{j=0}^{k-1}(1-d_j)$，无需独立终止预测头。</p>
+          <p><strong>2. 核心突破——前置可靠区域势垒（Reliable-Region Barrier，仅注入 Actor BPTT 奖励 $\hat{r}_t - c_{\mathcal{V}}(\hat{q}_t)$，不进 Critic）</strong>：</p>
           <div class="math-block">
-            $$\alpha_{b,i} = \frac{\exp(s_{b,i}/\tau)}{\sum_j \exp(s_{b,j}/\tau)},\qquad p_{b,i}^* = \frac{\exp(-\|\mathbf{h}_i-\mathbf{p}_b^*\|_2^2 / 2\sigma_a^2)}{\sum_j \exp(-\|\mathbf{h}_j-\mathbf{p}_b^*\|_2^2 / 2\sigma_a^2)}$$
+            $$c_{\mathcal{V}}(q) = 0.1\,\min\!\Big(\max\!\big(0,\, 1 - \frac{d_{\text{leg}}(q)}{0.05}\big),\, 3\Big) \;+\; 0.01\,\min\!\Big(\sum_{(i,j)\in\mathcal{P}_{\text{body}}}\max\!\big(0,\, 1 - \frac{d_{ij}(q)}{0.01}\big),\, 3\Big)$$
           </div>
-          <div class="math-block">
-            $$\mathcal{L}_{\text{planner}} = -\frac{1}{N}\sum_{n,b} c_{n,b}^*\sum_{i=1}^{187} p_{n,b,i}^*\log\alpha_{n,b,i} - \frac{1}{9N}\sum_{n,b}\Big[c_{n,b}^*\log\hat{c}_{n,b} + (1-c_{n,b}^*)\log(1-\hat{c}_{n,b})\Big]$$
-          </div>
-          <p><strong>2. Tracker PPO 奖励</strong>：$R = R_{\text{task}} + R_{\text{regularization}} + R_{\text{style}}$。Stage 1/2 含运动学先验与多部位接触跟踪 $R_C$（严惩非计划接触/拖步）；Stage 3 程序化地形探索期彻底移除全部参考模仿项，仅保留目标推进、终点站定、$R_C$ 与物理风格正则。</p>
+          <p>其中双腿最小间距设置 <strong>5 cm 裕度 × 10× 权重</strong>、其余 287 对躯体设置 <strong>1 cm 裕度 × 1× 权重</strong>（截断上限 3 防淹没正常跟踪）。沿增强状态 $\tilde{s}_t=(\hat{s}_t,\hat{h}_t,a_{t-1})$ 的 32 步闭环雅可比反传，在距离碰撞尚有 5 cm、世界模型梯度完全可信的区域 $\mathcal{V}$ 内提前柔和拨开摆动腿。</p>
         
         </section>
 
@@ -235,18 +240,21 @@
           <h2 id="sec-highlights">6. 核心亮点与关键量化基准</h2>
           
           <ul>
-            <li><strong>证明稀疏接触充分性</strong>：仅喂 $9\times 3$ 接触计划的 Tracker 在全部参考锚定地形上成功率 <strong>≥ 98.5%</strong>，加喂密集关节参考无额外增益。</li>
-            <li><strong>大幅碾压扩散轨迹生成基线 MGMT</strong>：在 8 条复合障碍赛道（每轴 1,000 回合）上，ACP 斩获 <strong>92.5%</strong> 平均成功率，远超 MGMT 的 <strong>58.8%（+33.7 pp）</strong>；Stage 3 事后自举 RL 在稀疏全身多接触地形上单阶段拉升 <strong>+54.8 pp</strong>。</li>
-            <li><strong>单一通用策略真机大满贯</strong>：冻结单一权重在 Unitree G1（头戴 Mid-360 + Jetson Orin NX）上零切换完成窄横档直/斜梯攀爬、手肘膝脚翻越混凝土墙与薄板、矮桌下匍匐钻行、梅花桩跨越跳下与倒地自主恢复。</li>
+            <li><strong>单消费卡 15 分钟 10/10 种子全零失败（算力再省 78.4×）</strong>：在开启完整物理自碰撞的 129,514 条 BONES-SEED 全库上，1× RTX 5090 端到端 15 min（0.25 GPU-h，含启动编译）达成 <strong>10/10 独立种子 0.0 ± 0.0 失败</strong>，平均归一化回报 <strong>0.954</strong> 居全部 15 min 方法之首；相比 SuperMimic 零失败（2× H100 9.8 h = 19.6 GPU-h）省 <strong>78.4×</strong> 算力。</li>
+            <li><strong>自碰撞率暴降 57× 与极尾回报反转</strong>：全库自接触步数占比由 13.75% 压降至 <strong>0.24%</strong>（高接触 6,556 条子集由 72.58% 降 <strong>65× 至 1.12%</strong>），最差 0.01% 片段回报暴拉 <strong>+0.287（0.347 → 0.633）</strong>，局部 MPJPE 仅多 2.0 mm（21.4 mm），全局 MPJPE 反降 13.7 mm 至 <strong>68.4 mm</strong>（对比 BlinkMimic 2 的 82.1 mm）。</li>
+            <li><strong>可量化“世界模型信任三定律”与 G1 真机验证</strong>：严格测出 BPTT 梯度余弦在 5 cm 预警带前已崩塌（0.600 → 0.419 → 0.272），多喂接触数据无解；同时证实运动跟踪中持续重拟合 WM 900 s 可将 8 步误差再降 31% 而无分布偏移反弹。单一 15 分钟策略在真实 Unitree G1 零样本完成仰卧起身、交叉步、深蹲倒鸭步、360° 空翻英雄落地与室外助跑空翻。</li>
           </ul>
         
           <div class="chapter-table-wrap">
   <table class="chapter-table">
-    <thead><tr><th>核心验证问题</th><th>ACP 实测结果</th><th>对照基线 / 意义</th></tr></thead>
+    <thead><tr><th>方法 / 关键消融（129,514 条 BONES-SEED，开启自碰撞）</th><th>GPU-h</th><th>零失败种子</th><th>平均失败数 ↓</th><th>归一化回报 ↑ / 自碰率 ↓</th></tr></thead>
     <tbody>
-      <tr><td>稀疏 9×3 接触接口充分性（Stage 1）</td><td>全参考锚定地形 <strong>≥ 98.5%</strong></td><td>无需稠密关节参考轨迹即可高保真控制全身</td></tr>
-      <tr><td>Stage 3 事后自举 RL 增益</td><td>稀疏全身多接触地形 <strong>+54.8 pp</strong></td><td>自我探索新颖物理接触反哺升级注意力规划器</td></tr>
-      <tr><td>8 条复合障碍赛道总考（×1,000 回合）</td><td><strong>92.5%</strong></td><td>扩散轨迹生成基线 MGMT 仅 <strong>58.8%</strong>（净胜 +33.7 pp）</td></tr>
+      <tr><td>SuperMimic（2× H100 9.8 h 论文零失败基线）</td><td>19.60</td><td>1 / 1</td><td><strong>0</strong></td><td><strong>0.964</strong> / —</td></tr>
+      <tr><td>SuperMimic / BlinkMimic / XMimic（15 min）</td><td>0.25</td><td>0 / 5</td><td>495.8 / 141.0 / 120.2</td><td>0.896–0.931 / 9.4–12.8%</td></tr>
+      <tr><td>∇PO / BlinkMimic 2（15 min 最强外部基线）</td><td>0.25</td><td>0 / 5</td><td>27.8 / 18.0</td><td>0.952 / 0.948 (10.65%)</td></tr>
+      <tr><td><strong>MimicNow（1× RTX 5090 15 min，本文）</strong></td><td><strong>0.25</strong></td><td><strong>10 / 10</strong></td><td><strong>0.0 ± 0.0</strong></td><td><strong>0.954</strong> / <strong>0.24%</strong> (降 57×)</td></tr>
+      <tr><td>消融：去 WM 筛查 / 去可靠区域势垒 / 事后接触罚</td><td>0.25</td><td>0 / 5</td><td>18.8 / 17.2 / 15.6</td><td>证明双支柱均不可替代</td></tr>
+      <tr><td>消融：软对称损失 / 去 Carried-State / 去 TS / 去 EMA</td><td>0.25</td><td>0/5 · 3/5 · 3/5 · 8/10</td><td>1.4 / 1.0 / 0.4 / 0.5</td><td>四组件共同锁死 10/10 零失败</td></tr>
     </tbody>
   </table>
 </div>
@@ -258,24 +266,24 @@
             <div class="chapter-pc-card is-pro">
               <h4>核心优势（Pros）</h4>
               <ul>
-                <li>仅凭 13.2 min 人类动捕与 &lt;5 天 4090 算力，即以单一冻结通用策略解锁手肘膝脚 9 部位全身攀爬与跑酷。</li>
-                <li>部署期 100% 零参考轨迹、Top-1 点对齐杜绝悬空踩空，纯机载 Orin NX 50 Hz 闭环已在真机验证。</li>
-                <li>Stage 3 事后自举（Hindsight Bootstrapping）打通了 RL 探索反哺高层接触规划器的闭环进化。</li>
+                <li>单张消费卡 15 分钟端到端实现 129,514 条全库 10/10 种子零失败，把大规模全覆盖门槛拉进“咖啡时间”。</li>
+                <li>首创“28.9 s 世界模型高召回筛查 + 物理 Thompson 采样 + Carried-State 漂移缓存”闭环，精准清零随机长尾失败。</li>
+                <li>基于梯度余弦实证的前置可靠区域势垒将自碰压降 57×；代数反射等变零误差；Apache-2.0 开源并附全 10 种子权重。</li>
               </ul>
             </div>
             <div class="chapter-pc-card is-con">
               <h4>局限与边界（Cons）</h4>
               <ul>
-                <li>2.5D 高程图每个 $(x,y)$ 仅能表示单一高度，无法表达头顶云梯横杆或多层悬挑天花板撑手。</li>
-                <li>聚焦局部数米与 1.5 s 短时几何通行，不含跨房导航记忆、高层语义理解与精细物体抓取操作。</li>
-                <li>极高速腾空杂技存在接触接口歧义，且官方完整 ACP 训练与真机部署代码尚未开源。</li>
+                <li>论文聚焦 129,514 条库内全覆盖，未像 PartyMimic 那样评测跨数据集 OOD 留出零样本毫米误差。</li>
+                <li>900 s 配方省略了通信延迟（<code>act_lag</code>）、电机增益与外力推搡随机化，高延迟/大背隙硬件迁移需补强。</li>
+                <li>目前仅限平地单构型 G1 全关节跟踪；前置距离网绑定机器人网格（换机需离线重训），且统一排斥势垒会阻碍鼓掌/抱胸等刻意自我接触动作。</li>
               </ul>
             </div>
           </div>
           <div class="obs-box">
             <h4>真机板载传感器可观性与适用场景</h4>
             
-          <p><strong>强依赖头戴 3D LiDAR + 激光惯性里程计</strong>：真机采用头戴 <strong>Livox Mid-360</strong>（避开低头与抬臂遮挡）配合 DLIO/FAST-LIO 实时重建 3 cm 精度高程图，加 IMU 与 23 关节编码器实现 100% 纯机载闭环。若移植到无 LiDAR 的纯单目轻量化平台，难以满足细窄梯级横档所需的 3 cm 几何点云精度。</p>
+          <p><strong>100% 纯机载本体可观</strong>：部署端仅需 990D 本体历史（关节编码器 + 骨盆 IMU 含启动瞬时 Yaw 零偏锁定）与 730D 参考目标，零外部动捕、零 LiDAR、零深度相机。迁移至<strong>高通信延迟（10–25 ms）或轻量化单目平台（如启元 Q1）</strong>时，强烈建议：① 融合 <a href="ch13.html">PartyMimic</a> 的 <code>--act_lag 1,4</code> 延迟建模与电机增益随机化防踝震颤；② 针对新机器人 URDF/MJCF 一次性离线拟合新的 <code>LegGapNet/BodyGapNet</code>；③ 若需长程定点防平面漂移，按正交四步法在解码器侧外挂有界全局纠偏通道 + 单目 VILO / AprilTag 锚定。</p>
         
           </div>
         </section>
@@ -285,27 +293,19 @@
           <div class="repo-card-list">
           <div class="repo-card">
             <div class="repo-card-head">
-              <span class="repo-card-title">Humanoid Mobility via Attention-based Contacts (ACP)</span>
-              <span class="oss-badge oss-paper">○ arXiv 论文</span>
+              <span class="repo-card-title">MimicNow: Full-Coverage, Large-Scale Motion Tracking in Minutes via World-Model Curricula</span>
+              <span class="oss-badge oss-full">● arXiv 论文</span>
             </div>
-            <a class="repo-card-url" href="https://arxiv.org/abs/2610.31608" target="_blank" rel="noopener">https://arxiv.org/abs/2610.31608 ↗</a>
-            <p class="repo-card-desc">ETH RSL 等原论文（官方项目主页：leggedrobotics.github.io/ACP）。</p>
+            <a class="repo-card-url" href="https://arxiv.org/abs/2612.39768" target="_blank" rel="noopener">https://arxiv.org/abs/2612.39768 ↗</a>
+            <p class="repo-card-desc">UC Berkeley &amp; UChicago 原论文（含完整 Appendices A–F 规格、900 s 剖面与世界模型梯度可靠性诊断；主页：mimicnow.github.io）。</p>
           </div>
           <div class="repo-card">
             <div class="repo-card-head">
-              <span class="repo-card-title">leggedrobotics/ame2_minimal (AME-2 注意力建图编码器)</span>
-              <span class="oss-badge oss-partial">◐ 关联建图组件开源</span>
+              <span class="repo-card-title">wangyenjen/MimicNow (Apache-2.0 完整开源 + 10 种子 Checkpoints)</span>
+              <span class="oss-badge oss-full">● Apache-2.0 完整开源</span>
             </div>
-            <a class="repo-card-url" href="https://github.com/leggedrobotics/ame2_minimal" target="_blank" rel="noopener">https://github.com/leggedrobotics/ame2_minimal ↗</a>
-            <p class="repo-card-desc">ETH RSL 公开的 AME-2 注意力神经建图前端基础组件；完整 ACP 训练与真机部署仓暂未公开。</p>
-          </div>
-          <div class="repo-card">
-            <div class="repo-card-head">
-              <span class="repo-card-title">lucidrains/attention-contact-planning (第三方 PyTorch 模块)</span>
-              <span class="oss-badge oss-partial">◐ 第三方模块复现</span>
-            </div>
-            <a class="repo-card-url" href="https://github.com/lucidrains/attention-contact-planning" target="_blank" rel="noopener">https://github.com/lucidrains/attention-contact-planning ↗</a>
-            <p class="repo-card-desc">社区按论文复现的交叉注意力接触规划网络与软高斯损失 PyTorch 模块（不含 Isaac Lab 环境与真机部署）。</p>
+            <a class="repo-card-url" href="https://github.com/wangyenjen/MimicNow" target="_blank" rel="noopener">https://github.com/wangyenjen/MimicNow ↗</a>
+            <p class="repo-card-desc">【Web 核验】含 Isaac Lab Newton 15 分钟训练脚本、课程准备、全库自碰撞评测工具及 <code>checkpoints/</code> 下全部 10 组零失败随机种子权重（真机边缘 C++/ONNX 部署需自行导出对接 G1 DDS PD）。</p>
           </div>
           </div>
         </section>
@@ -317,7 +317,7 @@
         </a>
         <a href="ch17.html" class="pager-link next">
           <span class="pager-dir">下一篇 →</span>
-          <span class="pager-title">第 17 章 ATLAS</span>
+          <span class="pager-title">第 17 章 ACP</span>
         </a>
         </nav>
 
@@ -337,9 +337,9 @@
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>
         </ul>
         <div class="mc-toc-back">
-          <a href="../index.html#comparison-table">← 19 算法横向总表</a>
+          <a href="../index.html#comparison-table">← 20 算法横向总表</a>
           <a href="../index.html#pros-cons">← 优缺点对比矩阵</a>
-          <a href="../index.html#chapters">← 全部 19 章目录</a>
+          <a href="../index.html#chapters">← 全部 20 章目录</a>
         </div>
       </aside>
     </div>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="《运控》人形机器人全身运动控制（WBC）与移动操作算法全景手册：19 项算法核心逻辑、横向对比总表与优缺点选型矩阵。">
+  <meta name="description" content="《运控》人形机器人全身运动控制（WBC）与移动操作算法全景手册：20 项算法核心逻辑、横向对比总表与优缺点选型矩阵。">
   <title>《运控》— 人形机器人全身运动控制算法全景 | kyokagong</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,7 +29,6 @@
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../assets/css/profile.css">
   <link rel="stylesheet" href="motion-control.css?v=4">
-  <script defer src="/assets/js/analytics.js"></script>
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -62,20 +61,20 @@
       </nav>
 
       <section class="hero" style="padding-top: 20px;">
-        <p class="hero-kicker">HUMANOID WBC · LOCO-MANIPULATION · 19 ALGORITHMS · 2026</p>
+        <p class="hero-kicker">HUMANOID WBC · LOCO-MANIPULATION · 20 ALGORITHMS · 2026</p>
         <h1>《运控》</h1>
         <p class="hero-role">人形机器人全身运动控制算法深度剖析与横向对比</p>
         <p class="hero-bio">
-          系统梳理从经典 MPC、Newton 可微仿真底座，到动作跟踪（BeyondMimic / SONIC / Humanoid-GPT / Anchor 1）、无监督行为基础模型（BFM-Zero / I-BFM / P-BFM / BeJEPA）、可微世界模型解析梯度（SuperMimic / MorphMimic / PartyMimic / TGI / SuperVisualMimic）与多接触规划/智能体大一统（ACP / ATLAS / SparseToBody / SuperSONIC）共 19 项工作。全部结合一手论文与开源仓库核验，逐项拆解模型结构、输入设计、训练方法、Reward/Loss、核心亮点、解决痛点与开源状态。
+          系统梳理从经典 MPC、Newton 可微仿真底座，到动作跟踪（BeyondMimic / SONIC / Humanoid-GPT / Anchor 1）、无监督行为基础模型（BFM-Zero / I-BFM / P-BFM / BeJEPA）、可微世界模型解析梯度（SuperMimic / MorphMimic / PartyMimic / TGI / SuperVisualMimic / MimicNow）与多接触规划/智能体大一统（ACP / ATLAS / SparseToBody / SuperSONIC）共 20 项工作。全部结合一手论文与开源仓库核验，逐项拆解模型结构、输入设计、训练方法、Reward/Loss、核心亮点、解决痛点与开源状态。
         </p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#comparison-table">19 算法横向对比总表 ↓</a>
+          <a class="btn btn-primary" href="#comparison-table">20 算法横向对比总表 ↓</a>
           <a class="btn btn-accent" href="#pros-cons">方案优缺点横向对比 ↓</a>
-          <a class="btn" href="#chapters">19 篇单算法目录 ↓</a>
+          <a class="btn" href="#chapters">20 篇单算法目录 ↓</a>
           <a class="btn" href="../index.html">返回个人书库</a>
         </div>
         <div class="mc-stats-strip">
-          <span><strong>19</strong> 项算法与物理底座</span>
+          <span><strong>20</strong> 项算法与物理底座</span>
           <span><strong>5</strong> 大技术脉络</span>
           <span><strong>7</strong> 维单篇深度拆解</span>
           <span><strong>100%</strong> 一手论文 + 开源仓库交叉核验</span>
@@ -83,30 +82,30 @@
       </section>
     </div>
 
-    <!-- ============== Section 1: 19 Algorithms Horizontal Matrix ============== -->
+    <!-- ============== Section 1: 20 Algorithms Horizontal Matrix ============== -->
     <section class="section" id="comparison-table">
       <div class="container-wide">
         <div class="section-header">
           <div>
-            <h2 class="section-title">19 种运控算法核心逻辑横向对比总表</h2>
+            <h2 class="section-title">20 种运控算法核心逻辑横向对比总表</h2>
             <p class="section-subtitle">
-              一表横向对照全部 19 项方案的解决痛点、模型结构、输入设计、训练方法、Reward/Loss、核心亮点与最新开源仓库；点击左侧算法名直达单篇深度解析。
+              一表横向对照全部 20 项方案的解决痛点、模型结构、输入设计、训练方法、Reward/Loss、核心亮点与最新开源仓库；点击左侧算法名直达单篇深度解析。
             </p>
           </div>
         </div>
 
         <div class="matrix-toolbar">
           <div class="filter-pills" id="matrix-filters">
-            <button type="button" class="filter-pill active" data-cat="all">全部 (19)</button>
+            <button type="button" class="filter-pill active" data-cat="all">全部 (20)</button>
           <button type="button" class="filter-pill" data-cat="classic">经典与仿真 (2)</button>
           <button type="button" class="filter-pill" data-cat="tracking">动作跟踪与蒸馏 (4)</button>
           <button type="button" class="filter-pill" data-cat="bfm">行为基础模型 (4)</button>
-          <button type="button" class="filter-pill" data-cat="worldmodel">可微世界模型 (5)</button>
+          <button type="button" class="filter-pill" data-cat="worldmodel">可微世界模型 (6)</button>
           <button type="button" class="filter-pill" data-cat="agentic">接触规划与大一统 (4)</button>
           </div>
           <div class="matrix-search-wrap">
-            <input type="search" id="matrix-search" class="matrix-search" placeholder="搜索算法或关键词（Muon / 5点 / LiDAR）..." aria-label="筛选运控算法">
-            <span class="matrix-count" id="matrix-count">显示 19 / 19</span>
+            <input type="search" id="matrix-search" class="matrix-search" placeholder="搜索算法或关键词（Muon / SOAP / 5点 / LiDAR）..." aria-label="筛选运控算法">
+            <span class="matrix-count" id="matrix-count">显示 20 / 20</span>
           </div>
         </div>
 
@@ -340,9 +339,23 @@
               <td>PHP5 <strong>1.3–1.6 GPU-h 达 40/40</strong>（吊打 40.8 h PHP）；Parkour16 <strong>7.6 h 达 166.7/185（最高 173）</strong>（PPO ≤2）；未见障碍组合整条通关 <strong>82.0%</strong>；跨 MuJoCo/Genesis/Isaac Sim 零样本导出。</td>
               <td><span class="oss-badge oss-full">● Apache-2.0 全量开源 + 浏览器实时演示（真机结果待发布）</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2612.23596" target="_blank" rel="noopener">论文: arXiv:2612.23596 ↗</a><a href="https://github.com/SuperVisualMimic/SuperVisualMimic" target="_blank" rel="noopener">官方代码仓库: SuperVisualMimic ↗</a></div></td>
             </tr>
+            <tr data-cat="worldmodel" data-search="mimicnow：世界模型课程与可靠区域势垒 15 分钟全覆盖跟踪 mimicnow 可微世界模型 破解 15 min 极速跟踪器始终卡在 18–496 条种子相关长尾失败（物理全库体检需 5.2 min 太慢），以及可微世界模型在距自碰撞 5 cm 前 bptt 梯度就已崩塌（余弦 0.60→0.27）的难题。 半隐式 wm $f_\phi$ &lt;code&gt;3×2048&lt;/code&gt; (8.82m, $w=0.625$)；&lt;strong&gt;严格左右反射等变策略&lt;/strong&gt; $\pi_\theta$ (9.12m, 含速度前馈参考残差先验 + ema)；双特权 critic (535k)；离线冻结距离网 &lt;code&gt;leggapnet&lt;/code&gt;+&lt;code&gt;bodygapnet&lt;/code&gt; (1.05m, 占时 1.1%)。 &lt;strong&gt;990d&lt;/strong&gt; 本体历史（10 帧 × 99d，含 &lt;strong&gt;6d 相对参考根姿态&lt;/strong&gt;）+ &lt;strong&gt;730d&lt;/strong&gt; 未来 10 帧全关节目标（0.20 s, position-free + 初始 yaw 锚定）；特权 critic 914d；无外感知。 1× &lt;strong&gt;rtx 5090 15 min (0.25 gpu-h)&lt;/strong&gt;（newton 后端 4,320 envs, 50/50 噪/净采集 + 256 局部搜索）；每 ≥60 s 跑 &lt;strong&gt;28.9 s wm 筛查&lt;/strong&gt; → thompson 采样 + &lt;strong&gt;carried-state 缓存&lt;/strong&gt; → soap 32 步 bptt + 势垒。 supermimic 6 跟踪核 + 平滑/软限位（无自碰罚）+ &lt;strong&gt;仅注 actor 的前置可靠区域势垒 $c_{\mathcal{v}}(\hat{q})$&lt;/strong&gt;（双腿 &lt;strong&gt;5 cm × 10×&lt;/strong&gt; + 其余 287 对 &lt;strong&gt;1 cm × 1×&lt;/strong&gt;，截断 3，不进 critic）；无事后接触罚。 &lt;strong&gt;10/10 独立种子在 129,514 条 bones-seed (开启自碰撞) 全部 0 失败&lt;/strong&gt;（较 2×h100 9.8 h supermimic 省 &lt;strong&gt;78.4× 算力&lt;/strong&gt;），回报 &lt;strong&gt;0.954&lt;/strong&gt;（最差 0.01% 拉升 +0.287）；自碰撞步数暴降 &lt;strong&gt;57×&lt;/strong&gt;（13.75%→0.24%）；g1 真机零样本空翻/交叉步/起身。 apache-2.0 完整开源 + 10 种子零失败 checkpoints">
+              <td>
+                <a class="algo-cell-title" href="chapters/ch16.html">16. MimicNow</a>
+                <span class="algo-cell-sub">2026.12 · UC Berkeley / UChicago</span>
+                <span class="algo-cat-badge">可微世界模型</span>
+              </td>
+              <td>破解 15 min 极速跟踪器始终卡在 18–496 条种子相关长尾失败（物理全库体检需 5.2 min 太慢），以及可微世界模型在距自碰撞 5 cm 前 BPTT 梯度就已崩塌（余弦 0.60→0.27）的难题。</td>
+              <td>半隐式 WM $f_\phi$ <code>3×2048</code> (8.82M, $w=0.625$)；<strong>严格左右反射等变策略</strong> $\pi_\theta$ (9.12M, 含速度前馈参考残差先验 + EMA)；双特权 Critic (535k)；离线冻结距离网 <code>LegGapNet</code>+<code>BodyGapNet</code> (1.05M, 占时 1.1%)。</td>
+              <td><strong>990D</strong> 本体历史（10 帧 × 99D，含 <strong>6D 相对参考根姿态</strong>）+ <strong>730D</strong> 未来 10 帧全关节目标（0.20 s, Position-Free + 初始 Yaw 锚定）；特权 Critic 914D；无外感知。</td>
+              <td>1× <strong>RTX 5090 15 min (0.25 GPU-h)</strong>（Newton 后端 4,320 envs, 50/50 噪/净采集 + 256 局部搜索）；每 ≥60 s 跑 <strong>28.9 s WM 筛查</strong> → Thompson 采样 + <strong>Carried-State 缓存</strong> → SOAP 32 步 BPTT + 势垒。</td>
+              <td>SuperMimic 6 跟踪核 + 平滑/软限位（无自碰罚）+ <strong>仅注 Actor 的前置可靠区域势垒 $c_{\mathcal{V}}(\hat{q})$</strong>（双腿 <strong>5 cm × 10×</strong> + 其余 287 对 <strong>1 cm × 1×</strong>，截断 3，不进 Critic）；无事后接触罚。</td>
+              <td><strong>10/10 独立种子在 129,514 条 BONES-SEED (开启自碰撞) 全部 0 失败</strong>（较 2×H100 9.8 h SuperMimic 省 <strong>78.4× 算力</strong>），回报 <strong>0.954</strong>（最差 0.01% 拉升 +0.287）；自碰撞步数暴降 <strong>57×</strong>（13.75%→0.24%）；G1 真机零样本空翻/交叉步/起身。</td>
+              <td><span class="oss-badge oss-full">● Apache-2.0 完整开源 + 10 种子零失败 Checkpoints</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2612.39768" target="_blank" rel="noopener">论文: arXiv:2612.39768 ↗</a><a href="https://github.com/wangyenjen/MimicNow" target="_blank" rel="noopener">官方代码与权重: wangyenjen/MimicNow ↗</a></div></td>
+            </tr>
             <tr data-cat="agentic" data-search="acp：基于注意力多接触规划的复杂地形全身机动 acp 接触规划与大一统 破解无参考纯 rl 在爬窄梯/翻墙等 9 部位多接触地形探索空间爆炸，以及扩散轨迹生成（如 mgmt）对厘米级几何偏差极度脆性的难题。 机载神经高程建图（3 cm + 视线启发式 + cnn 修复）→ &lt;strong&gt;注意力接触规划器&lt;/strong&gt;（双路地形编码 + 9 部位 film query + 32 头交叉注意力 + &lt;strong&gt;top-1 表面点对齐&lt;/strong&gt;）→ 轻量 mlp tracker（23-dof，50 hz）。 &lt;strong&gt;部署零参考轨迹&lt;/strong&gt;：重力对齐基座航向系；规划器看 375d 本体历史（5 步）+ 3d 目标 + $17\times 11$ (187 点) 3d 地形预测未来 &lt;strong&gt;1.5 s&lt;/strong&gt; 的 $9\times 3$ 接触计划；tracker 严格输入 &lt;strong&gt;468d&lt;/strong&gt;（含 63d 近身高程 + 27d 接触计划）。 isaac lab 三阶段（单台 4090 工作站 &amp;lt;5 天 / ~123 h）：① 13.2 min 动捕真值接触预训 tracker → ② dagger 协同预热规划器 → ③ 程序化复杂地形无参考 ppo + &lt;strong&gt;事后回放自举（hindsight bootstrapping）&lt;/strong&gt;在线升级规划器。 规划器：3d 软高斯目标掩码交叉熵 + 二元占据 bce；tracker stage 3 &lt;strong&gt;彻底屏蔽参考关节模仿项&lt;/strong&gt;，仅靠目标推进 + 终点站定 + 9 部位接触跟踪 $r_c$ + 风格/物理正则。 8 条复合障碍赛道平均成功率 &lt;strong&gt;92.5%&lt;/strong&gt;（碾压扩散基线 mgmt &lt;strong&gt;58.8%&lt;/strong&gt;，净胜 +33.7 pp）；stage 3 稀疏全身地形涨 &lt;strong&gt;+54.8 pp&lt;/strong&gt;；g1（mid-360+orin nx）单一冻结策略自主爬直梯/翻墙/钻洞/跌倒自起。 论文与主页公开（官方完整代码未开源；有第三方模块复现）">
               <td>
-                <a class="algo-cell-title" href="chapters/ch16.html">16. ACP</a>
+                <a class="algo-cell-title" href="chapters/ch17.html">17. ACP</a>
                 <span class="algo-cell-sub">2026.10 · ETH RSL / Apple / NVIDIA</span>
                 <span class="algo-cat-badge">接触规划与大一统</span>
               </td>
@@ -356,7 +369,7 @@
             </tr>
             <tr data-cat="agentic" data-search="atlas：单人类视频双速测试时自适应智能体线束 atlas 接触规划与大一统 打破 vla/wam 每任务需 100 条遥操示教的数据墙，解决直接重定向人视频给 system 0 的物体错位、2.4–9.5 cm 末端系统误差，以及纯位置跟踪器无法做表面力控的硬伤。 &lt;strong&gt;system 2 (claude opus 5.5) ↔ agentic harness (fast + slow) ↔ 冻结 system 0 (scalebfm/anchor 1/sonic 等 6 款)&lt;/strong&gt;；机载 orin nx 50 hz 跑编辑/fast actor(&lt;code&gt;2×64&lt;/code&gt;)/力控/s0，外置 pc 异步跑 sam 3/mbrl/slow。 &lt;strong&gt;1 段人类视频 + 1 句提示词 + 头戴 realsense rgb-d&lt;/strong&gt;；fast 动力学吃 &lt;strong&gt;52d&lt;/strong&gt;（相位 + 肩相对 $h_t, \delta h_t$ + 9 历史/6 前瞻命令），fast actor 吃 62/67d（含显式前瞻误差）；attempt frame + 肩相对系。 &lt;strong&gt;0 离线任务训练&lt;/strong&gt;；fast 每会话 5 次 warm-up 后，每尝试拟合 5 集成 $2\times 64$ wm（多步自由滚动损失）+ &lt;strong&gt;精确事后目标增强&lt;/strong&gt; + bptt 更新 actor；slow 离线回放历史帧经 &lt;strong&gt;exact mcnemar/holm&lt;/strong&gt; 检验门控改写短语/判据。 fast 仅在接触前悬停 hold 阶段计分：$-\|n_t-\hat{c}_t\|^2/(2\text{cm})^2 - 0.1\|\delta u_t/r_{\max}\|^2$；表面任务叠加&lt;strong&gt;无力传感器 7 关节 pd 力矩反推法向力环&lt;/strong&gt;（目标 2 n，rms 0.5 n）。 simple 单人视频 &lt;strong&gt;87/90 (96.7%)&lt;/strong&gt; 打平反超百示教 vla（gr00t n1.6 56/90, $\pi_{0.5}$ 41/90）；真机地面抓 25%→&lt;strong&gt;63.3%（5 次重试 100%）&lt;/strong&gt;；白板连续写 6 遍 &lt;code&gt;&quot;atlas&quot;&lt;/code&gt; 误差 &lt;strong&gt;2.5 mm&lt;/strong&gt;；配 anchor 1 柜门误差 &lt;strong&gt;1.8 mm&lt;/strong&gt;。 论文与主页公开（核心源码未开源；默认底层 scalebfm 已开源）">
               <td>
-                <a class="algo-cell-title" href="chapters/ch17.html">17. ATLAS</a>
+                <a class="algo-cell-title" href="chapters/ch18.html">18. ATLAS</a>
                 <span class="algo-cell-sub">2026.11 · Berkeley / NVIDIA / Stanford</span>
                 <span class="algo-cat-badge">接触规划与大一统</span>
               </td>
@@ -370,7 +383,7 @@
             </tr>
             <tr data-cat="agentic" data-search="sparsetobody：智能体稀疏全身控制与多机操作自动编译 sparsetobody 接触规划与大一统 打破跨构型全身移动操作的高维规划与遥操成本壁垒，同时彻底杜绝传统合成管线的“在线臂/腿 ik 硬覆盖”与“抓取粘滞焊接”等破物理作弊。 三层仿真生成栈：&lt;strong&gt;frontier agent&lt;/strong&gt;（claude opus 5.5 / gemini 4 neon / longcat 2.5）输出构型无关 &lt;code&gt;planspec&lt;/code&gt; → &lt;strong&gt;四级确定性 fk/$c^2$ 李群编译器&lt;/strong&gt; → 冻结 50 hz &lt;strong&gt;&lt;code&gt;deploysparse5&lt;/code&gt;&lt;/strong&gt; (28–29 dof) + 独立五指手 (22–40 dof)。 跨 4 机统一 &lt;strong&gt;51d × 11 步前瞻 = 561d&lt;/strong&gt;（$k\in\{-1\dots 9\}$，0.18 s 前瞻）；&lt;strong&gt;eq. (2) 锁定 $k=0$ 不破坏接触几何，仅对 $k\ge 1$ 叠加限幅水平防漂移反馈&lt;/strong&gt;；规划侧依赖仿真精准 3d obb/铰链。 离线继承 partymimic/supermimic 可微 wm+bptt，用 mocap + 6-dof 随机扰动 + 静姿/深蹲/单腿悬停按机后训练冻结 &lt;code&gt;deploysparse5&lt;/code&gt;；生成期&lt;strong&gt;零梯度&lt;/strong&gt;：内层阻尼 pd-ilc ($n_{\text{in}}\le 4$) + 外层 agent 诊断重写 &lt;code&gt;planspec&lt;/code&gt;。 离线五项重配：放宽全关节与水平骨盆、收紧腕踝核、增支撑脚防滑与跟踪门控静止阻尼；在线以&lt;strong&gt;可执行物理验收谓词 $\psi_k$&lt;/strong&gt;（直立 &amp;gt;0.99、滑移 &amp;lt;0.01、无穿透）从 $t=0$ 无重置全剧集检验。 mujoco 4.0（500 hz, 固定库仑摩擦 $\mu=[1.0,0.005,0.0001]$）6 阶 22 任务全 &lt;strong&gt;0 摔倒&lt;/strong&gt;：单机跨 4 机 &lt;strong&gt;52/52&lt;/strong&gt;（踩踏板/弹琴/高尔夫/66-dof 空中魔方）、4 机 233-dof（91.9 s / 31,282 接触 / +94° 推门）、&lt;strong&gt;12 机 699-dof&lt;/strong&gt; 圣诞派对。 论文与交互主页公开（github harness 与 hf 权重 coming soon）">
               <td>
-                <a class="algo-cell-title" href="chapters/ch18.html">18. SparseToBody</a>
+                <a class="algo-cell-title" href="chapters/ch19.html">19. SparseToBody</a>
                 <span class="algo-cell-sub">2026.12 · 四川大学 / 美团 LongCat</span>
                 <span class="algo-cat-badge">接触规划与大一统</span>
               </td>
@@ -384,7 +397,7 @@
             </tr>
             <tr data-cat="agentic" data-search="supersonic：全能感知人形移动操作三层大一统 supersonic 接触规划与大一统 彻底结束操作（vla）、复杂地形（深度 rl）与导航三套栈割裂的局面，解决 sonic 局部 token 爬梯/开门/站起失效、跨代升级致 90% 历史遥操数据作废及纯 rgb+双目 sim-to-real 鸿沟。 三层闭环：&lt;strong&gt;s2&lt;/strong&gt; (gpt-6 astra/skydive + 3d 地图/iphone vio) → &lt;strong&gt;s1&lt;/strong&gt; (&lt;strong&gt;gr00t 2 lightning 2b 流匹配&lt;/strong&gt; 或 &lt;strong&gt;qwen3.5-9b 分组并行自回归&lt;/strong&gt;，&amp;lt;100 ms 吐 80 步×98d) → &lt;strong&gt;s0&lt;/strong&gt; (&lt;strong&gt;47m&lt;/strong&gt; trt 50 hz 29-dof) + 独立夹爪/3 轴主动颈部。 s0 吃 &lt;strong&gt;1026d&lt;/strong&gt;（64d $z$ + &lt;strong&gt;32d 意图 $c$&lt;/strong&gt; + 930d 10 帧本体，无输入归一化）；s1 仅用&lt;strong&gt;纯 rgb + 75 mm 同步灰度双目 + 双腕 rgb（零深度图、零 lidar）&lt;/strong&gt;+ 语言/十字准星（tapnext++）+ 3 帧本体。 ① s0：&lt;strong&gt;256 gpu (524k envs)&lt;/strong&gt; 7 任务多 critic ppo（3,328 h 交互数据）；② &lt;strong&gt;10,466 h&lt;/strong&gt;（1,467.5 h 遥操 + 8,827.9 h 解耦合成 + &lt;strong&gt;运动重分词&lt;/strong&gt;）；③ s1 预训练 + &lt;strong&gt;207.36 万次 isaac lab flow-grpo&lt;/strong&gt; 闭环后训练。 s0：单向对齐删循环损失 + 静态手部核收窄至 &lt;strong&gt;1 cm&lt;/strong&gt; + 8 电机 &amp;gt;85°c 热惩罚；motion retokenization 拟合名义力矩 + 32 方向刚度；flow-grpo 配 &lt;strong&gt;11 项严苛楼梯鞋底力学规则&lt;/strong&gt; + 符号感知软信用分配。 单一策略机载真机大满贯：桌面抓 &lt;strong&gt;94%&lt;/strong&gt;、地面抓 &lt;strong&gt;78%&lt;/strong&gt;、开关门柜 &lt;strong&gt;78%&lt;/strong&gt;、&lt;strong&gt;野外真实未知楼梯 97.2% (171/176)&lt;/strong&gt;、未见房间导航 &lt;strong&gt;97%&lt;/strong&gt;、倒地爬起 &lt;strong&gt;40/40&lt;/strong&gt;；s2 跨房 7.5 min 连续 5 项递送。 123 页技术报告与主页发布（supersonic 代码/权重 coming soon；前代 sonic 已开源）">
               <td>
-                <a class="algo-cell-title" href="chapters/ch19.html">19. SuperSONIC</a>
+                <a class="algo-cell-title" href="chapters/ch20.html">20. SuperSONIC</a>
                 <span class="algo-cell-sub">2026.12 · NVIDIA GEAR</span>
                 <span class="algo-cat-badge">接触规划与大一统</span>
               </td>
@@ -409,7 +422,7 @@
           <div>
             <h2 class="section-title">方案优缺点横向对比与工程选型</h2>
             <p class="section-subtitle">
-              先按五大技术脉络看宏观范式权衡，再逐一横向对照 19 个方案的核心优势、工程局限、真机板载传感器可观性与推荐落地场景。
+              先按五大技术脉络看宏观范式权衡，再逐一横向对照 20 个方案的核心优势、工程局限、真机板载传感器可观性与推荐落地场景。
             </p>
           </div>
         </div>
@@ -462,16 +475,16 @@
         </article>
         <article class="paradigm-card">
           <h3>第四部分：可微世界模型与解析梯度极速范式</h3>
-          <div class="paradigm-members">SuperMimic · MorphMimic · PartyMimic · TGI · SuperVisualMimic</div>
-          <p class="paradigm-summary">在线拟合共享可微物理世界模型并沿短时域想象展开做 BPTT 一阶解析策略梯度，将大规模运控算力压缩千倍，并迅速拓展至跨构型、消费级单卡、3D 地形脉冲与单阶段视觉跑酷。</p>
+          <div class="paradigm-members">SuperMimic · MorphMimic · PartyMimic · TGI · SuperVisualMimic · MimicNow</div>
+          <p class="paradigm-summary">在线拟合共享可微物理世界模型并沿短时域想象展开做 BPTT 一阶解析策略梯度，将大规模运控算力压缩千倍至单卡 15 分钟全覆盖零失败，并拓展至跨构型、消费级单卡、3D 地形脉冲与单阶段视觉跑酷。</p>
           <div class="pc-split">
             <div class="pc-box pc-pro">
               <strong>核心优势</strong>
-              算力效率跃迁 1000×（SuperMimic 3h 破万卡壁垒，PartyMimic 单卡 4090 28 min 达 37.4 mm SOTA）；一脑多机（MorphMimic）、3D 地形（TGI）与视觉跑酷（SuperVisualMimic）均已贯通且高度开源。
+              算力效率跃迁至极致（SuperMimic 3h 破万卡壁垒，PartyMimic 单卡 4090 28 min 达 37.4 mm SOTA，MimicNow 单卡 5090 15 min 达成 129,514 动作 10/10 零失败且自碰降 57×）；一脑多机、3D 地形与视觉跑酷均已贯通且全部开源。
             </div>
             <div class="pc-box pc-con">
               <strong>主要局限</strong>
-              确定性世界模型在 OOD 软地面/极端超载下误差放大（TGI 跌倒率高于 PPO）；长程训练易发散需严格防崩护栏与边缘梯度截断；部分路线尚待物理真机闭环验证（如 SuperVisualMimic）。
+              确定性世界模型在 OOD 软地面/自碰撞近区与极端超载下梯度失真（需前置可靠区域势垒或边缘梯度截断）；部分路线尚待 OOD 泛化评测、高延迟真机验证或物理真机闭环。
             </div>
           </div>
         </article>
@@ -493,7 +506,7 @@
         </div>
 
         <div class="scroll-hint">
-          <span><strong>19 项算法逐一优缺点、板载可观性与适用场景对照矩阵</strong></span>
+          <span><strong>20 项算法逐一优缺点、板载可观性与适用场景对照矩阵</strong></span>
           <span>明确区分：纯本体（编码器+IMU） / 深度相机 / LiDAR 或外部动捕依赖</span>
         </div>
 
@@ -661,7 +674,17 @@
             </tr>
             <tr>
               <td>
-                <a class="algo-cell-title" href="chapters/ch16.html">16. ACP</a>
+                <a class="algo-cell-title" href="chapters/ch16.html">16. MimicNow</a>
+                <span class="algo-cat-badge">可微世界模型</span>
+              </td>
+              <td>单张消费卡 15 min 稳定 10/10 种子全库 0 失败（比 SuperMimic 省 78.4× 算力）；用实证梯度诊断提出前置可靠区域势垒将自碰撞狂压 57×；严格代数反射等变零误差；Apache-2.0 开源且含全部 10 种子权重。</td>
+              <td>仅评测库内全覆盖（尚未测试跨库 OOD 零样本误差）；900 s 配方去掉了动作延迟 (<code>act_lag</code>)、电机增益与推力随机化；仅平地单构型 G1 全关节接口；势垒需按新机器人网格离线预训距离网且会排斥刻意自接触动作。</td>
+              <td><strong>100% 纯机载本体可观</strong>：990D 本体历史（编码器 + IMU 含初始 Yaw 零偏锁定）无需外部动捕、LiDAR 或深度相机；但移植高延迟/弱刚度硬件时须补齐 <code>act_lag</code> 与增益随机化。</td>
+              <td>在单张消费卡上以分钟级成本追求超大规模动作库 100% 零失败覆盖、极低自碰撞风险，或将其课程/势垒/反射等变模块与 PartyMimic 精度/真机栈强强联合。</td>
+            </tr>
+            <tr>
+              <td>
+                <a class="algo-cell-title" href="chapters/ch17.html">17. ACP</a>
                 <span class="algo-cat-badge">接触规划与大一统</span>
               </td>
               <td>部署 100% 零参考轨迹、仅需 13.2 min 动捕与 &lt;5 天 4090 算力；Top-1 地形点对齐从结构杜绝悬空踩空；原生解锁手/肘/膝/脚/骨盆 9 部位全身攀爬与跌倒自恢复。</td>
@@ -671,7 +694,7 @@
             </tr>
             <tr>
               <td>
-                <a class="algo-cell-title" href="chapters/ch17.html">17. ATLAS</a>
+                <a class="algo-cell-title" href="chapters/ch18.html">18. ATLAS</a>
                 <span class="algo-cat-badge">接触规划与大一统</span>
               </td>
               <td>彻底零机器人遥操示教与离线任务训练；单人类视频打通导航+抓取+搬箱+开门+力控写字；Fast 普适收敛跨 6 款 System 0；Slow 统计回放防火墙有效遏制 VLM 幻觉。</td>
@@ -681,7 +704,7 @@
             </tr>
             <tr>
               <td>
-                <a class="algo-cell-title" href="chapters/ch18.html">18. SparseToBody</a>
+                <a class="algo-cell-title" href="chapters/ch19.html">19. SparseToBody</a>
                 <span class="algo-cat-badge">接触规划与大一统</span>
               </td>
               <td>零人类任务示教、零 IK/粘滞作弊，一套 <code>PlanSpec</code> 跨 1.42× 身高差与 50–69 DoF（含缺腰俯仰/反向踝机械奇异点）四款五指人形，横向扩展至 12 机并发，是绝佳的 Stage-2 VLA 高保真物理数据工厂。</td>
@@ -691,7 +714,7 @@
             </tr>
             <tr>
               <td>
-                <a class="algo-cell-title" href="chapters/ch19.html">19. SuperSONIC</a>
+                <a class="algo-cell-title" href="chapters/ch20.html">20. SuperSONIC</a>
                 <span class="algo-cat-badge">接触规划与大一统</span>
               </td>
               <td>当前最完整的单一感知策略真机大一统；单技能 100% 机载 Jetson Thor（&lt;100 ms）零深度图零雷达；Motion Retokenization 挽救跨代遥操数据并翻倍（真机抓取 63.3%→96.7%）；Flow-GRPO 显著打磨长尾精度。</td>
@@ -712,7 +735,12 @@
           </div>
           <div class="playbook-grid">
         <div class="playbook-item">
-          <div class="pb-goal">场景：单张 24 GB 消费卡（RTX 4090）快速训出高精度通用跟踪小脑</div>
+          <div class="pb-goal">场景：单张消费卡 15 分钟极速达成十万级动作库 100% 零失败覆盖与极低自碰</div>
+          <div class="pb-pick"><a href="chapters/ch16.html">MimicNow（第 16 章） →</a></div>
+          <div class="pb-why">Apache-2.0 开源（含全部 10 种子零失败权重）；28.9 s WM 筛查 + Thompson 采样 + Carried-State + 精确反射等变 + 5 cm 前置势垒，1× RTX 5090 15 min 全库 129,514 条 0 失败、自碰降 57×。</div>
+        </div>
+        <div class="playbook-item">
+          <div class="pb-goal">场景：单张 24 GB 消费卡（RTX 4090）快速训出高留出精度通用跟踪与稀疏操作小脑</div>
           <div class="pb-pick"><a href="chapters/ch13.html">PartyMimic（第 13 章） →</a></div>
           <div class="pb-why">MIT 全量开源 + 预训练权重；28 分钟训完 41h 多样性库，5 集零样本均值 37.4 mm，提供跨形态 51D sparse5 接口与延迟/防崩工业护栏。</div>
         </div>
@@ -728,7 +756,7 @@
         </div>
         <div class="playbook-item">
           <div class="pb-goal">场景：复杂三维地形（楼梯/梅花桩/矮墙/低横杆）纯机载零参考穿越</div>
-          <div class="pb-pick"><a href="chapters/ch14.html">TGI（第 14 章） / ACP（第 16 章） / P-BFM（第 9 章） →</a></div>
+          <div class="pb-pick"><a href="chapters/ch14.html">TGI（第 14 章） / ACP（第 17 章） / P-BFM（第 9 章） →</a></div>
           <div class="pb-why">有 LiDAR/高程图且关注硬件冲击保护优先 TGI（MIT 开源）；需手肘膝脚 9 部位攀爬直梯参考 ACP；仅配单颗 D435i 深度相机且需多任务提示选 P-BFM。</div>
         </div>
         <div class="playbook-item">
@@ -738,12 +766,12 @@
         </div>
         <div class="playbook-item">
           <div class="pb-goal">场景：零机器人示教，仅凭 1 段人类视频在真机快速试错学会开放语义操作</div>
-          <div class="pb-pick"><a href="chapters/ch17.html">ATLAS（第 17 章） →</a></div>
+          <div class="pb-pick"><a href="chapters/ch18.html">ATLAS（第 18 章） →</a></div>
           <div class="pb-why">跳过重型 VLA 训练，在冻结 System 0 之上用 Fast 50 Hz 可微 MBRL + Slow 统计检验反思闭环迭代，兼容 6 款主流 System 0 底座。</div>
         </div>
         <div class="playbook-item">
           <div class="pb-goal">场景：纯 RGB+双目建筑级全能移动操作工业参考蓝图</div>
-          <div class="pb-pick"><a href="chapters/ch19.html">SuperSONIC（第 19 章） + SONIC（第 4 章） →</a></div>
+          <div class="pb-pick"><a href="chapters/ch20.html">SuperSONIC（第 20 章） + SONIC（第 4 章） →</a></div>
           <div class="pb-why">工程落地先基于开源 SONIC（GR00T-WholeBodyControl）搭 50 Hz TensorRT 部署栈，架构演进全面对标 SuperSONIC 的意图 Token、运动重分词与 Flow-GRPO。</div>
         </div>
         <div class="playbook-item">
@@ -756,12 +784,12 @@
       </div>
     </section>
 
-    <!-- ============== Section 3: 19 Single-Algorithm Chapters ============== -->
+    <!-- ============== Section 3: 20 Single-Algorithm Chapters ============== -->
     <section class="section" id="chapters">
       <div class="container">
         <div class="section-header">
           <div>
-            <h2 class="section-title">19 篇单算法深度章节</h2>
+            <h2 class="section-title">20 篇单算法深度章节</h2>
             <p class="section-subtitle">
               每篇统一包含：解决的问题 → 模型结构 → 输入设计 → 训练方法 → Reward/Loss → 核心亮点 → 优缺点与板载可观性 → 论文与开源仓库。
             </p>
@@ -885,7 +913,7 @@
       <div class="part-block">
         <div class="part-block-head">
           <h3>第四部分：可微世界模型与解析梯度极速范式</h3>
-          <span>5 篇</span>
+          <span>6 篇</span>
         </div>
         <div class="mc-chapter-grid">
           <a href="chapters/ch11.html" class="mc-chapter-card">
@@ -933,6 +961,15 @@
             <p>深挖 192D 身体中心探针如何将触箱 8 步误差压至 0.37 cm、<code>sg[R]</code> 提速 2.2× 却仅偏梯度 &lt;8°、以及单视角 58×87 深度免参考零样本跨 4 物理引擎。</p>
             <div class="tag-list"><span class="tag tag-accent">视觉跑酷</span><span class="tag">48地形探针</span><span class="tag">单阶段免蒸馏</span><span class="tag">Apache-2.0</span></div>
           </a>
+          <a href="chapters/ch16.html" class="mc-chapter-card">
+            <div class="mc-chapter-top">
+              <span class="mc-chapter-num">CH 16 · 2026.12 · UC Berkeley / UChicago</span>
+              <span class="oss-badge oss-full">● Apache-2.0 开源</span>
+            </div>
+            <h4>MimicNow：世界模型课程与可靠区域势垒 15 分钟全覆盖跟踪</h4>
+            <p>拆解 28.9 s 极速 WM 筛查（首轮召回 97%）+ Thompson 采样 + Carried-State 漂移缓存 + 精确反射等变 + 5 cm 跨腿前置势垒（自碰降 57×），单卡 0.25 GPU-h 清零 129,514 条失败。</p>
+            <div class="tag-list"><span class="tag tag-accent">15分钟零失败</span><span class="tag">世界模型课程</span><span class="tag">可靠区域势垒</span><span class="tag">Apache-2.0</span></div>
+          </a>
         </div>
       </div>
       <div class="part-block">
@@ -941,36 +978,36 @@
           <span>4 篇</span>
         </div>
         <div class="mc-chapter-grid">
-          <a href="chapters/ch16.html" class="mc-chapter-card">
+          <a href="chapters/ch17.html" class="mc-chapter-card">
             <div class="mc-chapter-top">
-              <span class="mc-chapter-num">CH 16 · 2026.10 · ETH RSL / Apple / NVIDIA</span>
+              <span class="mc-chapter-num">CH 17 · 2026.10 · ETH RSL / Apple / NVIDIA</span>
               <span class="oss-badge oss-paper">○ 暂未开源</span>
             </div>
             <h4>ACP：基于注意力多接触规划的复杂地形全身机动</h4>
             <p>拆解 9 部位 FiLM 交叉注意力如何用 Top-1 点对齐杜绝悬空落点、Stage 3 事后自举 RL 带来 +54.8 pp 跃迁与 G1 头戴 Mid-360 真机攀爬闭环。</p>
             <div class="tag-list"><span class="tag tag-accent">多接触规划</span><span class="tag">交叉注意力</span><span class="tag">零参考跑酷</span><span class="tag">LiDAR真机</span></div>
           </a>
-          <a href="chapters/ch17.html" class="mc-chapter-card">
+          <a href="chapters/ch18.html" class="mc-chapter-card">
             <div class="mc-chapter-top">
-              <span class="mc-chapter-num">CH 17 · 2026.11 · Berkeley / NVIDIA / Stanford</span>
+              <span class="mc-chapter-num">CH 18 · 2026.11 · Berkeley / NVIDIA / Stanford</span>
               <span class="oss-badge oss-paper">○ 暂未开源</span>
             </div>
             <h4>ATLAS：单人类视频双速测试时自适应智能体线束</h4>
             <p>剖析 1 段人视频如何经 VLM 闭词汇表编译 + SAM 3 接地直驱冻结 System 0，以及 Fast 3D 命令可微 MBRL、无力传感器白板写字与 Slow 统计防火墙如何打平百示教 VLA。</p>
             <div class="tag-list"><span class="tag tag-accent">测试时学习</span><span class="tag">零示教</span><span class="tag">智能体线束</span><span class="tag">无传感器力控</span></div>
           </a>
-          <a href="chapters/ch18.html" class="mc-chapter-card">
+          <a href="chapters/ch19.html" class="mc-chapter-card">
             <div class="mc-chapter-top">
-              <span class="mc-chapter-num">CH 18 · 2026.12 · 四川大学 / 美团 LongCat</span>
+              <span class="mc-chapter-num">CH 19 · 2026.12 · 四川大学 / 美团 LongCat</span>
               <span class="oss-badge oss-paper">○ Coming soon</span>
             </div>
             <h4>SparseToBody：智能体稀疏全身控制与多机操作自动编译</h4>
             <p>拆解 51D×11 步 Eq. (2) 防漂移接口、如何解析化解 RP1 缺腰俯仰与 H2 +16° 反向踝奇异点、内层 PD-ILC + 外层 Agent 重编译及 12 机并发仿真工厂。</p>
             <div class="tag-list"><span class="tag tag-accent">稀疏编译</span><span class="tag">多机699DoF</span><span class="tag">PD-ILC</span><span class="tag">零作弊物理</span></div>
           </a>
-          <a href="chapters/ch19.html" class="mc-chapter-card">
+          <a href="chapters/ch20.html" class="mc-chapter-card">
             <div class="mc-chapter-top">
-              <span class="mc-chapter-num">CH 19 · 2026.12 · NVIDIA GEAR</span>
+              <span class="mc-chapter-num">CH 20 · 2026.12 · NVIDIA GEAR</span>
               <span class="oss-badge oss-paper">○ Coming soon</span>
             </div>
             <h4>SuperSONIC：全能感知人形移动操作三层大一统</h4>

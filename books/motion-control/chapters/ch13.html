@@ -29,7 +29,6 @@
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
   <link rel="stylesheet" href="../motion-control.css?v=4">
-  <script defer src="/assets/js/analytics.js"></script>
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -77,7 +76,7 @@
       <div class="project-cta-row">
           <a class="btn btn-primary" href="https://github.com/Roboparty/PartyMimic" target="_blank" rel="noopener">官方代码仓库 (Roboparty/PartyMimic) ↗</a>
           <a class="btn btn-accent" href="https://roboparty.github.io/PartyMimic/" target="_blank" rel="noopener">技术主页 (PartyMimic Report) ↗</a>
-          <a class="btn" href="../index.html#comparison-table">返回 19 算法横向总表</a>
+          <a class="btn" href="../index.html#comparison-table">返回 20 算法横向总表</a>
       </div>
     </section>
 
@@ -195,7 +194,7 @@
           <p>源码核验（<code>mdp.py</code>、<code>motion.py</code>、<code>export_deploy_onnx.py</code>）揭示了三处极易被忽略的精度命门：</p>
           <ul>
             <li><strong>6D 相对参考根姿态 <code>rel</code></strong>：$\text{mat\_to\_6d}(R^\top R_{\text{ref}}[f])$，部署 reset 时锚定初始航向，<strong>直接锁死 Yaw 漂移</strong>；消融删掉它（退回 <code>paperobs</code>）回报暴跌 $-0.188$！</li>
-            <li><strong>跨构型统一 6 点 <code>sparse5</code>（51D/帧）</strong>：骨盆位移+6D (9) + 躯干/头 6D (6) + 双腕双踝位移+6D (36) = <strong>51D × 10 帧 = 510D</strong>，零关节角、零速度，直接充当 VLM（如 Qwen3.6）与 <a href="ch18.html">SparseToBody</a> 的跨形态通用底层语言。</li>
+            <li><strong>跨构型统一 6 点 <code>sparse5</code>（51D/帧）</strong>：骨盆位移+6D (9) + 躯干/头 6D (6) + 双腕双踝位移+6D (36) = <strong>51D × 10 帧 = 510D</strong>，零关节角、零速度，直接充当 VLM（如 Qwen3.6）与 <a href="ch19.html">SparseToBody</a> 的跨形态通用底层语言。</li>
           </ul>
         
           <div class="chapter-table-wrap">
@@ -333,9 +332,9 @@
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>
         </ul>
         <div class="mc-toc-back">
-          <a href="../index.html#comparison-table">← 19 算法横向总表</a>
+          <a href="../index.html#comparison-table">← 20 算法横向总表</a>
           <a href="../index.html#pros-cons">← 优缺点对比矩阵</a>
-          <a href="../index.html#chapters">← 全部 19 章目录</a>
+          <a href="../index.html#chapters">← 全部 20 章目录</a>
         </div>
       </aside>
     </div>

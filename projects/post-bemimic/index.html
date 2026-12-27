@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Post-BeMimic — 基于冻结运动基座的大模型式人形 WBC 后训练框架，以单一 12.45M FP16 ONNX 实现零遗忘动态模仿、纯机载视觉越障与自主门控倒地恢复">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://kyokagong.github.io/projects/post-bemimic/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Post-BeMimic：冻结基座人形 WBC 后训练框架 | kyokagong">
+  <meta property="og:url" content="https://kyokagong.github.io/projects/post-bemimic/">
+  <meta property="og:image" content="https://kyokagong.github.io/assets/media/dance_knockdown_gate_sync-poster.jpg">
+  <title>Post-BeMimic：冻结基座人形 WBC 后训练框架 | kyokagong</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="../../assets/css/profile.css">
+  <script defer src="/assets/js/analytics.js"></script>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="../../index.html" class="brand">
+        <span class="brand-mark">KG</span>
+        <span>kyokagong</span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="../../index.html#projects" class="active">我的“高达”梦</a>
+        <a href="../../books/index.html">个人电子书</a>
+        <a href="../../about/index.html">About</a>
+        <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="../../gundam-dream/index.html">起点</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="breadcrumb" aria-label="面包屑导航">
+      <a href="../../index.html">← 返回主页</a>
+      <span>/</span>
+      <a href="../../index.html#projects">开源项目</a>
+      <span>/</span>
+      <span>post-bemimic</span>
+    </nav>
+
+    <section class="project-hero">
+      <div class="project-meta-row">
+        <span class="project-date">2026.12 – 至今</span>
+        <div class="tag-list">
+          <span class="tag tag-accent">Embodied AI</span>
+          <span class="tag">Post-Training</span>
+          <span class="tag">Humanoid WBC</span>
+          <span class="tag">Unitree G1</span>
+          <span class="tag">MuJoCo-Warp</span>
+          <span class="tag">Single ONNX</span>
+        </div>
+      </div>
+      <h1>Post-BeMimic：基于冻结运动基座的人形 WBC 后训练框架</h1>
+      <div class="project-cta-row">
+        <a class="btn btn-primary" href="https://github.com/kyokagong/BeMimic" target="_blank" rel="noopener">
+          GitHub 源码 (BeMimic) ↗
+        </a>
+        <a class="btn btn-accent" href="#demos">
+          仿真效果演示 ↓
+        </a>
+        <a class="btn" href="../../index.html#projects">查看全部项目</a>
+      </div>
+    </section>
+
+    <article class="article-body">
+      <section class="article-section">
+        <h2>项目目标与核心思路</h2>
+        <p>
+          在人形机器人全身运控（Whole-Body Control, WBC）中，<strong>高动态动作模仿</strong>（如舞蹈、360° 后空翻，需要毫秒级相位锁定与跌倒早停）与<strong>复杂地形通行及抗扰自愈</strong>（上下楼梯、走梅花桩、3D 避障、全地形倒地起身）存在天然的优化目标冲突；若将两类能力硬塞进同一个可训练主干混训或来回交替迭代，极易引发反相梯度冲突、神经世界模型长程幻觉以及基础动作的灾难性遗忘。
+        </p>
+        <p>
+          <strong>Post-BeMimic</strong> 借鉴大语言模型的 <strong>Post-Training（冻结基座 + 旁路扩展）</strong> 范式，在 Unitree G1（29-DoF，50 Hz 闭环控制 + 4×200 Hz MuJoCo-Warp 隐式 PD 子步）上构建了<strong>单一可部署全身控制模型 <code>UnifiedWBCActor</code></strong>，核心目标包括：
+        </p>
+        <ul class="highlight-list">
+          <li><strong>比特级零遗忘</strong>：将 Stage 1 平地基础动作模型（<code>Enc_base + Dec_base</code>）永久冻结，在安全执行走/舞/360° 后空翻时门控输出 <code>m_t = 0</code>，所有 Stage 2 旁路严格乘零，实测 <code>m0_bit_exact_max_diff === 0.0</code>。</li>
+          <li><strong>单向无交替能力扩张</strong>：摒弃来回交替训练，按 <strong>Stage 1 基座 → Phase A 特权多地形扩张 → Phase B 机载视觉 DAgger 蒸馏 → Phase C 自主门控</strong> 单向递进，逐段过门禁、零相互污染。</li>
+          <li><strong>单一模型全自主闭环</strong>：最终将全部保留模块打包导出为单个 <code>wbc_unified_fp16.onnx</code>，由轻量自主前瞻门控 <code>G_psi</code> 自动决定何时由基座执行动态任务（<code>m=0</code>）、何时接管爬楼/越障/击倒起身（<code>m→1</code>）以及站稳后自动切回原任务（<code>m→0</code>）。</li>
+        </ul>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">单一部署模型</div>
+            <div class="kpi-value accent">12.45 M</div>
+            <div class="kpi-sub">FP16 ONNX 23.9 MB · 0.928 ms @ RTX 4090</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">冻结底座零遗忘</div>
+            <div class="kpi-value green">0.0 漂移</div>
+            <div class="kpi-sub">8.90 M 底座永久锁死 · m=0 比特级无损</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">纯视觉越障 (Lv2)</div>
+            <div class="kpi-value green">100%</div>
+            <div class="kpi-sub">7 级楼梯登顶 &amp; 8 梅花桩零落坑过关</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">360° 后空翻安全门控</div>
+            <div class="kpi-value">0.043%</div>
+            <div class="kpi-sub">自主门控误触发率 · 100% 空中倒置与干净落地</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="article-section" id="architecture">
+        <h2>系统架构图</h2>
+        <p>
+          下图展示了 <code>UnifiedWBCActor</code> 的内部模块拓扑、冻/训梯度防火墙，以及从 Stage 1 到 Phase C 的单向四阶段后训练流水线（所有训练期专用外挂 <code>WM1 / V_s1 / D_nu / S_xi / Q_AUX / Q_ERI / V_s2</code> 在导出 ONNX 时全部丢弃）。
+        </p>
+
+        <!-- Diagram 1: UnifiedWBCActor Internal Topology -->
+        <figure class="diagram-frame">
+          <div class="diagram-scroll">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 578" role="img" aria-label="Post-BeMimic UnifiedWBCActor 单模型内部架构与冻训防火墙图">
+              <defs>
+                <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1.5 L8.5,5 L0,8.5 Z" fill="#2563eb"/></marker>
+                <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1.5 L8.5,5 L0,8.5 Z" fill="#dc2626"/></marker>
+                <marker id="arr-purp" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1.5 L8.5,5 L0,8.5 Z" fill="#7c3aed"/></marker>
+                <marker id="arr-amb" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1.5 L8.5,5 L0,8.5 Z" fill="#d97706"/></marker>
+                <marker id="arr-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1.5 L8.5,5 L0,8.5 Z" fill="#0891b2"/></marker>
+                <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1.5 L8.5,5 L0,8.5 Z" fill="#059669"/></marker>
+              </defs>
+
+              <rect x="0" y="0" width="960" height="578" fill="#ffffff"/>
+
+              <!-- Top Legend Pills -->
+              <g font-family="Inter, Noto Sans SC, sans-serif" font-size="10.5" font-weight="600">
+                <rect x="16" y="10" width="178" height="24" rx="12" fill="#fef2f2" stroke="#fca5a5"/>
+                <text x="105" y="26" fill="#991b1b" text-anchor="middle">🔒 冻结底座 Stage 1 (8.90M)</text>
+
+                <rect x="204" y="10" width="186" height="24" rx="12" fill="#f5f3ff" stroke="#c4b5fd"/>
+                <text x="297" y="26" fill="#6b21a8" text-anchor="middle">● Phase A 扩展旁路 (2.84M)</text>
+
+                <rect x="400" y="10" width="178" height="24" rx="12" fill="#fffbeb" stroke="#fcd34d"/>
+                <text x="489" y="26" fill="#92400e" text-anchor="middle">● Phase B 机载视觉 (0.64M)</text>
+
+                <rect x="588" y="10" width="174" height="24" rx="12" fill="#ecfeff" stroke="#67e8f9"/>
+                <text x="675" y="26" fill="#155e75" text-anchor="middle">● Phase C 自主门控 (0.07M)</text>
+
+                <rect x="772" y="10" width="172" height="24" rx="12" fill="#eff6ff" stroke="#93c5fd"/>
+                <text x="858" y="26" fill="#1e40af" text-anchor="middle">★ 单一 ONNX (12.45M)</text>
+              </g>
+
+              <!-- Column Titles -->
+              <g font-family="Inter, Noto Sans SC, sans-serif" font-size="12" font-weight="700">
+                <text x="16" y="58" fill="#1d4ed8">1. 多模态输入 (50 Hz)</text>
+                <text x="214" y="58" fill="#0f766e">2. 条件编码、潜控与自主门控</text>
+                <text x="478" y="58" fill="#6d28d9">3. 共享主干 Dec_base（冻结干道 + 门控旁路）</text>
+                <text x="798" y="58" fill="#047857">4. 单一模型部署</text>
+              </g>
+
+              <!-- COLUMN 1: Inputs (x=16, w=170) -->
+              <g font-family="Inter, Noto Sans SC, sans-serif">
+                <rect x="16" y="70" width="170" height="84" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+                <text x="26" y="90" font-size="11.5" font-weight="700" fill="#1e3a8a">本体感知历史 o_prop</text>
+                <text x="26" y="108" font-size="10.2" fill="#374151">10帧 × 93D = 930D</text>
+                <text x="26" y="124" font-size="10.0" fill="#4b5563">q−q0 / q̇ / g_proj / ω / a_prev</text>
+                <text x="26" y="142" font-size="10.0" font-weight="600" fill="#1d4ed8">直通底座，不做低维压缩</text>
+
+                <rect x="16" y="168" width="170" height="82" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+                <text x="26" y="188" font-size="11.5" font-weight="700" fill="#111827">未来 10 帧参考轨迹</text>
+                <text x="26" y="206" font-size="10.2" fill="#374151">g_future_10f (1150D)</text>
+                <text x="26" y="222" font-size="10.0" fill="#4b5563">走路 / 舞蹈 / 360° 后空翻</text>
+                <text x="26" y="238" font-size="10.0" fill="#4b5563">与起身先验动作序列</text>
+
+                <rect x="16" y="264" width="170" height="82" rx="8" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.2"/>
+                <text x="26" y="284" font-size="11.5" font-weight="700" fill="#92400e">机载外感知输入</text>
+                <text x="26" y="302" font-size="10.2" fill="#374151">Depth 8×18×32 (CNN+GRU)</text>
+                <text x="26" y="318" font-size="10.2" fill="#374151">LiDAR 103D + o_cur 93D</text>
+                <text x="26" y="334" font-size="10.0" fill="#b45309">无任何特权地形信息</text>
+
+                <rect x="16" y="360" width="170" height="76" rx="8" fill="#faf5ff" stroke="#d8b4fe" stroke-width="1.2"/>
+                <text x="26" y="380" font-size="11.5" font-weight="700" fill="#6b21a8">远端单帧目标 s_goal</text>
+                <text x="26" y="398" font-size="10.2" fill="#374151">187D + 全局锚点 e_root(6D)</text>
+                <text x="26" y="416" font-size="10.0" fill="#4b5563">楼梯 / 梅花桩 / 避障 / 起身</text>
+
+                <rect x="16" y="450" width="170" height="82" rx="8" fill="#ecfeff" stroke="#67e8f9" stroke-width="1.2"/>
+                <text x="26" y="470" font-size="11.5" font-weight="700" fill="#155e75">状态与风险信号</text>
+                <text x="26" y="488" font-size="10.2" fill="#374151">e_track (8D · 含 ref_is_up)</text>
+                <text x="26" y="504" font-size="10.2" fill="#374151">task_type (2D) + m_{t-1}</text>
+                <text x="26" y="520" font-size="10.0" fill="#0e7490">区分空翻倒置与意外跌倒</text>
+              </g>
+
+              <!-- COLUMN 2: Encoders & Latent Policy & Gate (x=214, w=234) -->
+              <g font-family="Inter, Noto Sans SC, sans-serif">
+                <!-- Enc_base -->
+                <rect x="214" y="70" width="234" height="86" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5,3"/>
+                <text x="224" y="90" font-size="11.5" font-weight="700" fill="#991b1b">Enc_base 动作编码</text>
+                <rect x="372" y="76" width="66" height="18" rx="9" fill="#fee2e2" stroke="#fca5a5"/>
+                <text x="405" y="88.5" font-size="9.5" font-weight="700" fill="#991b1b" text-anchor="middle">🔒 冻结</text>
+                <text x="224" y="109" font-size="10.2" fill="#374151">1150D → 1024 → 256 → 32D</text>
+                <text x="224" y="126" font-size="10.2" font-weight="600" fill="#991b1b">输出 z_skill⁰ ∈ [-1, 1]³²</text>
+                <text x="224" y="143" font-size="9.8" fill="#4b5563">Stage 2 全程零漂移，锁死模仿原语</text>
+
+                <!-- E_perc -->
+                <rect x="214" y="170" width="234" height="88" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>
+                <text x="224" y="190" font-size="11.5" font-weight="700" fill="#92400e">E_perc 机载感知</text>
+                <rect x="358" y="176" width="80" height="18" rx="9" fill="#fef3c7" stroke="#fcd34d"/>
+                <text x="398" y="188.5" font-size="9.3" font-weight="700" fill="#92400e" text-anchor="middle">Phase B · 0.64M</text>
+                <text x="224" y="209" font-size="10.2" fill="#374151">深度 CNN+GRU + LiDAR MLP</text>
+                <text x="224" y="226" font-size="10.2" font-weight="600" fill="#b45309">输出部署地形表征 h_env (128D)</text>
+                <text x="224" y="243" font-size="9.8" fill="#4b5563">4 项 DAgger 蒸馏替代特权高程</text>
+
+                <!-- E_phi + pi_bfm -->
+                <rect x="214" y="272" width="234" height="148" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+                <text x="224" y="292" font-size="11.5" font-weight="700" fill="#5b21b6">E_φ → π_bfm 潜控</text>
+                <rect x="358" y="278" width="80" height="18" rx="9" fill="#ede9fe" stroke="#c4b5fd"/>
+                <text x="398" y="290.5" font-size="9.3" font-weight="700" fill="#6b21a8" text-anchor="middle">Phase A · 2.54M</text>
+                <rect x="224" y="302" width="214" height="32" rx="6" fill="#ffffff" stroke="#c4b5fd"/>
+                <text x="232" y="316" font-size="10.0" font-weight="600" fill="#0f766e">地形盲视 E_φ: 187D → z_g ∈ S²⁵⁵₁₆</text>
+                <text x="232" y="329" font-size="9.5" fill="#4b5563">严禁输入地形，保持平地/楼梯球面同构</text>
+                <text x="224" y="352" font-size="10.1" fill="#374151">输入 [o_prop, h_env, z_g, e_root]</text>
+                <text x="224" y="370" font-size="10.2" font-weight="600" fill="#6b21a8">① head_z_skill → z_skill¹ ∈ [-1,1]³²</text>
+                <text x="224" y="388" font-size="10.2" font-weight="600" fill="#6b21a8">② head_res → Δa_res = 1.2·tanh(·)</text>
+                <text x="224" y="406" font-size="9.8" fill="#4b5563">零初始化残差，专攻抬腿/落脚/撑地</text>
+
+                <!-- G_psi -->
+                <rect x="214" y="434" width="234" height="98" rx="8" fill="#ecfeff" stroke="#0891b2" stroke-width="1.6"/>
+                <text x="224" y="454" font-size="11.5" font-weight="700" fill="#155e75">G_ψ 自主前瞻门控</text>
+                <rect x="358" y="440" width="80" height="18" rx="9" fill="#cffafe" stroke="#22d3ee"/>
+                <text x="398" y="452.5" font-size="9.3" font-weight="700" fill="#155e75" text-anchor="middle">Phase C · 0.07M</text>
+                <text x="224" y="473" font-size="10.0" fill="#374151">gate_net: [o_prop, h_env, e_track, task]</text>
+                <text x="224" y="491" font-size="10.2" font-weight="600" fill="#0e7490">• 死区硬截断：m &lt; 0.05 → 0.0</text>
+                <text x="224" y="508" font-size="10.2" font-weight="600" fill="#0e7490">• 斜率限幅：|Δm| ≤ 0.13 / step</text>
+                <text x="224" y="524" font-size="9.7" fill="#374151">遇险/遇障 m→1 · 站稳自动回 m→0</text>
+              </g>
+
+              <!-- COLUMN 3: Shared Dec_base Anatomy (x=478, w=292) -->
+              <g font-family="Inter, Noto Sans SC, sans-serif">
+                <rect x="478" y="70" width="292" height="462" rx="10" fill="#fcfaff" stroke="#8b5cf6" stroke-width="1.6"/>
+
+                <!-- Skill Fusion -->
+                <rect x="490" y="84" width="268" height="58" rx="7" fill="#ffffff" stroke="#a78bfa" stroke-width="1.2"/>
+                <text x="500" y="103" font-size="11.0" font-weight="700" fill="#5b21b6">门控技能融合</text>
+                <text x="500" y="120" font-size="10.2" font-weight="600" fill="#111827">z_skill = (1−m_t)·z_skill⁰ + m_t·z_skill¹</text>
+                <text x="500" y="135" font-size="9.7" fill="#4b5563">Concat [o_prop (930D), z_skill (32D)] → 962D</text>
+
+                <path d="M 624 142 L 624 158" fill="none" stroke="#7c3aed" stroke-width="1.6" marker-end="url(#arr-purp)"/>
+
+                <!-- Frozen Trunk -->
+                <rect x="490" y="160" width="268" height="82" rx="7" fill="#fef2f2" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="5,3"/>
+                <text x="500" y="180" font-size="11.0" font-weight="700" fill="#991b1b">🔒 冻结物理干道 (Dec_base 底层)</text>
+                <text x="500" y="198" font-size="10.1" fill="#374151">L1(962→2048) → RB1(1024) → RB2(512)</text>
+                <text x="500" y="216" font-size="9.9" font-weight="600" fill="#991b1b">requires_grad=False（永久锁死双足/空翻动力学）</text>
+                <text x="500" y="232" font-size="9.6" fill="#4b5563">Phase A 仅透传 ∂a/∂z_skill，自身 0 漂移</text>
+
+                <path d="M 624 242 L 624 260" fill="none" stroke="#7c3aed" stroke-width="1.6" marker-end="url(#arr-purp)"/>
+
+                <!-- RB3 + LoRA/FiLM -->
+                <rect x="490" y="262" width="122" height="104" rx="7" fill="#fef2f2" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5,3"/>
+                <text x="498" y="282" font-size="10.6" font-weight="700" fill="#991b1b">🔒 RB3 主干</text>
+                <text x="498" y="300" font-size="9.9" fill="#374151">512 → 256</text>
+                <text x="498" y="317" font-size="9.9" fill="#374151">输出 h3_base</text>
+                <text x="498" y="335" font-size="9.6" fill="#991b1b">保留原动作流形</text>
+                <text x="498" y="352" font-size="9.5" fill="#4b5563">m_t=0 单独生效</text>
+
+                <circle cx="624" cy="314" r="10" fill="#7c3aed"/>
+                <text x="624" y="318.5" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">+</text>
+
+                <rect x="636" y="262" width="122" height="104" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.5"/>
+                <text x="644" y="282" font-size="10.6" font-weight="700" fill="#5b21b6">LoRA + FiLM</text>
+                <text x="644" y="298" font-size="9.4" font-weight="700" fill="#6b21a8">Phase A · 0.30M</text>
+                <text x="644" y="316" font-size="9.7" fill="#374151">rank r=24 · 零初</text>
+                <text x="644" y="333" font-size="9.6" font-weight="600" fill="#5b21b6">m_t·(Δ_lora+γ⊙h3+β)</text>
+                <text x="644" y="351" font-size="9.4" fill="#4b5563">注入地形调制特征</text>
+
+                <path d="M 551 366 L 551 378 L 624 378 L 624 386" fill="none" stroke="#7c3aed" stroke-width="1.6" marker-end="url(#arr-purp)"/>
+                <path d="M 697 366 L 697 378 L 624 378" fill="none" stroke="#7c3aed" stroke-width="1.6"/>
+
+                <!-- Frozen Action Head -->
+                <rect x="490" y="388" width="268" height="60" rx="7" fill="#fef2f2" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5,3"/>
+                <text x="500" y="408" font-size="10.8" font-weight="700" fill="#991b1b">🔒 纯线性动作头：LN → Linear(256→29)</text>
+                <text x="500" y="425" font-size="10.0" fill="#374151">无 tanh 截断 → 保留后空翻/深蹲爆发力</text>
+                <text x="500" y="440" font-size="9.7" fill="#991b1b">输出基础动作偏移 a_base ∈ R²⁹</text>
+
+                <path d="M 624 448 L 624 462" fill="none" stroke="#7c3aed" stroke-width="1.6" marker-end="url(#arr-purp)"/>
+
+                <!-- Final Action Composition -->
+                <rect x="490" y="464" width="268" height="56" rx="7" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.5"/>
+                <text x="500" y="484" font-size="11.0" font-weight="700" fill="#4c1d95">最终动作合成 ⊕</text>
+                <text x="500" y="500" font-size="10.2" font-weight="600" fill="#111827">a_t = clip(a_base + m_t·Δa_res, ±10)</text>
+                <text x="500" y="514" font-size="9.6" fill="#4b5563">q^des = q⁰ + α⊙a_t (m=0 时逐比特等于 Stage 1)</text>
+              </g>
+
+              <!-- COLUMN 4: Single ONNX & 200Hz PD (x=798, w=146) -->
+              <g font-family="Inter, Noto Sans SC, sans-serif">
+                <rect x="798" y="70" width="146" height="218" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+                <text x="808" y="92" font-size="11.2" font-weight="700" fill="#1e3a8a">单一 FP16 ONNX</text>
+                <text x="808" y="111" font-size="9.6" font-weight="700" fill="#1d4ed8">wbc_unified_fp16.onnx</text>
+                <text x="808" y="130" font-size="10.0" fill="#374151">• 总参数 ~12.45 M</text>
+                <text x="808" y="146" font-size="10.0" fill="#374151">• 体积 23.9 MB</text>
+                <text x="808" y="162" font-size="10.0" fill="#374151">• 延迟 0.928 ms</text>
+                <text x="808" y="177" font-size="9.5" fill="#6b7280">  (RTX 4090 @ 50Hz)</text>
+                <line x1="808" y1="192" x2="934" y2="192" stroke="#bfdbfe" stroke-dasharray="3,2"/>
+                <text x="808" y="210" font-size="10.0" font-weight="700" fill="#047857">部署完全丢弃外挂：</text>
+                <text x="808" y="227" font-size="9.7" fill="#4b5563">WM1 / V_s1 (Stage 1)</text>
+                <text x="808" y="243" font-size="9.7" fill="#4b5563">D_ν / S_ξ / V_s2</text>
+                <text x="808" y="259" font-size="9.7" fill="#4b5563">Q_AUX / Q_ERI</text>
+                <text x="808" y="277" font-size="9.7" font-weight="600" fill="#1e40af">单次 forward() 全闭环</text>
+
+                <path d="M 871 288 L 871 322" fill="none" stroke="#059669" stroke-width="1.8" marker-end="url(#arr-green)"/>
+                <rect x="827" y="294" width="88" height="18" rx="9" fill="#ecfdf5" stroke="#6ee7b7"/>
+                <text x="871" y="306.5" font-size="9.5" font-weight="700" fill="#047857" text-anchor="middle">29-DoF · 50Hz</text>
+
+                <rect x="798" y="324" width="146" height="208" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+                <text x="808" y="346" font-size="11.2" font-weight="700" fill="#065f46">Unitree G1 执行</text>
+                <text x="808" y="365" font-size="9.9" fill="#374151">4× 200 Hz 隐式 PD</text>
+                <text x="808" y="381" font-size="9.6" fill="#4b5563">τ = Kp(q^des−q)−Kd·q̇</text>
+                <line x1="808" y1="395" x2="934" y2="395" stroke="#a7f3d0" stroke-dasharray="3,2"/>
+                <text x="808" y="414" font-size="10.0" font-weight="700" fill="#991b1b">m = 0（基座无损）</text>
+                <text x="808" y="430" font-size="9.7" fill="#374151">走 / 舞 / 360° 后空翻</text>
+                <text x="808" y="452" font-size="10.0" font-weight="700" fill="#6b21a8">m → 1（自主接管）</text>
+                <text x="808" y="468" font-size="9.7" fill="#374151">楼梯 / 梅花桩 / 避障</text>
+                <text x="808" y="484" font-size="9.7" fill="#374151">击倒起身自愈</text>
+                <text x="808" y="508" font-size="9.7" font-weight="700" fill="#047857">站稳自动回 m=0 续做</text>
+              </g>
+
+              <!-- Connectors Col 1 -> Col 2 -->
+              <path d="M 186 112 L 200 112 L 200 348 L 212 348" fill="none" stroke="#2563eb" stroke-width="1.3" marker-end="url(#arr-blue)"/>
+              <path d="M 186 209 L 196 209 L 196 112 L 212 112" fill="none" stroke="#dc2626" stroke-width="1.3" marker-end="url(#arr-red)"/>
+              <path d="M 186 305 L 204 305 L 204 214 L 212 214" fill="none" stroke="#d97706" stroke-width="1.3" marker-end="url(#arr-amb)"/>
+              <path d="M 186 398 L 212 398" fill="none" stroke="#7c3aed" stroke-width="1.3" marker-end="url(#arr-purp)"/>
+              <path d="M 186 491 L 212 491" fill="none" stroke="#0891b2" stroke-width="1.4" marker-end="url(#arr-cyan)"/>
+
+              <!-- Connectors Col 2 -> Col 3 -->
+              <path d="M 448 112 L 488 112" fill="none" stroke="#dc2626" stroke-width="1.6" marker-end="url(#arr-red)"/>
+              <path d="M 448 214 L 464 214 L 464 314 L 478 314" fill="none" stroke="#d97706" stroke-width="1.4" stroke-dasharray="3,2" marker-end="url(#arr-amb)"/>
+              <path d="M 448 368 L 470 368 L 470 124 L 488 124" fill="none" stroke="#7c3aed" stroke-width="1.6" marker-end="url(#arr-purp)"/>
+              <path d="M 448 394 L 458 394 L 458 492 L 488 492" fill="none" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="4,2" marker-end="url(#arr-purp)"/>
+
+              <!-- Gate m_t Broadcast Bus along bottom -->
+              <path d="M 331 532 L 331 556 L 697 556 L 697 522" fill="none" stroke="#0891b2" stroke-width="1.6" stroke-dasharray="4,2" marker-end="url(#arr-cyan)"/>
+              <rect x="424" y="546" width="234" height="20" rx="10" fill="#ecfeff" stroke="#67e8f9"/>
+              <text x="541" y="559.5" font-family="Inter, Noto Sans SC, sans-serif" font-size="9.8" font-weight="700" fill="#0e7490" text-anchor="middle">门控 m_t 广播 → 技能融合 / LoRA+FiLM / ⊕</text>
+
+              <!-- Connector Col 3 -> Col 4 -->
+              <path d="M 758 492 L 784 492 L 784 180 L 796 180" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+            </svg>
+          </div>
+          <figcaption class="diagram-caption">
+            <strong>图 1：<code>UnifiedWBCActor</code>（~12.45 M）单模型内部拓扑与冻/训防火墙</strong>。当 <code>m_t = 0</code> 时，所有 Stage 2 旁路（<code>z_skill¹</code>、<code>LoRA+FiLM</code>、<code>Δa_res</code>）严格乘零，输出与 Stage 1 基座逐比特一致。
+          </figcaption>
+        </figure>
+
+        <!-- Diagram 2: Unidirectional 4-Stage Post-Training Pipeline -->
+        <figure class="diagram-frame" style="margin-top: 18px;">
+          <div class="diagram-scroll">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 278" role="img" aria-label="Post-BeMimic 单向四阶段后训练流水线图">
+              <defs>
+                <marker id="p-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1.5 L8.5,5 L0,8.5 Z" fill="#dc2626"/></marker>
+                <marker id="p-amb" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1.5 L8.5,5 L0,8.5 Z" fill="#d97706"/></marker>
+                <marker id="p-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1.5 L8.5,5 L0,8.5 Z" fill="#0891b2"/></marker>
+              </defs>
+
+              <rect x="0" y="0" width="960" height="278" fill="#ffffff"/>
+
+              <g font-family="Inter, Noto Sans SC, sans-serif">
+                <!-- Stage 1 -->
+                <rect x="16" y="14" width="206" height="250" rx="10" fill="#f8fbff" stroke="#3b82f6" stroke-width="1.4"/>
+                <path d="M 26,14 H 212 A 10,10 0 0 1 222,24 V 46 H 16 V 24 A 10,10 0 0 1 26,14 Z" fill="#dbeafe"/>
+                <text x="28" y="34" font-size="11.5" font-weight="700" fill="#1e3a8a">Stage 1 · 平地基座</text>
+                <text x="28" y="68" font-size="10.2" font-weight="700" fill="#1d4ed8">• 纯净平地 4 技能</text>
+                <text x="28" y="85" font-size="9.8" fill="#374151">走路 / 跳舞 / 360°后空翻 / 起身</text>
+                <text x="28" y="106" font-size="10.2" font-weight="700" fill="#1d4ed8">• 显式物理 WM1 + PPO</text>
+                <text x="28" y="123" font-size="9.8" fill="#374151">4 步可微 BPTT + 分类感知 DR</text>
+                <text x="28" y="139" font-size="9.8" fill="#374151">100% 真实 G1 50Hz 动捕数据</text>
+                <rect x="26" y="156" width="186" height="44" rx="6" fill="#fef2f2" stroke="#fca5a5" stroke-dasharray="4,2"/>
+                <text x="34" y="173" font-size="10.0" font-weight="700" fill="#991b1b">产出并永久冻结 (~8.90M)</text>
+                <text x="34" y="190" font-size="9.6" fill="#374151">Enc_base + Dec_base (无 tanh)</text>
+                <rect x="26" y="210" width="186" height="42" rx="6" fill="#ecfdf5" stroke="#a7f3d0"/>
+                <text x="34" y="227" font-size="9.8" font-weight="700" fill="#047857">✓ val overall = 0.9478</text>
+                <text x="34" y="243" font-size="9.5" fill="#374151">后空翻 100% 落地 · MPJPE &lt;3.9cm</text>
+
+                <!-- Arrow 1 -> 2 -->
+                <path d="M 222 138 L 254 138" fill="none" stroke="#dc2626" stroke-width="2" marker-end="url(#p-red)"/>
+                <rect x="224" y="106" width="28" height="24" rx="5" fill="#fee2e2" stroke="#fca5a5"/>
+                <text x="238" y="122" font-size="9.2" font-weight="700" fill="#991b1b" text-anchor="middle">🔒锁</text>
+
+                <!-- Phase A -->
+                <rect x="256" y="14" width="206" height="250" rx="10" fill="#fcfaff" stroke="#7c3aed" stroke-width="1.4"/>
+                <path d="M 266,14 H 452 A 10,10 0 0 1 462,24 V 46 H 256 V 24 A 10,10 0 0 1 266,14 Z" fill="#ede9fe"/>
+                <text x="268" y="34" font-size="11.5" font-weight="700" fill="#4c1d95">Phase A · 能力扩张</text>
+                <text x="268" y="68" font-size="10.2" font-weight="700" fill="#6b21a8">• 固定 m ≡ 1 · 五槽隔离</text>
+                <text x="268" y="85" font-size="9.8" fill="#374151">楼梯 / 梅花桩 / 3D障碍 / 起身 / 推力</text>
+                <text x="268" y="106" font-size="10.2" font-weight="700" fill="#6b21a8">• 特权高程 + 10 级 SGS</text>
+                <text x="268" y="123" font-size="9.8" fill="#374151">HER + KL 信任域 PPO + 球面 E_φ</text>
+                <text x="268" y="139" font-size="9.8" fill="#374151">仅用 H=1 预测，无长程神经幻觉</text>
+                <rect x="266" y="156" width="186" height="44" rx="6" fill="#f3e8ff" stroke="#c4b5fd"/>
+                <text x="274" y="173" font-size="10.0" font-weight="700" fill="#5b21b6">仅训零初旁路 (~2.84M)</text>
+                <text x="274" y="190" font-size="9.6" fill="#374151">E_φ / π_bfm / Δa_res / LoRA+FiLM</text>
+                <rect x="266" y="210" width="186" height="42" rx="6" fill="#ecfdf5" stroke="#a7f3d0"/>
+                <text x="274" y="227" font-size="9.8" font-weight="700" fill="#047857">✓ 楼梯 &amp; 梅花桩 100%</text>
+                <text x="274" y="243" font-size="9.5" fill="#374151">断言验证基座漂移 === 0.0</text>
+
+                <!-- Arrow 2 -> 3 -->
+                <path d="M 462 138 L 494 138" fill="none" stroke="#d97706" stroke-width="2" marker-end="url(#p-amb)"/>
+                <rect x="464" y="106" width="28" height="24" rx="5" fill="#fee2e2" stroke="#fca5a5"/>
+                <text x="478" y="122" font-size="9.2" font-weight="700" fill="#991b1b" text-anchor="middle">🔒锁</text>
+
+                <!-- Phase B -->
+                <rect x="496" y="14" width="206" height="250" rx="10" fill="#fffdf5" stroke="#d97706" stroke-width="1.4"/>
+                <path d="M 506,14 H 692 A 10,10 0 0 1 702,24 V 46 H 496 V 24 A 10,10 0 0 1 506,14 Z" fill="#fef3c7"/>
+                <text x="508" y="34" font-size="11.5" font-weight="700" fill="#92400e">Phase B · 视觉 DAgger</text>
+                <text x="508" y="68" font-size="10.2" font-weight="700" fill="#b45309">• 冻结全策略做老师</text>
+                <text x="508" y="85" font-size="9.8" fill="#374151">纯监督蒸馏，零反向污染策略</text>
+                <text x="508" y="106" font-size="10.2" font-weight="700" fill="#b45309">• 4 项对齐损失</text>
+                <text x="508" y="123" font-size="9.8" fill="#374151">对齐 h_env / v_sim / z_t / a_teacher</text>
+                <text x="508" y="139" font-size="9.8" fill="#374151">WarpDepthCamera + 25% Dropout</text>
+                <rect x="506" y="156" width="186" height="44" rx="6" fill="#fef3c7" stroke="#fcd34d"/>
+                <text x="514" y="173" font-size="10.0" font-weight="700" fill="#92400e">独占训练 E_perc (~0.64M)</text>
+                <text x="514" y="190" font-size="9.6" fill="#374151">8×18×32 深度 CNN+GRU + LiDAR</text>
+                <rect x="506" y="210" width="186" height="42" rx="6" fill="#ecfdf5" stroke="#a7f3d0"/>
+                <text x="514" y="227" font-size="9.8" font-weight="700" fill="#047857">✓ 纯机载视觉无损过关</text>
+                <text x="514" y="243" font-size="9.5" fill="#374151">楼梯 100% · 梅花桩 100% 零落坑</text>
+
+                <!-- Arrow 3 -> 4 -->
+                <path d="M 702 138 L 734 138" fill="none" stroke="#0891b2" stroke-width="2" marker-end="url(#p-cyan)"/>
+                <rect x="704" y="106" width="28" height="24" rx="5" fill="#fee2e2" stroke="#fca5a5"/>
+                <text x="718" y="122" font-size="9.2" font-weight="700" fill="#991b1b" text-anchor="middle">🔒锁</text>
+
+                <!-- Phase C -->
+                <rect x="736" y="14" width="208" height="250" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="1.5"/>
+                <path d="M 746,14 H 934 A 10,10 0 0 1 944,24 V 46 H 736 V 24 A 10,10 0 0 1 746,14 Z" fill="#cffafe"/>
+                <text x="748" y="34" font-size="11.5" font-weight="700" fill="#155e75">Phase C · 自主门控 G_ψ</text>
+                <text x="748" y="68" font-size="10.2" font-weight="700" fill="#0e7490">• 冻结全部 12.38M 策略</text>
+                <text x="748" y="85" font-size="9.8" fill="#374151">0.5s 失稳与复杂地形前瞻预测</text>
+                <text x="748" y="106" font-size="10.2" font-weight="700" fill="#0e7490">• 三重数学安全防线</text>
+                <text x="748" y="123" font-size="9.8" fill="#374151">死区 &lt;0.05→0 · 限幅 |Δm|≤0.13</text>
+                <text x="748" y="139" font-size="9.8" fill="#374151">e_track 跌倒位乘 ref_is_up 掩码</text>
+                <rect x="746" y="156" width="188" height="44" rx="6" fill="#cffafe" stroke="#22d3ee"/>
+                <text x="754" y="173" font-size="10.0" font-weight="700" fill="#155e75">独占训练 gate_net (~0.07M)</text>
+                <text x="754" y="190" font-size="9.6" fill="#374151">后空翻误触发率压至 0.043%</text>
+                <rect x="746" y="210" width="188" height="42" rx="6" fill="#dbeafe" stroke="#93c5fd"/>
+                <text x="754" y="227" font-size="9.8" font-weight="700" fill="#1e3a8a">★ 导出单一 FP16 ONNX</text>
+                <text x="754" y="243" font-size="9.5" fill="#1e40af">12.45M · 23.9MB · 0.928ms</text>
+              </g>
+            </svg>
+          </div>
+          <figcaption class="diagram-caption">
+            <strong>图 2：单向四阶段后训练流水线（Zero Alternation）</strong>。每一阶段完成后锁定上游权重，彻底消除交替迭代带来的表征漂移与可塑性退化。
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="article-section">
+        <h2>核心模块参数与冻/训权限</h2>
+        <div class="table-scroll">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>阶段 / 模块</th>
+                <th style="white-space: nowrap;">参数量</th>
+                <th style="white-space: nowrap;">Stage 2 权限</th>
+                <th style="white-space: nowrap;">ONNX 部署</th>
+                <th>核心职责与关键约束</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Stage 1 基座</strong><br><code>Enc_base + Dec_base</code></td>
+                <td style="white-space: nowrap;"><code>~8.90 M</code></td>
+                <td style="white-space: nowrap;">全程 100% 冻结</td>
+                <td style="white-space: nowrap;">保留</td>
+                <td>10 帧未来全身参考 <code>1150D → 32D</code> + 10 帧本体 <code>930D → 29-DoF</code> 纯线性动作头（无 <code>tanh</code> 截断）。</td>
+              </tr>
+              <tr>
+                <td><strong>Phase A 能力扩展</strong><br><code>E_phi + pi_bfm + LoRA/FiLM + head_res</code></td>
+                <td style="white-space: nowrap;"><code>~2.84 M</code></td>
+                <td style="white-space: nowrap;">Phase A 可训<br>Phase B/C 冻结</td>
+                <td style="white-space: nowrap;">保留</td>
+                <td>地形盲视球面目标编码 <code>187D → S²⁵⁵₁₆</code>、技能潜控路由、零初始化 <code>LoRA(r=24)+FiLM</code> 与有界残差 <code>Δa_res</code>。</td>
+              </tr>
+              <tr>
+                <td><strong>Phase B 机载感知</strong><br><code>E_perc</code></td>
+                <td style="white-space: nowrap;"><code>~0.64 M</code></td>
+                <td style="white-space: nowrap;">Phase B 独占<br>Phase C 冻结</td>
+                <td style="white-space: nowrap;">保留</td>
+                <td><code>8×18×32</code> 机载深度图 CNN+GRU + <code>103D</code> 局部 LiDAR + <code>93D</code> 本体感知，4 项纯监督 DAgger 蒸馏。</td>
+              </tr>
+              <tr>
+                <td><strong>Phase C 自主门控</strong><br><code>gate_net (G_psi)</code></td>
+                <td style="white-space: nowrap;"><code>~0.07 M</code></td>
+                <td style="white-space: nowrap;">Phase C 独占</td>
+                <td style="white-space: nowrap;">保留</td>
+                <td>0.5 s 前瞻风险预测门控，死区 <code>&lt;0.05 → 0</code>、斜率限幅 <code>|Δm| ≤ 0.13/step</code>，<code>ref_is_up</code> 掩码保护 360° 后空翻。</td>
+              </tr>
+              <tr>
+                <td><strong>训练期专用外挂</strong><br><code>WM1 / V_s1 / D_nu / S_xi / Q_AUX / Q_ERI / V_s2</code></td>
+                <td style="white-space: nowrap;">—</td>
+                <td style="white-space: nowrap;">对应阶段辅助</td>
+                <td style="white-space: nowrap;"><strong>丢弃</strong></td>
+                <td>Stage 1 显式物理世界模型 BPTT 与 Stage 2 五槽隔离 HER / KL-PPO 评论家，推理期零开销。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="article-section" id="demos">
+        <h2>MuJoCo-Warp 仿真效果演示</h2>
+        <p>
+          以下仿真视频均在 <strong>Unitree G1（29-DoF，50 Hz 闭环，纯机载感知 + 自主门控 <code>G_psi</code>，无特权地形输入）</strong> 条件下录制：
+        </p>
+
+        <div class="media-frame">
+          <button
+            type="button"
+            class="video-facade"
+            data-video-src="../../assets/media/dance_knockdown_gate_sync.mp4"
+            data-video-poster="../../assets/media/dance_knockdown_gate_sync-poster.jpg"
+            aria-label="播放 Post-BeMimic 跳舞中途 686N 击倒与自主门控同步恢复仿真视频"
+          >
+            <img src="../../assets/media/dance_knockdown_gate_sync-poster.jpg" alt="Post-BeMimic 跳舞中途 686N 击倒与自主门控同步恢复仿真封面" loading="lazy">
+            <span class="video-play-btn" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <span>点击加载并播放（2.0 MB）</span>
+            </span>
+          </button>
+          <div class="media-caption">
+            <strong>跳舞中途 686 N 外力击倒 → 自主门控 <code>m: 0→1→0</code> 闭环自愈（<code>dance2_subject5</code>）</strong>：左侧为 50 Hz 仿真画面，右侧实时同步门控曲线 <code>gate m_t</code> 与躯干/跟踪状态。正常跳舞阶段 <code>m=0.00</code>（无损冻结基座）；遭遇 686 N 外力击倒后 <code>G_psi</code> 自主拉起 <code>m=1.00</code> 执行倒地起身；站稳后自动回落 <code>m=0.00</code> 无缝恢复原舞蹈动作。
+          </div>
+        </div>
+
+        <div class="media-frame" style="margin-top: 18px;">
+          <button
+            type="button"
+            class="video-facade"
+            data-video-src="../../assets/media/stage2_stairs.mp4"
+            data-video-poster="../../assets/media/stage2_stairs-poster.jpg"
+            aria-label="播放 Post-BeMimic Stage 2 纯机载视觉加自主门控爬楼梯仿真视频"
+          >
+            <img src="../../assets/media/stage2_stairs-poster.jpg" alt="Post-BeMimic Stage 2 纯机载视觉爬楼梯仿真封面" loading="lazy">
+            <span class="video-play-btn" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <span>点击加载并播放（0.7 MB）</span>
+            </span>
+          </button>
+          <div class="media-caption">
+            <strong>Stage 2 纯机载视觉 + 自主门控爬楼梯（Lv2 · 7 级台阶 · <code>VISION + GATE</code>）</strong>：不依赖任何特权地形高程，仅凭 <code>E_perc</code>（8 帧机载深度图 CNN+GRU + 103D 局部 LiDAR）与自主门控 <code>gate_m=1.00</code>，稳健直立攀登 7 级楼梯并登顶（<code>dz = +0.55 m</code>）。
+          </div>
+        </div>
+      </section>
+
+      <section class="article-section">
+        <h2>闭环仿真定量评估（<code>UnifiedWBCActor v4</code>）</h2>
+        <p>
+          所有结果均基于同一最终权重（<code>ckpt_phase_c.pt</code> / <code>wbc_unified_fp16.onnx</code>）在 MuJoCo-Warp GPU 物理仿真中闭环评测：
+        </p>
+
+        <div class="table-scroll">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>评估维度</th>
+                <th>测试场景</th>
+                <th>核心指标（闭环结果）</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td rowspan="4"><strong>Stage 1 无损保留</strong><br>（Held-out <code>val</code> · 128 envs · <code>m=0</code>）</td>
+                <td>走路 (Walk)</td>
+                <td>存活率 <strong>99.22%</strong> · MPJPE <code>1.68 cm</code></td>
+              </tr>
+              <tr>
+                <td>跳舞 (Dance)</td>
+                <td>存活率 <strong>99.22%</strong> · MPJPE <code>1.75 cm</code></td>
+              </tr>
+              <tr>
+                <td>360° 后空翻 (Backflip)</td>
+                <td>空中倒置 <strong>100.0%</strong> · 干净直立落地 <strong>100.0%</strong> · MPJPE <code>3.21 cm</code></td>
+              </tr>
+              <tr>
+                <td>起身 (Getup) / 防火墙校验</td>
+                <td>起身 <strong>87.50%</strong> · 综合 <code>0.9455</code> · <code>m0_bit_exact_max_diff = 0.0</code></td>
+              </tr>
+              <tr>
+                <td rowspan="4"><strong>Stage 2 纯机载视觉 + 门控</strong><br>（Lv2 · 32 envs · 无特权输入）</td>
+                <td>上楼梯 (Stairs · 7 级)</td>
+                <td><strong>100.0%</strong> 直立登顶（<code>+0.552 m</code>，特权 Teacher 100.0%）</td>
+              </tr>
+              <tr>
+                <td>走梅花桩 (Stepping Stones · 8 桩)</td>
+                <td><strong>100.0%</strong> 过关，落坑率 <strong>0.0%</strong>（特权 Teacher 100.0%）</td>
+              </tr>
+              <tr>
+                <td>全地形倒地起身 (5 高度桶)</td>
+                <td><strong>68.75%</strong> 起身（<code>max_rel_h = 0.853 m</code>，特权 Teacher 81.25%）</td>
+              </tr>
+              <tr>
+                <td>3D 障碍穿越 (Obs3D)</td>
+                <td><code>max_x = 4.88 m</code>，直立率 <code>46.9%</code></td>
+              </tr>
+              <tr>
+                <td rowspan="4"><strong>综合外力击倒 + 自主门控</strong><br>（32 envs · <code>force_m = None</code>）</td>
+                <td>安全对照：360° 后空翻 (0 N)</td>
+                <td>误触发率 <strong>0.043%</strong> · 空中倒置 <strong>100%</strong> · 干净落地 <strong>100%</strong></td>
+              </tr>
+              <tr>
+                <td>走路中途 686.2 N 击倒恢复</td>
+                <td>起身 <strong>75.0%</strong> · 门控切回 <strong>65.6%</strong> · 续走 <code>37.5%</code> (<code>r_track = 0.9504</code>)</td>
+              </tr>
+              <tr>
+                <td>跳舞中途 686.2 N 击倒恢复</td>
+                <td>起身 <strong>71.9%</strong> · 门控切回 <strong>43.8%</strong> · 续跳 <code>37.5%</code> (<code>r_track = 0.9105</code>)</td>
+              </tr>
+              <tr>
+                <td>楼梯中途 494.8 N 击倒恢复</td>
+                <td>起身 <strong>93.75%</strong> · 恢复爬楼 <strong>50.0%</strong>（直立续爬 <strong>37.5%</strong>）</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <nav class="pager" aria-label="项目切换">
+        <span></span>
+        <a class="pager-link next" href="../wammimic/index.html">
+          <span class="pager-dir">下一个项目 →</span>
+          <span class="pager-title">跨本体 WamMimic</span>
+        </a>
+      </nav>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>© 2026 kyokagong</span>
+      <div class="footer-links">
+        <a href="../../index.html">主页</a>
+        <a href="../../books/index.html">个人开源电子书</a>
+        <a href="../../about/index.html">About Me</a>
+        <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../assets/js/profile.js"></script>
+</body>
+</html>
