@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -226,14 +225,129 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p><strong>1. 基础跟踪奖励与解析软存活</strong>：沿用 SuperMimic 的 6 项刚体/根高斯核 + 动作平滑（$-0.1$）+ 90% 关节软限位（$-2.0$，每步 $\times 0.02$，$r_{\max}=0.1$），直接由预测状态解析算出软存活权重 $\hat{c}_k = \prod_{j=0}^{k-1}(1-d_j)$，无需独立终止预测头。</p>
-          <p><strong>2. 核心突破——前置可靠区域势垒（Reliable-Region Barrier，仅注入 Actor BPTT 奖励 $\hat{r}_t - c_{\mathcal{V}}(\hat{q}_t)$，不进 Critic）</strong>：</p>
-          <div class="math-block">
-            $$c_{\mathcal{V}}(q) = 0.1\,\min\!\Big(\max\!\big(0,\, 1 - \frac{d_{\text{leg}}(q)}{0.05}\big),\, 3\Big) \;+\; 0.01\,\min\!\Big(\sum_{(i,j)\in\mathcal{P}_{\text{body}}}\max\!\big(0,\, 1 - \frac{d_{ij}(q)}{0.01}\big),\, 3\Big)$$
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+              <h3>SuperMimic 6 核跟踪 + 解析软存活 + 仅注 Actor 的前置可靠区域势垒 $c_{\mathcal{V}}(q)$</h3>
+            </div>
+            <p><strong>1. 基础 6 核跟踪奖励与 90% 关节软限位（$r_{\max} = 0.10$）</strong>：严格沿用 SuperMimic 的 14 刚体（局部锚定）与根节点高斯跟踪核，配动作平滑度惩罚（$-0.1$）和超出 $90\%$ MJCF 关节限位的软限位惩罚（$-2.0$），不含事后自碰撞惩罚：</p>
+            <div class="math-block">
+              $$r_t = 0.02\Big[ e^{-e_{\text{bpos}}/0.3^2} + e^{-e_{\text{bori}}/0.4^2} + e^{-e_{\text{blv}}/1.0^2} + e^{-e_{\text{bav}}/3.14^2} + 0.5\,e^{-e_{\text{rp}}/0.3^2} + 0.5\,e^{-e_{\text{ro}}/0.4^2} - 0.1\|\bm{a}_t - \bm{a}_{t-1}\|_2^2 - 2.0\sum_{j=1}^{29}\ell_j(q_j) \Big]$$
+            </div>
+            <p><strong>2. 零独立终止头的解析可微软存活 $\hat{c}_k$</strong>：硬评估终止判据为归一化误差 $\mu_t = \max\big(|z_t - \bar{z}_{m,t}| / 0.25\,\mathrm{m},\; |R_{t,33} - \bar{R}_{m,t,33}| / 0.8\big) \gt 1$。MimicNow 不训练独立终止预测网络，直接从世界模型预测状态解析计算软终止概率 $d_k$ 与软存活权重 $\hat{c}_k$（$\hat{c}_0 = 1$）：</p>
+            <div class="math-block">
+              $$\sigma_z = \sigma\!\left(\frac{|\Delta z| - 0.25}{0.02}\right), \qquad \sigma_R = \sigma\!\left(\frac{|\Delta R_{33}| - 0.8}{0.04}\right), \qquad d_k = 1 - (1 - \sigma_z)(1 - \sigma_R), \qquad \hat{c}_k = \prod_{j=0}^{k-1}(1 - d_j)$$
+            </div>
+            <p><strong>3. 核心突破——前置可靠区域势垒 $c_{\mathcal{V}}(q)$（Eq. 4，严格仅注入 Actor、排除出 Critic！）</strong>：论文 Table XII 诊断证明，可微世界模型的 32 步闭环 BPTT 梯度余弦相似度在距自碰撞尚有 $5\,\mathrm{cm}$ 时就已急剧退化（$d \gt 5\,\mathrm{cm}$ 时 $0.600 \to 1 \lt d \le 5\,\mathrm{cm}$ 时 $0.419 \to 0 \lt d \le 1\,\mathrm{cm}$ 时 $0.371 \to d \le 0$ 时 $0.272$ 且幅值低估 ~$4\times$），故 BeyondMimic 式“事后接触罚”在 WM 中彻底失灵（仍留 15.6 失败/种子）。MimicNow 定义线性净空铰链 $h_\epsilon(d) = \max(0,\, 1 - d/\epsilon)$（$d \lt 0$ 为穿模），在接触发生前施加平滑几何排斥势垒：</p>
+            <div class="math-block">
+              $$c_{\mathcal{V}}(q) = \underbrace{0.1\,\min\!\Big(h_{0.05}\big(d_{\text{leg}}(q)\big),\, 3\Big)}_{\text{双腿最小净空 }5\,\mathrm{cm} \times 10\times\text{权重}} \;+\; \underbrace{0.01\,\min\!\Big(\sum_{(i,j)\in\mathcal{P}_{\text{body}}} h_{0.01}\big(d_{ij}(q)\big),\, 3\Big)}_{\text{其余 }287\text{ 对躯体净空 }1\,\mathrm{cm} \times 1\times\text{权重}}$$
+            </div>
+            <p><strong>Actor / Critic 非对称注入铁律</strong>：想象展开中 Actor 优化 $\hat{r}_{t+k} - c_{\mathcal{V}}(\hat{q}_{t+k})$，但 <strong>Twin Critic $V_\psi$ 的 $\mathrm{TD}(\lambda)$ 目标与最终评估均不含 $c_{\mathcal{V}}$</strong>，既避免扭曲长期价值函数，又用截断上限 $c_{\max}=3$ 防止极端构型淹没正常跟踪梯度。消融证明 $5\,\mathrm{cm}$ 裕度与 $10\times$ 权重缺一不可，联合将全库自碰步数压降 <strong>$57\times$</strong>（$13.75\% \to 0.24\%$）、高接触子集压降 <strong>$65\times$</strong>（$72.58\% \to 1.12\%$）。</p>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead>
+                  <tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>$r_t,\; r_{\max}$</td><td>基础 6 核跟踪奖励与单步满分</td><td>$\Delta t = 0.02\,\mathrm{s}$ / $r_{\max} = 0.10$</td><td>与 SuperMimic 完全同源，便于与全库基线公平对比归一化回报</td></tr>
+                  <tr><td>$-0.1,\; -2.0$</td><td>动作平滑罚与 $90\%$ MJCF 关节软限位罚</td><td><code>-0.1</code> / <code>-2.0</code></td><td>防止动作高频抖动与关节撞击限位</td></tr>
+                  <tr><td>$\mu_t,\; \sigma_z,\; \sigma_R$</td><td>归一化终止误差与解析软终止 Sigmoid 项</td><td>高度阈 <code>0.25 m</code>（温 <code>0.02</code>）；倾角阈 <code>0.8</code>（温 <code>0.04</code>）</td><td>直接由预测状态解析算出 $\hat{c}_k$，零额外终止头拟合误差</td></tr>
+                  <tr><td>$d_{\text{leg}}(q),\; \epsilon_{\text{leg}}$</td><td>双腿间最小符号距离与前置腿部净空裕度</td><td><code>LegGapNet</code> 预测；<code>0.05 m</code>（$5\,\mathrm{cm}$），权 <code>0.1</code></td><td>在 $d \gt 5\,\mathrm{cm}$ 的 WM 梯度可信区 $\mathcal{V}$ 内提前拨开交叉摆动腿；缩至 $1\,\mathrm{cm}$ 仍留 $2.4$ 失败</td></tr>
+                  <tr><td>$d_{ij}(q),\; \mathcal{P}_{\text{body}}$</td><td>其余 287 对非腿躯体符号距离与配对集合</td><td><code>BodyGapNet</code>（324 去 33 腿去 4 腕肘）；<code>0.01 m</code>，权 <code>0.01</code></td><td>$1\times$ 轻量守护手臂-躯干等全身净空，局部 MPJPE 代价仅 $+2.0\,\mathrm{mm}$</td></tr>
+                  <tr><td>$c_{\max}$</td><td>腿部项与躯体和项的铰链截断上限</td><td><code>3.0</code>（最大代价 $0.30 + 0.03 = 0.33$）</td><td>阻止罕见深穿模产生爆炸惩罚梯度冲毁跟踪策略</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
-          <p>其中双腿最小间距设置 <strong>5 cm 裕度 × 10× 权重</strong>、其余 287 对躯体设置 <strong>1 cm 裕度 × 1× 权重</strong>（截断上限 3 防淹没正常跟踪）。沿增强状态 $\tilde{s}_t=(\hat{s}_t,\hat{h}_t,a_{t-1})$ 的 32 步闭环雅可比反传，在距离碰撞尚有 5 cm、世界模型梯度完全可信的区域 $\mathcal{V}$ 内提前柔和拨开摆动腿。</p>
+
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+              <h3>半隐式 WM + 双 Critic 梯度罚 + SOAP 反射等变 BPTT + 28.9 s 筛查 &amp; TS + 离线 SDF 网</h3>
+            </div>
+            <p><strong>1. 半隐式结构化世界模型损失（$f_\phi$，8.82M，<code>3×2048</code> LN+SiLU，Adam）</strong>：在 4 子步半隐式速度积分（$w = \frac{4+1}{2\times 4} = 0.625$）基础上，用 $k=8$ 步自回归窗口拟合状态转移（前 1,500 步 10 batch/iter，之后 4 batch/iter，batch 2,048）：</p>
+            <div class="math-block">
+              $$\mathcal{L}_{\text{WM}}(\phi) = \mathbb{E}_{\mathcal{D}}\!\left[\sum_{k=1}^{8}\big\|\hat{s}_{t+k} - s_{t+k}\big\|_2^2\right]$$
+            </div>
+            <p><strong>2. 双特权 Critic 损失（535k，Adam，不含势垒 $c_{\mathcal{V}}$，含 $10^{-3}$ 输入梯度平滑罚）</strong>：两个独立头 $V_{\psi_1}, V_{\psi_2}$ 共享 914D <code>RunningNorm</code>，用纯物理跟踪奖励 $\hat{r}_t$ 算得 $\mathrm{TD}(\lambda=0.95)$ 目标 $\hat{R}_t^\lambda$，并显式惩罚关于 914D 输入的梯度平方范数，直接平滑 BPTT 终端自举梯度 $\nabla_{\hat{s}_H} V_\psi$：</p>
+            <div class="math-block">
+              $$\mathcal{L}_V(\psi_i) = \mathbb{E}\!\left[\sum_{t=0}^{31}\Big(V_{\psi_i}(\bm{x}_t^{\text{priv}}) - \mathrm{sg}(\hat{R}_t^\lambda)\Big)^2\right] + 10^{-3}\,\mathbb{E}\!\left[\big\|\nabla_{\bm{x}^{\text{priv}}} V_{\psi_i}(\bm{x}^{\text{priv}})\big\|_2^2\right], \qquad i \in \{1, 2\}$$
+            </div>
+            <p><strong>3. Actor SOAP 32 步 BPTT 目标 + 精确反射等变壳（Eq. 3）+ 速度前馈参考先验</strong>：摒弃软对称损失（仍留 $1.4$ 失败且全部 7 例在其镜像均成功），以 1 行代数对合壳保证 $\pi_\theta(\sigma(o),\sigma(g)) \equiv \sigma(\pi_\theta(o,g))$（<code>fp64</code> 误差 <code>0.00</code>，<code>fp32</code> $\le 9.5\times 10^{-7}$），叠加含 $0.25\times$ PD 速度前馈的参考残差先验（$k_d/k_p = 0.0637\,\mathrm{s}$）：</p>
+            <div class="math-block">
+              $$\pi_\theta(o, g) = \frac{1}{2}\Big(\tilde{\pi}_\theta(o, g) + \sigma\!\big(\tilde{\pi}_\theta(\sigma(o), \sigma(g))\big)\Big), \qquad a_t^{\text{prior}} = \frac{\bar{q}_{f+1} - q_{\text{def}} + 0.25\,(k_d/k_p)\,\bar{\dot{q}}_{f+1}}{\alpha}$$
+            </div>
+            <div class="math-block">
+              $$\mathcal{L}_\pi(\theta) = -\mathbb{E}\!\left[\sum_{k=0}^{31}\gamma^k \hat{c}_k\Big(\hat{r}_{t+k} - c_{\mathcal{V}}(\hat{q}_{t+k})\Big) + \gamma^{32}\hat{c}_{32}\min_{i\in\{1,2\}} V_{\psi_i}(\bm{x}_{t+32}^{\text{priv}})\right]$$
+            </div>
+            <p>沿增强状态 $\tilde{s}_t = (\hat{s}_t, \hat{h}_t, a_{t-1})$ 的闭环雅可比链（Eq. 6），未来第 $t+k$ 步势垒 $c_{\mathcal{V}}(\hat{q}_{t+k})$ 直接通过 $F_\phi$ 在 $d \gt 5\,\mathrm{cm}$ 处提前反传修正第 $t$ 步动作 $a_t$：</p>
+            <div class="math-block">
+              $$\frac{\mathrm{d} c_{\mathcal{V}}(\hat{q}_{t+k})}{\mathrm{d} a_t} = \frac{\partial c_{\mathcal{V}}}{\partial \tilde{s}_{t+k}}\left(\prod_{j=1}^{k-1}\left[\frac{\partial F_\phi}{\partial \tilde{s}_{t+j}} + \frac{\partial F_\phi}{\partial a_{t+j}}\frac{\partial \pi_\theta}{\partial \tilde{s}_{t+j}}\right]\right)\frac{\partial F_\phi(\tilde{s}_t, a_t)}{\partial a_t}$$
+            </div>
+            <p>策略使用二阶预条件优化器 <strong>SOAP</strong>（$\beta=(0.9, 0.95)$，Shampoo $\beta=0.95$ 每 50 步更新预条件器；编码器 $0.3\,\mathrm{lr}_t$ 稳潜流形，解码器/Critic $3\,\mathrm{lr}_t$），300 s 后启用半衰期 150 步 EMA（$\beta_{\text{EMA}} = 0.5^{1/150} = 0.99539$）将零失败率从 8/10 锁死至 <strong>10/10</strong>。</p>
+            <p><strong>4. 极速世界模型全库筛查评分 $\psi_w$（Eq. 2）与物理驱动 Thompson Sampling 后验（Eq. 4）</strong>：待 $t_1 \approx 480\text{–}504\,\mathrm{s}$ 基础跟踪稳定后，每 $\ge 60\,\mathrm{s}$ 用冻结 $(\pi_\theta, f_\phi)$ 仅耗 $28.9\,\mathrm{s}$ 零物理步扫完 159,040 个滑窗，宽松阈值 $\psi_w \gt 0.6$ 标记最危分段及其镜像 $\sigma(m)$（首轮标 12.6% 片段即获 <strong>97% 真失败召回率</strong>）；随后靠物理仿真真实摔倒统计 $F_b$（衰减 $0.9995/\text{step}$）与折算试验次数 $N_b$ 维护 Beta 后验，每 8 步抽 Top-1,024 进活跃复习池（占重置 60%，由 $2^{17}$ 槽 <code>Carried-State</code> 漂移缓存支撑）高效淘汰 $99.6\%$ 假阳性：</p>
+            <div class="math-block">
+              $$\psi_w = \min\!\big(\max_t \hat{\mu}_t,\, 1\big) + \frac{\max_{t \bmod 4 = 0} \hat{e}_t^{\text{body}}}{0.25\,\mathrm{m}} \gt 0.6, \qquad \tilde{p}_b \sim \mathrm{Beta}\!\Big(F_b + \bar{p},\; \max(N_b + 1 - F_b,\, 0) + 1 - \bar{p}\Big)$$
+            </div>
+            <p><strong>5. 离线神经符号距离网拟合损失（<code>LegGapNet</code> 310k + <code>BodyGapNet</code> 737k，RL 全程冻结）</strong>：基于 <code>g1_29dof.xml</code> 离线采样（5.6M 腿姿 / 2.25M 全身姿），用近接触 $5\times$ 加权 Smooth-L1 拟合精确 <code>mj_geomDistance</code>（批 32,768 联合前向+反传仅 $2.06\,\mathrm{ms}$，占 900 s 预算 <strong>1.1%</strong>）：</p>
+            <div class="math-block">
+              $$\mathcal{L}_{\text{SDF}} = \mathbb{E}_q\!\left[w(d)\,\mathrm{SmoothL1}\big(\hat{d}(q) - d^{\text{exact}}(q)\big)\right], \qquad w(d) = \begin{cases} 5.0, & d^{\text{exact}}(q) \lt 0.06\,\mathrm{m} \\ 1.0, & d^{\text{exact}}(q) \ge 0.06\,\mathrm{m} \end{cases}$$
+            </div>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead>
+                  <tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>$w$</td><td>WM 半隐式 4 子步速度积分权重</td><td><code>0.625</code>（8 步自回归）</td><td>与 PartyMimic 独立收敛至同一半隐式参数化，降低位置积分漂移</td></tr>
+                  <tr><td>$10^{-3}\|\nabla_{\bm{x}} V_\psi\|_2^2$</td><td>双特权 Critic 输入梯度平滑正则项</td><td><code>1e-3</code>（$\lambda=0.95$，无势垒）</td><td>抑制 $\nabla_{\hat{s}_{32}} V_\psi$ 噪声；双头取 $\min$ 防止高估终端回报</td></tr>
+                  <tr><td>$\sigma(\cdot)$</td><td>G1 29-DoF 精确左右反射对合算子</td><td>$\sigma^2 = I$（<code>fp64</code> 误差 <code>0.00</code>）</td><td>Roll/Yaw 取反、Pitch/Knee/Elbow 保号；batch 减半至 1,024 保持算力不变</td></tr>
+                  <tr><td>SOAP / EMA</td><td>策略二阶预条件优化器与平滑部署权重</td><td>Shampoo $\beta=0.95$ / 半衰期 <code>150</code> 步</td><td>编码器 $0.3\,\mathrm{lr}$、解码器 $3\,\mathrm{lr}$；300 s 后 EMA 拉升零失败 8/10 → 10/10</td></tr>
+                  <tr><td>$\psi_w,\; 0.6$</td><td>WM 极速全库筛查双指标风险分与标记阈值</td><td><code>0.6</code>（28.9 s 扫 159,040 窗）</td><td>合并峰值终止误差与每 4 步身体 RMS 误差；首轮召回 97% 真实失败</td></tr>
+                  <tr><td>$F_b,\; N_b,\; \bar{p}$</td><td>衰减摔倒计数、折算试验次数与全局先验摔倒率</td><td>衰减 <code>0.9995/step</code>；$\bar{p}\in[10^{-4}, 1-10^{-4}]$</td><td>参数下限钳位 $10^{-3}$；物理仿真通过即迅速压低假阳性 Beta 均值</td></tr>
+                  <tr><td>$w(d)$ (<code>SmoothL1</code>)</td><td>离线 <code>LegGapNet</code> / <code>BodyGapNet</code> 近接触加权损失</td><td>$d \lt 6\,\mathrm{cm}$ 处 <code>5×</code> 权重</td><td>Ref MAE 分别达 <code>0.21 mm</code> / <code>0.51 mm</code>；帧 0 合法化 $\mathcal{P}_{\text{init}}$ 亦复用 <code>LegGapNet</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="rl-example-box">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+              <h3>数值实例推演：交叉步中 6 cm 安全区 vs. 2 cm 预警带势垒触发，以及筛查假阳性秒级淘汰</h3>
+            </div>
+            <p><strong>物理场景</strong>：Unitree G1 执行高自碰风险的交叉步（<code>Criss-Cross Step</code>），某帧基础跟踪奖励为 $\hat{r}_t = 0.0920$（满分 $0.1000$）。对比双腿净空处于可靠区域内外时的势垒代价，并演练 WM 筛查与 Thompson 采样的协同：</p>
+            <div class="rl-example-step">
+              <strong>步骤 1（状态 A：安全可靠区域 $\mathcal{V}$，$d_{\text{leg}} = 6.0\,\mathrm{cm}$）</strong>：设所有 287 对躯体净空均 $\ge 1.5\,\mathrm{cm}$。此时：
+              <ul>
+                <li>腿部铰链 $h_{0.05}(0.06) = \max(0,\, 1 - 0.06/0.05) = \mathbf{0.00}$，全部躯体铰链 $h_{0.01}(d_{ij}) = \mathbf{0.00}$；</li>
+                <li>势垒代价 $c_{\mathcal{V}}(q_A) = \mathbf{0.0000}$，Actor 实际单步奖励保持完整 $\hat{r}_t - c_{\mathcal{V}} = \mathbf{0.0920}$；此时 WM 32 步闭环梯度余弦高达 $0.600$，跟踪零畸变。</li>
+              </ul>
+            </div>
+            <div class="rl-example-step">
+              <strong>步骤 2（状态 B：进入 2 cm 预碰撞预警带 + 截断上限验证）</strong>：摆动腿扫近支撑腿至 $d_{\text{leg}} = 2.0\,\mathrm{cm} = 0.02\,\mathrm{m}$，同时 2 对手臂-躯干距离缩至 $d_{ij} = 0.5\,\mathrm{cm} = 0.005\,\mathrm{m}$：
+              <ul>
+                <li>腿部铰链 $h_{0.05}(0.02) = 1 - 0.02/0.05 = \mathbf{0.60} \lt 3 \implies$ 腿部势垒 $= 0.1 \times 0.60 = \mathbf{0.0600}$；</li>
+                <li>躯体铰链和 $= 2 \times (1 - 0.005/0.01) = \mathbf{1.00} \lt 3 \implies$ 躯体势垒 $= 0.01 \times 1.00 = \mathbf{0.0100}$；</li>
+                <li>总势垒 $c_{\mathcal{V}}(q_B) = 0.0600 + 0.0100 = \mathbf{0.0700}$，令 Actor 奖励从 $0.0920$ 断崖跌至 $\mathbf{0.0220}$（单步暴降 <strong>$-76.1\%$</strong>），并在真正碰撞前即施加 $-\frac{\partial c_{\mathcal{V}}}{\partial d_{\text{leg}}} = \mathbf{+2.0\,\mathrm{m}^{-1}}$ 的排斥梯度把摆动腿柔和拨开，而 Critic 目标仍维持纯粹的 $\hat{r}_t = 0.0920$！</li>
+                <li><strong>极端穿模截断保护</strong>：若想象偶现深度穿模 $d_{\text{leg}} = -12\,\mathrm{cm}$，原始铰链 $1 - (-0.12)/0.05 = 3.40$ 被严格钳位在 $c_{\max} = 3.00$，腿部势垒封顶于 $0.1 \times 3.00 = \mathbf{0.3000}$，杜绝异常梯度冲毁策略。</li>
+              </ul>
+            </div>
+            <div class="rl-example-step">
+              <strong>步骤 3（极速 WM 筛查打分 $\psi_w$ 与 Thompson 采样去伪存真）</strong>：设某 500 帧窗口在 WM 筛查中峰值 $\max_t \hat{\mu}_t = 0.45$、每 4 步采样峰值身体 RMS 误差 $0.08\,\mathrm{m}$，则：
+              <div class="math-block">
+                $$\psi_w = \min(0.45, 1) + \frac{0.08}{0.25} = 0.45 + 0.32 = \mathbf{0.77} \gt 0.6 \implies \text{标记高危分段及其镜像 }\sigma(m)$$
+              </div>
+              设全局先验摔倒率 $\bar{p} = 0.005$，对比进入复习池后两类分段的 Beta 后验均值：
+              <ul>
+                <li><strong>WM 误报假阳性段</strong>（物理仿真连续通过 20 次：$F_b=0, N_b=20$）：抽样自 $\mathrm{Beta}(0.005,\; 21.995)$，后验均值仅 $\frac{0.005}{22.0} = \mathbf{0.000227}$，瞬间被挤出 Top-1,024；</li>
+                <li><strong>顽固真实失败段</strong>（6 次试验摔倒 4 次：$F_b=4, N_b=6$）：抽样自 $\mathrm{Beta}(4.005,\; 3.995)$，后验均值高达 $\frac{4.005}{8.0} = \mathbf{0.5006}$（为假阳性段的 <strong>$2,202.8\times$</strong>！），牢牢锁死仿真算力直至彻底清零。</li>
+              </ul>
+            </div>
+            <p class="rl-example-takeaway"><strong>工程启示</strong>：MimicNow 的核心智慧在于“用数学边界界定对世界模型的信任”——在距自碰 $5\,\mathrm{cm}$ 前就用前置势垒守住梯度可信区，在全库体检中则只信任 WM 的 $97\%$ 高召回粗筛，把精确裁决权交回物理仿真器驱动的 Thompson 采样。</p>
+          </div>
         
         </section>
 
@@ -332,7 +446,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

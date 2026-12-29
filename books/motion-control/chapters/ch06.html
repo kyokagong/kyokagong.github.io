@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -193,7 +192,7 @@
         <section class="article-section">
           <h2 id="sec-input">3. 输入设计（Input &amp; Observation Design）</h2>
           
-          <p>Anchor 1 彻底抛弃在线关节空间重定向，仅对人体 5 个空间锚点 $\mathcal{A} = \{\text{pelvis}, \text{l\_wrist}, \text{r\_wrist}, \text{l\_ankle}, \text{r\_ankle}\}$ 做一次性固定几何比例校准（骨盆/腿长比 $s_{\text{leg}}$、肩基座对齐 + 臂长比 $s_{\text{arm}}$、固定旋转偏置 $R_{\text{offset},i}$），得到校准五点参考 $H_5'$：</p>
+          <p>Anchor 1 彻底抛弃在线关节空间重定向，仅对人体 5 个空间锚点 $\mathcal{A} = \{\text{pelvis}, \text{l_wrist}, \text{r_wrist}, \text{l_ankle}, \text{r_ankle}\}$ 做一次性固定几何比例校准（骨盆/腿长比 $s_{\text{leg}}$、肩基座对齐 + 臂长比 $s_{\text{arm}}$、固定旋转偏置 $R_{\text{offset},i}$），得到校准五点参考 $H_5'$：</p>
           <ul>
             <li><strong>极短前瞻跟手窗口</strong>：单帧 <strong>45D</strong>（5 点 × [3D 位置 + 6D Rot6D]），输入仅需 <strong>4 帧滚动窗口 $\{0, 20, 40, 60\}\,\mathrm{ms}$</strong>（总 <strong>180D</strong>，前瞻仅 <strong>0.06 s</strong>，是 SONIC-SMPL 0.18 s 的 1/3），大幅降低遥操视觉—动作延迟。</li>
             <li><strong>双坐标系模式</strong>：<strong>Global Mode</strong> 初始对齐后保留世界基准，显式误差直接反映世界系毫米级偏移、死锁双脚不滑步；<strong>Re-locate Mode</strong> 每步以当前骨盆重定位，适合无全局里程计的长距移动。</li>
@@ -224,18 +223,123 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p>Anchor 1 采用四项联合目标端到端训练（各 $\lambda$ 具体标量数值与 PPO 分项权重论文未逐一公开）：</p>
-          <div class="math-block">
-            $$\mathcal{L} = \mathcal{L}_{\text{PPO}} + \lambda_{\text{near}}\big\|\hat{H}_5' - H_5'\big\|_2^2 + \lambda_{\text{future}}\mathcal{L}_{\text{future}} + \lambda_{\text{cycle}}\big\|E(\hat{H}_5') - \mathrm{sg}(E(H_5'))\big\|_2^2$$
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+              <h3>非对称离线分布塑形奖励：稀疏五点输入 $H_5'$ 与精选全关节参考 $R$ 监督</h3>
+            </div>
+            <p>Anchor 1（<code>arXiv:2611.00193</code>）直面稀疏关键点控制的核心两难：若策略输入全关节重定向轨迹 $R$，在线 IK 误差会锁死冗余自由度；若奖励也只看骨盆、双腕、双踝 5 个锚点 $H_5'$，29-DoF 逆运动学无穷多解会诱发膝盖内扣、躯干扭曲与脚底微滑。为此，Anchor 1 在 <strong>1,081 小时（406,222 段，77% 自采操作动捕）</strong>离线配对数据集 $\mathcal{D}_{\mathrm{offline}} = \{(H_5', R)\}$ 上采用<strong>“稀疏条件输入 + 全身精选轨迹奖励塑形”</strong>的非对称监督：</p>
+            <div class="math-block">
+              $$r_t = \underbrace{\sum_{b \in \mathcal{B}_{14}}\Big[w_p\,\exp\!\Big(-\frac{\|\bm{p}_{b,t} - \bm{p}_{b,t}^R\|_2^2}{\sigma_p^2}\Big) + w_R\,\exp\!\Big(-\frac{d_{\mathrm{SO}(3)}(R_{b,t}, R_{b,t}^R)^2}{\sigma_R^2}\Big) + w_v\,\exp\!\Big(-\frac{\|\bm{v}_{b,t} - \bm{v}_{b,t}^R\|_2^2}{\sigma_v^2}\Big)\Big] + w_q\,\exp\!\Big(-\frac{\|\bm{q}_t - \bm{q}_t^R\|_2^2}{\sigma_q^2}\Big)}_{r_{\mathrm{track}}(s_t,\, R)\;\text{（由离线质检全关节轨迹 } R \text{ 计算）}} - r_{\mathrm{reg}}(s_t, \bm{a}_t)$$
+            </div>
+            <div class="math-block">
+              $$r_{\mathrm{reg}}(s_t, \bm{a}_t) = w_{\mathrm{rate}}\|\bm{a}_t - \bm{a}_{t-1}\|_2^2 + w_{\mathrm{lim}}\,p_{\mathrm{limit}}(\bm{q}_t) + w_{\mathrm{slip}}\,p_{\mathrm{foot\text{-}slip}}(s_t) + w_{\mathrm{con}}\,p_{\mathrm{contact}}(s_t)$$
+            </div>
+            <p><strong>显式误差直通通道（并非额外手工奖励，而是架构级闭环观测输入）</strong>：在编码器外部由实时关节编码器正运动学（FK）解算双腕与双踝当前位姿，计算显式跟踪误差 $\bm{e}_t$ 直接喂给控制解码器 $D_{\mathrm{ctrl}}$：</p>
+            <div class="math-block">
+              $$\bm{e}_t = \bm{s}_{\mathrm{target}, t}^{\mathrm{wrist/ankle}} \ominus \mathrm{sg}\!\big(\bm{s}_{\mathrm{FK}, t}^{\mathrm{wrist/ankle}}\big), \qquad \bm{s}_{\mathrm{target}, t} = \begin{cases} H_{5,t}'\big|_{\mathrm{wrist/ankle}}, & \text{Sparse / Ref. 模式} \\[4pt] D_{\mathrm{recon}}(\bm{z}_t)\big|_{\mathrm{wrist/ankle}}, & \text{Token / Recon. 模式} \end{cases}$$
+            </div>
+            <ul>
+              <li><strong>离线质检与分布偏置（Offline Distribution Shaping）</strong>：轨迹 $R$ 经过自动化穿模/浮空/滑步/力矩尖峰筛查与人工专家复核，刻意偏置向<strong>双足稳固踏地、合理屈膝降重心、无碎步滑移</strong>的操作流形。由于 Actor 仅见 $H_5'$、永不直接读取 $R$，策略学会在满足 5 点高精度锚定的前提下，自动把肘/膝/腰冗余自由度收敛到自然稳态构型。</li>
+              <li><strong>Global Mode vs. Re-locate Mode 误差语义</strong>：在 <code>Global Mode</code> 下，初始对齐后全程保留世界系参考原点，$\bm{e}_t$ 忠实暴露手腕下垂与脚踝毫米级世界漂移，从根源消灭支撑脚打滑；在 <code>Re-locate Mode</code> 下则每步对齐至当前骨盆坐标系，免除对全局里程计的依赖。</li>
+            </ul>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+                <tbody>
+                  <tr><td>$H_5'$</td><td>固定几何校准后的 5 点稀疏参考（骨盆 + 双腕 + 双踝）</td><td>4 帧 $\times$ 45D = <strong>180D</strong>（<strong>0.06 s</strong> 前瞻，核验自 Sec. 2.5.2 &amp; 4.5.2）</td><td>免在线全关节 IK 重定向延迟，释放肘/膝/腰内部冗余</td></tr>
+                  <tr><td>$R$</td><td>离线高精度全关节重定向并经人工复核的机器人配对轨迹</td><td><strong>29-DoF 关节 + 14 关键刚体</strong>（406,222 段 / 1,081 h）</td><td>仅在训练期喂给 Reward 与 Critic，部署时完全丢弃</td></tr>
+                  <tr><td>$\bm{e}_t$</td><td>双腕与双踝显式位置与相对旋转跟踪误差</td><td>绕过 $E/Q$ 直通 $D_{\mathrm{ctrl}}$，实测 FK 加 <code>stop-gradient</code></td><td>避免量化瓶颈吞噬毫米级纠偏信号（去误差 SR 降 17.8–26.7 pp）</td></tr>
+                  <tr><td>$w_p, w_R, w_v, w_q, \sigma_\cdot$</td><td>基于 $R$ 的全身跟踪高斯核权重与核尺度</td><td>论文/官方未公开具体标量（上游 RL 训练代码未开源；算例取示例值）</td><td>约束 29 关节与 14 刚体收敛至自然屈膝与稳固接触流形</td></tr>
+                  <tr><td>$r_{\mathrm{reg}}$（平滑/限位/足滑/接触）</td><td>面向 Unitree G1 500 Hz PD 真机迁移的物理正则惩罚</td><td>论文提及正则与 Table 8 域随机化，未公开逐项标量权重</td><td>抑制操作探伸时的机械臂高频抖动与支撑脚微滑</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
-          <ul>
-            <li><strong>$\mathcal{L}_{\text{PPO}}$</strong>：基于离线筛选后的 29 关节 + 14 刚体配对全关节参考 $R$ 计算跟踪、接触与稳定奖励。</li>
-            <li><strong>$\mathcal{L}_{\text{near}}$（近端重建损失）</strong>：保证 Token 模式下 $D_{\text{recon}}$ 还原的近端五点目标达到毫米级保真。</li>
-            <li><strong>$\mathcal{L}_{\text{future}}$（未来运动预测损失）</strong>：迫使 Token 蕴含超出 0.06 s 短窗的未来速度与动量趋势。</li>
-            <li><strong>$\mathcal{L}_{\text{cycle}}$（循环一致性损失）</strong>：屏蔽误差通道重新编码 $\hat{H}_5'$，防止策略梯度将重建目标拉离原运动流形。</li>
-          </ul>
+
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+              <h3>四项联合优化目标与“穿透误差支路”的端到端梯度拓扑</h3>
+            </div>
+            <p>Anchor 1 通过单阶段非对称 PPO 强化学习损失叠加三项结构化表征辅助损失，端到端联合优化纯净运动编码器 $E$、量化器 $Q$、在线近端目标重建头 $D_{\mathrm{recon}}$、未来运动预测头与控制解码器 $D_{\mathrm{ctrl}}$（核验自 <code>arXiv:2611.00193</code> Sec. 4.5）：</p>
+            <div class="math-block">
+              $$\mathcal{L} = \mathcal{L}_{\mathrm{PPO}} + \lambda_{\mathrm{near}}\,\mathcal{L}_{\mathrm{near}} + \lambda_{\mathrm{future}}\,\mathcal{L}_{\mathrm{future}} + \lambda_{\mathrm{cycle}}\,\mathcal{L}_{\mathrm{cycle}}$$
+            </div>
+            <p>四个分项的数学定义与职责如下：</p>
+            <div class="math-block">
+              $$\mathcal{L}_{\mathrm{PPO}} = -\mathbb{E}_t\!\left[\min\!\Big(\rho_t \hat{A}_t,\; \operatorname{clip}(\rho_t, 1-\epsilon, 1+\epsilon)\hat{A}_t\Big)\right] + c_v\,\mathbb{E}_t\!\left[\big(V_\psi(s_t^{\mathrm{priv}}, R_t) - \hat{R}_t\big)^2\right] - c_H\,\mathcal{H}(\pi)$$
+            </div>
+            <div class="math-block">
+              $$\mathcal{L}_{\mathrm{near}} = \big\|\hat{H}_5' - H_5'\big\|_2^2, \qquad \mathcal{L}_{\mathrm{future}} = \big\|\hat{\Delta H}_{5,\mathrm{fut}}' - \Delta H_{5,\mathrm{fut}}'\big\|_2^2, \qquad \mathcal{L}_{\mathrm{cycle}} = \big\|E_{\mathrm{clean}}(\hat{H}_5') - \mathrm{sg}\!\big(E_{\mathrm{clean}}(H_5')\big)\big\|_2^2$$
+            </div>
+            <p>其中 $\bm{z}_t = Q(E(\bm{x}_t))$ 为量化运动 Token，$\hat{H}_5' = D_{\mathrm{recon}}(\bm{z}_t)$ 为重建头输出的近端稀疏目标，$\bm{a}_t = D_{\mathrm{ctrl}}(\bm{z}_t, \bm{s}_t^p, \bm{e}_t)$。这套损失最精妙之处在于<strong>四条互补的梯度流与 <code>stop-gradient</code> 隔离机制</strong>：</p>
+            <ol>
+              <li><strong>PPO 策略梯度穿透显式误差反传至重建头（关键突破）</strong>：在 Token 自主控制模式下，误差由 $\bm{e}_t^{\mathrm{recon}} = D_{\mathrm{recon}}(\bm{z}_t)\big|_{\mathrm{wrist/ankle}} \ominus \mathrm{sg}(\bm{s}_{\mathrm{FK}, t})$ 算出并送入 $D_{\mathrm{ctrl}}$，因此链式法则
+                <div class="math-block">$$\frac{\partial \mathcal{L}_{\mathrm{PPO}}}{\partial \theta_{\mathrm{recon}}} = \frac{\partial \mathcal{L}_{\mathrm{PPO}}}{\partial \bm{a}_t}\,\frac{\partial D_{\mathrm{ctrl}}}{\partial \bm{e}_t^{\mathrm{recon}}}\,\frac{\partial \bm{e}_t^{\mathrm{recon}}}{\partial \hat{H}_5'}\,\frac{\partial D_{\mathrm{recon}}}{\partial \theta_{\mathrm{recon}}}$$</div>
+                保持畅通！这意味着 $D_{\mathrm{recon}}$ 不仅被 $\mathcal{L}_{\mathrm{near}}$ 训练成几何还原器，更被强化学习直接塑造成“最利于下游控制解码器稳定纠偏”的闭环目标生成器。</li>
+              <li><strong>$\mathcal{L}_{\mathrm{cycle}}$ 的防漂移护栏与 <code>sg</code> 保护</strong>：若仅允许 PPO 梯度反传给 $D_{\mathrm{recon}}$，重建头可能为了博取即时 PPO 奖励而输出偏离物理流形的“夸张虚拟目标”。循环一致性损失将 $\hat{H}_5'$ 屏蔽误差通道后重新送入 $E$，强迫其有界连续潜表征严格对齐原始参考的停止梯度潜变量 $\mathrm{sg}(E(H_5'))$——<code>stop-gradient</code> 防止反向拉塌编码器 $E$。</li>
+              <li><strong>$\mathcal{L}_{\mathrm{future}}$ 弥补 0.06 s 极短前瞻</strong>：通过预测超出当前 4 帧（0.06 s）窗口的未来位置与旋转变化趋势，迫使紧凑 Token $\bm{z}_t$ 隐式编码运动学动量，使超低延迟遥操同时具备丝滑的动作衔接。</li>
+              <li><strong>量化器 $Q$ 的 STE 梯度直通</strong>：量化器采用 Straight-Through Estimator 将来自 $D_{\mathrm{ctrl}}$ 与 $D_{\mathrm{recon}}$ 的梯度回传至纯净编码器 $E$；实测当前状态 $\bm{s}_{\mathrm{FK}, t}$ 加 <code>stop-gradient</code>，隔绝物理扰动噪声污染运动语义空间。</li>
+            </ol>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+                <tbody>
+                  <tr><td>$\mathcal{L}_{\mathrm{PPO}}$</td><td>基于离线全关节参考 $R$ 与特权 Critic 的 PPO 策略优化损失</td><td>单阶段 MuJoCo 非对称 PPO（具体 $\epsilon, c_v, c_H$ 论文未公开）</td><td>驱动全身动态平衡、双足锚定与抗扰纠偏</td></tr>
+                  <tr><td>$\mathcal{L}_{\mathrm{near}}$</td><td>近端五点目标重建 MSE 损失 $\|\hat{H}_5' - H_5'\|_2^2$</td><td>论文 Sec. 4.5 核验</td><td>保证上层 VLA 仅下发 Token 时，重建头能提供毫米级近端目标</td></tr>
+                  <tr><td>$\mathcal{L}_{\mathrm{future}}$</td><td>超窗（$\gt 0.06\,\mathrm{s}$）未来位置与旋转变化预测损失</td><td>论文 Sec. 4.5 核验</td><td>为极短 3 帧前瞻窗口注入动量与趋势先验，抑制起停顿挫</td></tr>
+                  <tr><td>$\mathcal{L}_{\mathrm{cycle}}$</td><td>干净重编码循环一致性损失 $\|E(\hat{H}_5') - \mathrm{sg}(E(H_5'))\|_2^2$</td><td>论文 Sec. 4.5 核验（含 <code>stop-gradient</code>）</td><td>防止 PPO 梯度穿透 $\bm{e}_t^{\mathrm{recon}}$ 时扭曲重建目标流形</td></tr>
+                  <tr><td>$\lambda_{\mathrm{near}}, \lambda_{\mathrm{future}}, \lambda_{\mathrm{cycle}}$</td><td>三项结构化辅助损失的平衡超参数</td><td>论文/官方未公开具体标量（下节算例取示例值 $1.0 / 0.5 / 0.5$）</td><td>过大压制 PPO 控制自由度，过小导致 Token 自主模式重建漂移</td></tr>
+                  <tr><td>$V_\psi(s_t^{\mathrm{priv}}, R_t)$</td><td>特权价值网络（训练期读取全关节 $R$ 与动力学状态）</td><td>仅训练期存在，部署端移除</td><td>大幅降低稀疏输入下策略梯度的优势估计方差</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="rl-example-box">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+              <h3>数值实例推演：底层鞋架深蹲取拖鞋中的分布塑形、误差直通与循环一致性护栏</h3>
+            </div>
+            <p>设 Unitree G1 处于 <code>Global Mode</code> 执行深蹲从底层鞋架拾取拖鞋（以下核宽 $\sigma_p=0.30\,\mathrm{m},\; \sigma_q=0.40\,\mathrm{rad}$ 及损失系数 $\lambda_{\mathrm{near}}=1.0,\; \lambda_{\mathrm{future}}=0.5,\; \lambda_{\mathrm{cycle}}=0.5$ 均为<strong>示例值</strong>，用于精确推演公式行为，论文未公开上述标量）。</p>
+            <div class="rl-example-step">
+              <strong>Step 1 — 离线全关节 $R$ 监督如何淘汰“五点达标但姿态畸形”的捷径解</strong><br>
+              假设两个候选深蹲策略均将右手腕精准送到鞋架目标点 $20\,\mathrm{mm}$（$0.02\,\mathrm{m}$）以内，若仅看稀疏五点位置核，两者得分完全相同：
+              <div class="math-block">
+                $$r_{\mathrm{sparse}} = \exp\!\left(-\frac{0.02^2}{0.30^2}\right) = \exp(-0.004444) = 0.9956$$
+              </div>
+              但<strong>策略 A（贴合精选轨迹 $R$ 的自然屈膝深蹲）</strong>内部膝/腰关节误差仅 $e_q^A = 0.06\,\mathrm{rad}$，而<strong>策略 B（膝盖内扣、腰部怪异扭曲的捷径解）</strong>内部关节误差高达 $e_q^B = 0.45\,\mathrm{rad}$。叠加离线全关节轨迹 $R$ 监督项后：
+              <div class="math-block">
+                $$r_{\mathrm{full}}^A = 0.9956 + \exp\!\left(-\frac{0.06^2}{0.40^2}\right) = 0.9956 + 0.9778 = 1.9733$$
+              </div>
+              <div class="math-block">
+                $$r_{\mathrm{full}}^B = 0.9956 + \exp\!\left(-\frac{0.45^2}{0.40^2}\right) = 0.9956 + 0.2821 = 1.2776 \quad (\text{差距 } \Delta r = -0.6957)$$
+              </div>
+              离线精选轨迹 $R$ 立即拉开 <strong>$0.6957$</strong> 的奖励鸿沟，彻底封杀亚稳定畸形姿态。
+            </div>
+            <div class="rl-example-step">
+              <strong>Step 2 — 显式误差直通 $D_{\mathrm{ctrl}}$ vs. 误差混入编码器量化瓶颈</strong><br>
+              探伸取鞋瞬间因臂部重力矩增大，右手腕在世界系下产生三维偏移 $\bm{e}_{\mathrm{wrist}} = (0.015,\; 0.008,\; 0.031)\,\mathrm{m}$，对应欧氏误差模长：
+              <div class="math-block">
+                $$\|\bm{e}_{\mathrm{wrist}}\|_2 = \sqrt{0.015^2 + 0.008^2 + 0.031^2} = \sqrt{0.000225 + 0.000064 + 0.000961} = \sqrt{0.001250} = 0.035355\,\mathrm{m} \approx 35.36\,\mathrm{mm}$$
+              </div>
+              若将此偏差送入离散量化编码器（如粗粒度网格步长 $\sim 50\,\mathrm{mm}$），$35.36\,\mathrm{mm}$ 的偏移极易被四舍五入进同一量化桶导致 $\Delta \bm{z}_t = \bm{0}$（纠偏盲区，上层直发 Token 时更因无误差通道跌至 <strong>0%</strong> 成功率）；而在 Anchor 1 中，该 <strong>$35.36\,\mathrm{mm}$ 连续向量无损直通控制解码器 $D_{\mathrm{ctrl}}$</strong>，驱动腕部即时上抬纠偏。
+            </div>
+            <div class="rl-example-step">
+              <strong>Step 3 — 辅助损失与循环一致性 $\mathcal{L}_{\mathrm{cycle}}$ 遏制重建头投机漂移</strong><br>
+              对比<strong>情况 A（健康 Token 重建）</strong>：$\|\hat{H}_5'-H_5'\|_2 = 0.018\,\mathrm{m}$，未来增量误差 $0.025$，循环潜偏移 $\|E(\hat{H}_5')-\mathrm{sg}(E(H_5'))\|_2 = 0.04$；与<strong>情况 B（PPO 梯度过度拉扯导致重建头虚报手腕抬高 $120\,\mathrm{mm}$）</strong>：$\|\hat{H}_5'-H_5'\|_2 = 0.120\,\mathrm{m}$，未来增量误差 $0.090$，循环潜偏移 $0.38$：
+              <div class="math-block">
+                $$\mathcal{L}_{\mathrm{aux}}^A = 1.0(0.018^2) + 0.5(0.025^2) + 0.5(0.04^2) = 0.000324 + 0.0003125 + 0.000800 = 0.001437$$
+              </div>
+              <div class="math-block">
+                $$\mathcal{L}_{\mathrm{aux}}^B = 1.0(0.120^2) + 0.5(0.090^2) + 0.5(0.38^2) = 0.014400 + 0.004050 + 0.072200 = 0.090650 \quad \left(\frac{\mathcal{L}_{\mathrm{aux}}^B}{\mathcal{L}_{\mathrm{aux}}^A} = 63.10\times\right)$$
+              </div>
+            </div>
+            <p class="rl-example-takeaway"><strong>工程洞察：</strong>非对称全关节 $R$ 塑形管住了“下盘与内部冗余姿态”，显式误差旁路保住了“毫米级高频纠偏灵敏度”，而 $\mathcal{L}_{\mathrm{near}} + \mathcal{L}_{\mathrm{cycle}}$ 的 $63.10\times$ 惩罚放大效应则锁死了重建头的物理几何保真度，三者缺一不可——这正是 Anchor 1 将真机手腕/脚踝全局误差较 SONIC-SMPL 压低 73%、并将 VLA Token 自主踢箱从 0% 拉升至 90% 的数学根基。</p>
+          </div>
         
         </section>
 
@@ -340,7 +444,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

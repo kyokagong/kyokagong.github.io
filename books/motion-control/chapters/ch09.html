@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -221,19 +220,251 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p>采用保守双集成（$Q_X^- = \min(Q_{X,1}, Q_{X,2})$）与自适应量纲平衡 $\alpha = \operatorname{sg}(\langle |Q_{\mathrm{FB}}^-| \rangle)$ 联合优化 Actor 与速度估计器：</p>
-          <div class="math-block">
-            $$\mathcal{L}_{\mathrm{actor}} = -\langle Q_{\mathrm{FB}}^- \rangle - \alpha\Big[0.01\langle Q_D^-\rangle + 0.02\langle Q_A^-\rangle + 0.002\langle Q_H^-\rangle_{m_H} + 0.002\langle Q_V^-\rangle_{m_V}\Big] + \mathcal{L}_{\mathrm{est}}$$
-          </div>
-          <ul>
-            <li><strong>ERI 正交奖励</strong>：$r_{H,t} = -m_{h,t}[1-\cos(\psi_{t+1}^\star-\psi_{t+1})]$，$r_{V,t} = -m_{v,t}\ell_{\mathrm{Huber}}(\|\mathbf{v}_{t+1,xy}^{\mathrm{sim}}-\mathbf{v}_{t,xy}^\star\|_2 / 0.5)$。</li>
-            <li><strong>六维物理辅助惩罚 $Q_A$</strong>（按运行标准差归一化）：
-              $$r_A^{\mathrm{raw}} = -0.1 c_{\mathrm{rate}} - 10 c_{\mathrm{limit}} - c_{\mathrm{impact}} - 4 c_{\mathrm{slip}} - c_{\mathrm{ankle}} - 2 c_{\mathrm{stumble}}$$
-              其中 <strong>足端水平绊倒碰撞 $c_{\mathrm{stumble}}$</strong> 强力迫使机器人利用深度视觉主动高抬腿跨越台阶与砖块。</li>
-          </ul>
-        
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+    <h3>非对称地形解耦后继测度、零样本意图投影与 ERI / 六维物理安全奖励</h3>
+  </div>
+  <p>P-BFM 将感知型全身控制因式分解为<strong>“地形无关意图（Terrain-Agnostic Intent）”</strong>与<strong>“地形条件化物理执行（Terrain-Conditioned Realization）”</strong>。后向表征网络 $B_\phi(x)\in\mathbb{S}_{16}^{255}$ 仅接收 527 维纯身体状态 $x=\chi(s)$（64D 本体 + 463D 特权身体运动学，<strong>严禁输入深度图、地形高程或 ERI 指令</strong>），而前向网络 $F_\psi(\xi,a,z)$ 与评论家享有 1209 维完整特权上下文 $\xi=o_c$（含 273D 地形高程与真实速度）。折扣后继状态访问测度的非对称低秩分解为：</p>
+  <div class="math-block">
+    $$M^{\pi_z}(\mathrm{d}s' \mid \xi, a) \approx F_\psi(\xi, a, z)^\top B_\phi(x')\,\rho(\mathrm{d}s'), \qquad Q_{\mathrm{FB}}(\xi, a, z) = F_\psi(\xi, a, z)^\top z, \qquad \mathcal{P}(u) = \sqrt{d}\,\frac{u}{\|u\|_2}$$
+  </div>
+  <p>预训练完成后冻结全部权重，通过同一个盲视后向网络 $B_\phi$ 即可将平地参考动作、实时遥操作、目标身体姿态与平地标量奖励统一零样本投影到半径 $r=\sqrt{256}=16$ 的超球面 $\mathbb{S}_{16}^{255}$ 上：</p>
+  <div class="math-block">
+    $$z = \begin{cases}
+    \displaystyle \mathcal{P}\!\left(\frac{1}{L_t}\sum_{k=0}^{L_t-1} B_\phi(x_{t+k}^{\mathrm{ref}})\right), & \text{运动跟踪 / 实时遥操作 } \big(L_t = \min(8, T - t)\big), \\[10pt]
+    \displaystyle \mathcal{P}\!\big(B_\phi(x^\star)\big), & \text{目标姿态到达 (Goal Reaching)}, \\[10pt]
+    \displaystyle \mathcal{P}\!\left(\frac{1}{N}\sum_{i=1}^{N} r(x_i)\,B_\phi(x_i)\right), & \text{平地标量奖励零样本推断 (Reward Inference)}.
+    \end{cases}$$
+  </div>
+  <p>为根治无监督潜空间控制在复杂地形阻力下的<strong>航向偏航（Heading Drift）</strong>与台阶前<strong>原地踏步（Stepping in Place）</strong>，P-BFM 引入显式根节点指令（ERI）的航向与水平平面速度奖励（严格约束水平 $xy$ 与航向、<strong>彻底释放垂直 $z$ 轴自由度</strong>交由深度视觉自主抬腿跨阶）：</p>
+  <div class="math-block">
+    $$r_{H,t} = -m_{h,t}\big[1 - \cos(\psi_{t+1}^\star - \psi_{t+1})\big], \qquad r_{V,t} = -m_{v,t}\,\ell_{\mathrm{Huber}}\!\left(\frac{\|\mathbf{v}_{t+1,xy}^{\mathrm{sim}} - \mathbf{v}_{t,xy}^\star\|_2}{\sigma_v}\right), \qquad \sigma_v = 0.5\,\mathrm{m/s}$$
+  </div>
+  <p>其中 Huber 损失分段定义为 $\ell_{\mathrm{Huber}}(u)=\frac{1}{2}u^2\;(0\le u\le 1)$ 及 $\ell_{\mathrm{Huber}}(u)=u-\frac{1}{2}\;(u>1)$。为保证跨地形动作类人自然且满足真机接触安全，进一步引入条件风格判别器对数几率奖励 $r_D$（基于 40 条平地 LaFAN1 正样本）与经在线运行标准差 $\sigma_A$ 动态归一化的六维物理辅助奖励 $\widetilde{r}_A = r_A^{\mathrm{raw}} / \sigma_A$：</p>
+  <div class="math-block">
+    $$r_D(x, z) = \log p_\omega(x, z) - \log\!\big(1 - p_\omega(x, z)\big), \qquad r_A^{\mathrm{raw}} = -0.1\,c_{\mathrm{rate}} - 10\,c_{\mathrm{limit}} - c_{\mathrm{impact}} - 4\,c_{\mathrm{slip}} - c_{\mathrm{ankle}} - 2\,c_{\mathrm{stumble}}$$
+  </div>
+  <ul>
+    <li><strong>动作变化率 $c_{\mathrm{rate}} = \sum_{j=1}^{29}(a_{t,j}^{\mathrm{env}}-a_{t-1,j}^{\mathrm{env}})^2$</strong>：抑制 50 Hz 关节设定点高频抖动，平滑电机力矩输出。</li>
+    <li><strong>关节软限位 $c_{\mathrm{limit}} = \sum_{j=1}^{29}([q_j^- - q_j]_+ + [q_j - q_j^+]_+)$</strong>：在硬件机械限位内侧保留 95% 安全区，防止大跨步上下楼梯时顶死限位。</li>
+    <li><strong>躯干冲击 $c_{\mathrm{impact}}$</strong>：结合受载力大小与碰撞前入向速度平方监控骨盆、肩部与髋部连杆，迫使跌倒触阶时形成柔顺缓冲而非硬砸。</li>
+    <li><strong>受载足端滑移 $c_{\mathrm{slip}} = \sum_{f\in\{L,R\}}\mathbf{1}[\|\mathbf{f}_f\|_2 / W > 0.05]\,\|\mathbf{v}_f - (\mathbf{v}_f^\top \widehat{\mathbf{f}}_f)\widehat{\mathbf{f}}_f\|_2$</strong>：惩罚支撑相（接触力超过整机重 $5\%$）足端沿接触法向正交切面的滑移线速度，稳固斜坡与乱石落脚。</li>
+    <li><strong>踝关节侧翻 $c_{\mathrm{ankle}} = q_{\text{l_ankle_roll}}^2 + q_{\text{r_ankle_roll}}^2$</strong>：压制脚踝过度内/外翻，防止单脚踩踏离散平台边缘崴脚倾覆。</li>
+    <li><strong>足端绊倒碰撞 $c_{\mathrm{stumble}} = \max_{g,h}\min\!\big\{1,\, [\|\mathbf{f}_{g,h}^{xy}\|_2 - |f_{g,h}^z| - 20\,\mathrm{N}]_+ / 100\,\mathrm{N}\big\}$</strong>：专门惩罚足端水平碰撞力超过垂向支撑力 $20\,\mathrm{N}$ 以上的“踢台阶立面”行为，迫使策略利用 8 帧深度特征主动高抬腿跨障。</li>
+  </ul>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$d,\; r=\sqrt{d}$</td>
+          <td>意图潜空间维度与超球面投影半径</td>
+          <td>$d=256,\; r=16$（论文 Table 8）</td>
+          <td>固定模长消除特征尺度漂移，使内积 $F_\psi^\top z$ 直接刻画余弦相似度</td>
+        </tr>
+        <tr>
+          <td>$x=\chi(s),\; \xi=o_c$</td>
+          <td>盲视身体状态向量 / 完整特权地形上下文</td>
+          <td>$527\text{D} / 1209\text{D}$（含 $273\text{D}$ 地形高程）</td>
+          <td>核心非对称切分：剥离 $B_\phi$ 的地形可见性，保证跨地形意图语义唯一</td>
+        </tr>
+        <tr>
+          <td>$L_t$</td>
+          <td>跟踪与遥操作接口的未来意图平均窗口</td>
+          <td>$\min(8, T-t)$（约 $0.16\,\mathrm{s}$）</td>
+          <td>平滑动作风格；抬腿落脚由深度视觉 $h_t^v$ 在 Actor 内部触发，故 8 步均值不冲突</td>
+        </tr>
+        <tr>
+          <td>$m_{h,t},\; m_{v,t}$</td>
+          <td>ERI 航向与水平速度指令有效二值掩码</td>
+          <td>$\in \{0, 1\}$（Goal 到达时置 $0$）</td>
+          <td>按需开关全局根轨迹约束；$m_{v,t}=1,\mathbf{v}_{xy}^\star=\mathbf{0}$ 对应受控驻留急停</td>
+        </tr>
+        <tr>
+          <td>$\sigma_v$</td>
+          <td>ERI 水平面速度 Huber 误差缩放尺度</td>
+          <td>$0.5\,\mathrm{m/s}$（论文 Sec. 3.2）</td>
+          <td>近场（$\le 0.5\,\mathrm{m/s}$）二次精细跟踪，大误差区转为线性梯度防爆炸</td>
+        </tr>
+        <tr>
+          <td>$w_{\mathrm{rate}}, w_{\mathrm{limit}}, w_{\mathrm{impact}}$</td>
+          <td>动作变化率 / 95% 软限位 / 躯干冲击权重</td>
+          <td>$-0.1,\; -10.0,\; -1.0$（Appendix A.4）</td>
+          <td>约束底层电机平滑度与机械安全边界，降低真机摔倒硬件损伤</td>
+        </tr>
+        <tr>
+          <td>$w_{\mathrm{slip}}, w_{\mathrm{ankle}}, w_{\mathrm{stumble}}$</td>
+          <td>支撑足滑移 / 踝侧翻 / 足端绊倒碰撞权重</td>
+          <td>$-4.0,\; -1.0,\; -2.0$（Appendix A.4）</td>
+          <td>$c_{\mathrm{stumble}}$ 与 $c_{\mathrm{slip}}$ 是促成深度视觉主动高抬腿爬楼的关键推手</td>
+        </tr>
+        <tr>
+          <td>$W,\; \sigma_A$</td>
+          <td>机器人整机重力 / $r_A^{\mathrm{raw}}$ 运行标准差</td>
+          <td>$W\approx 326.7\,\mathrm{N}$（G1 $33.3\,\mathrm{kg}$）；$\sigma_A$ 在线维护</td>
+          <td>支撑力阈值 $0.05W$ 排除摆动相微碰；$\widetilde{r}_A = r_A^{\mathrm{raw}}/\sigma_A$ 稳定跨地形惩罚量纲</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+    <h3>非对称 FB 测度 Bellman、后向正交正则、CPR 判别器与五评论家保守策略目标</h3>
+  </div>
+  <p>P-BFM 在 MJLab（MuJoCo 3.8）的 7 类地形 $\times$ 10 难度矩阵上采用 8 卡 DDP 离策略训练（总有效 Batch 8,192，$\gamma=0.98$）。各核心网络损失与梯度边界如下：</p>
+  <p><strong>1. 非对称 FB 后继测度 Bellman 损失与后向正交防坍缩正则</strong>（基于标准 FB 测度回归展开，双集成成员 $k\in\{1,2\}$ 独立更新，配 $\lambda_{\mathrm{ortho}}=100$ 核验自 Appendix A.5 Table 8）：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{FB}}(\psi, \phi) = \mathbb{E}_{(\xi,a,\xi',x',z)\sim\mathcal{B}}\!\left[\Big(F_{\psi,k}(\xi, a, z)^\top B_\phi(x') - \gamma\,\mathrm{sg}\big[\bar{F}_k(\xi', a', z)^\top \bar{B}(x')\big]\Big)^2\right] - 2\,\mathbb{E}_{(\xi,a,x',z)\sim\mathcal{B}}\!\Big[F_{\psi,k}(\xi, a, z)^\top B_\phi(x')\Big]$$
+  </div>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{ortho}}(\phi) = \mathbb{E}_{x_1, x_2 \sim \mathcal{B}}\!\left[\big(B_\phi(x_1)^\top B_\phi(x_2)\big)^2 - 2\,\|B_\phi(x_1)\|_2^2\right], \qquad \mathcal{L}_{\mathrm{rep}}(\psi, \phi) = \mathcal{L}_{\mathrm{FB}}(\psi, \phi) + \lambda_{\mathrm{ortho}}\,\mathcal{L}_{\mathrm{ortho}}(\phi)$$
+  </div>
+  <p>其中 $a' \sim \pi_\theta(\cdot\mid o', z)$，$\bar{F}_k, \bar{B}$ 为 EMA 滞后目标网络。后向网 $B_\phi$ 使用比前向网低 $30\times$ 的极小学习率（$1\times 10^{-5}$ vs. $3\times 10^{-4}$）叠加 $\lambda_{\mathrm{ortho}}=100$，迫使身体状态协方差矩阵趋近单位阵，稳固地形无关的球面意图坐标系。</p>
+  <p><strong>2. 条件运动先验判别器（CPR, WGAN-GP 风格）与四类特权双集成标量评论家 TD 损失</strong>：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{disc}}(\omega) = -\mathbb{E}_{(x,z)\sim\mathcal{D}_{\mathrm{exp}}}\!\big[\log p_\omega(x,z)\big] - \mathbb{E}_{(x,z)\sim\mathcal{B}}\!\big[\log\!\big(1-p_\omega(x,z)\big)\big] + \lambda_{\mathrm{GP}}\,\mathbb{E}_{(\tilde{x},z)}\!\Big[\big(\|\nabla_{(\tilde{x},z)} D_\omega(\tilde{x},z)\|_2 - 1\big)^2\Big]$$
+  </div>
+  <div class="math-block">
+    $$\mathcal{L}_{Q_X} = \mathbb{E}_{\mathcal{B}}\!\left[m_X\Big(Q_{X,k}(\xi_t, a_t, z_t) - \mathrm{sg}\big[r_{X,t} + \gamma \min_{j\in\{1,2\}}\bar{Q}_{X,j}(\xi_{t+1}, a_{t+1}, z_t)\big]\Big)^2\right], \qquad X \in \{D, A, H, V\}$$
+  </div>
+  <p>其中 $\mathcal{D}_{\mathrm{exp}}$ 仅取自 40 条平地 LaFAN1 动捕序列，$\lambda_{\mathrm{GP}}=10$，判别器学习率 $5\times 10^{-6}$；对 $X\in\{D,A\}$ 掩码恒为 $m_X=1$，对 ERI 评论家 $Q_H, Q_V$ 仅在 $m_H, m_V=1$ 的样本上回传 TD 误差。</p>
+  <p><strong>3. 可部署速度估计器监督损失 $\mathcal{L}_{\mathrm{est}}$ 与保守双集成感知 Actor 联合优化目标 $\mathcal{L}_{\mathrm{actor}}$</strong>：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{est}}(\eta, \theta_{\mathrm{vis}}) = \frac{1}{3N}\sum_{i=1}^{N}\big\|\hat{\mathbf{v}}_i^{\mathrm{yaw}} - \mathbf{v}_i^{\mathrm{yaw,sim}}\big\|_2^2, \qquad Q_X^- = \min\!\big(Q_{X,1}, Q_{X,2}\big), \qquad \alpha = \mathrm{sg}\!\left(\big\langle |Q_{\mathrm{FB}}^-| \big\rangle\right)$$
+  </div>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{actor}}(\theta, \eta) = -\big\langle Q_{\mathrm{FB}}^- \big\rangle - \alpha\Big[0.01\big\langle Q_D^- \big\rangle + 0.02\big\langle Q_A^- \big\rangle + 0.002\big\langle Q_H^- \big\rangle_{m_H} + 0.002\big\langle Q_V^- \big\rangle_{m_V}\Big] + \mathcal{L}_{\mathrm{est}}$$
+  </div>
+  <p><strong>梯度流、<code>stop-gradient</code> 边界与隐式特权到深度蒸馏机理</strong>：</p>
+  <ul>
+    <li><strong>速度语义保护边界</strong>：速度估计器输出 $\hat{\mathbf{v}}_t^{\mathrm{yaw}}$ 输入 Actor 时严格施加 <code>sg</code>，阻止策略梯度篡改速度回归物理真值；而共享 8 帧深度 CNN+GRU 编码器 $\theta_{\mathrm{vis}}$ 同时承接 $\mathcal{L}_{\mathrm{est}}$（运动学监督）与 Actor 特征支路 $h_t^v$（跨障策略梯度）的双路联合塑造。</li>
+    <li><strong>量纲缩放隔离</strong>：$\alpha = \mathrm{sg}(\langle |Q_{\mathrm{FB}}^-| \rangle)$ 截断梯度，保证四类辅助评论家始终按固定比例与主项 $Q_{\mathrm{FB}}^-$ 匹配，避免策略通过刻意压小 $|Q_{\mathrm{FB}}^-|$ 逃避物理惩罚。</li>
+    <li><strong>非对称特权到深度视觉的隐式蒸馏</strong>：更新 Actor 时全部 5 类双集成评论家权重冻结，策略梯度穿透享有 273D 真实地形高程的 1209D 特权评论家反传至仅看 8 帧 $18\times 32$ 深度图的 985D 纯机载 Actor，无需独立二阶段师生蒸馏即可端到端习得真机跨地形深度感知！</li>
+  </ul>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$\gamma$</td>
+          <td>后继测度与所有标量评论家的折扣因子</td>
+          <td>$0.98$（论文 Table 8）</td>
+          <td>有效规划视野约 $1/(1-0.98)=50$ 步（$1.0\,\mathrm{s}$），覆盖单步跨阶与平衡恢复周期</td>
+        </tr>
+        <tr>
+          <td>$\lambda_{\mathrm{ortho}}$</td>
+          <td>后向表征 $B_\phi(x)$ 正交防坍缩正则系数</td>
+          <td>$100$（论文 Table 8）</td>
+          <td>强约束 256D 球面特征各向同性分散，避免无监督探索早期流形坍缩</td>
+        </tr>
+        <tr>
+          <td>$\lambda_{\mathrm{GP}}$</td>
+          <td>CPR 风格判别器插值梯度惩罚系数</td>
+          <td>$10$（论文 Appendix A.5）</td>
+          <td>维持判别器 1-Lipschitz 平滑性，防止 $r_D$ 梯度爆炸破坏跨地形策略</td>
+        </tr>
+        <tr>
+          <td>$\eta_F, \eta_B, \eta_\pi, \eta_Q, \eta_D$</td>
+          <td>前向 / 后向 / Actor / 评论家 / 判别器学习率</td>
+          <td>$3\times 10^{-4},\, 10^{-5},\, 3\times 10^{-4},\, 3\times 10^{-4},\, 5\times 10^{-6}$</td>
+          <td>$B_\phi$ 与判别器极慢步长是稳定 FB-CPR 博弈平衡的核心经验配方</td>
+        </tr>
+        <tr>
+          <td>$Q_X^-$</td>
+          <td>保守双集成价值下界 $\min(Q_{X,1}, Q_{X,2})$</td>
+          <td>5 类评论家各自 Ensemble $=2$</td>
+          <td>同时抑制离策略主任务价值与安全/航向/速度辅助价值的高估偏差</td>
+        </tr>
+        <tr>
+          <td>$\alpha$</td>
+          <td>自适应量纲平衡系数 $\mathrm{sg}(\langle |Q_{\mathrm{FB}}^-| \rangle)$</td>
+          <td>每 Batch 动态计算并截断梯度</td>
+          <td>自动吸收不同训练阶段 FB 内积量级变化，令辅助权重跨阶段恒定有效</td>
+        </tr>
+        <tr>
+          <td>$0.01, 0.02, 0.002, 0.002$</td>
+          <td>Actor 目标中 $Q_D^-, Q_A^-, Q_H^-, Q_V^-$ 相对系数</td>
+          <td>论文 Eq. / Sec. 3.3 核验值</td>
+          <td>物理安全 $Q_A$ 权重最高（$0.02$）护航硬件；ERI（各 $0.002$）精准纠偏而不僵化全身动作</td>
+        </tr>
+        <tr>
+          <td>有效 Batch / 总步数</td>
+          <td>8× H200 DDP 批规模与预训练总环境步</td>
+          <td>$8\times 1,024 = 8,192$；$1.92\times 10^8$ 步（约 $10\,\mathrm{h}$）</td>
+          <td>大有效批次显著压低 FB 正交矩阵估计与深度 CNN 梯度方差</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-example-box">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+    <h3>数值实例推演：20 cm 台阶前“深度感知高抬腿” vs.“盲视踢阶偏航原地踏步”</h3>
+  </div>
+  <p><strong>场景设定</strong>：Unitree G1（整机质量 $33.3\,\mathrm{kg}$，重力 $W = 33.3\times 9.81 = 326.67\,\mathrm{N}$，支撑判定阈值 $0.05W = 16.33\,\mathrm{N}$）面对 $20\,\mathrm{cm}$ 上行台阶，ERI 指令有效（$m_{h,t}=m_{v,t}=1$），期望航向 $\psi^\star=0^\circ$、期望水平速度 $\mathbf{v}_{xy}^\star=(0.60,\, 0.00)\,\mathrm{m/s}$。对比同一时刻的两种执行状态：</p>
+  <ul>
+    <li><strong>状态 A（深度视觉主动高抬腿跨阶）</strong>：实际航向 $\psi=5^\circ$，实际水平速度 $\mathbf{v}_{xy}^{\mathrm{sim}}=(0.55,\, 0.02)\,\mathrm{m/s}$；摆动脚平稳越过台阶立面（水平接触力 $\|\mathbf{f}^{xy}\|_2=10\,\mathrm{N}, |f^z|=0$）；支撑脚受力 $320\,\mathrm{N}>16.33\,\mathrm{N}$，切向滑移 $0.01\,\mathrm{m/s}$；双踝侧翻 $(0.05, 0.04)\,\mathrm{rad}$；$c_{\mathrm{rate}}=0.40$，$c_{\mathrm{limit}}=c_{\mathrm{impact}}=0$。</li>
+    <li><strong>状态 B（盲视/去 ERI 踢碰台阶立面并偏航原地踏步）</strong>：实际航向偏转 $\psi=25^\circ$，水平速度卡滞 $\mathbf{v}_{xy}^{\mathrm{sim}}=(0.05,\, -0.05)\,\mathrm{m/s}$；摆动脚踢撞台阶立面产生水平冲击 $\|\mathbf{f}^{xy}\|_2=110\,\mathrm{N}$、垂向力 $|f^z|=15\,\mathrm{N}$；支撑脚受力 $310\,\mathrm{N}$，打滑 $0.18\,\mathrm{m/s}$；双踝侧翻 $(0.20, 0.15)\,\mathrm{rad}$；$c_{\mathrm{rate}}=1.80$，$c_{\mathrm{limit}}=0.04$，$c_{\mathrm{impact}}=0$。</li>
+  </ul>
+  <div class="rl-example-step">
+    <strong>Step 1 · 计算 ERI 航向与水平速度奖励（演示 Huber 两段非线性）</strong>：
+    <div class="math-block">
+      $$\begin{aligned}
+      \text{状态 A：}\quad & r_{H,A} = -(1-\cos 5^\circ) = -0.00381, \qquad \|\Delta \mathbf{v}_{xy,A}\|_2 = \sqrt{(-0.05)^2 + 0.02^2} = 0.05385\,\mathrm{m/s} \\
+      & u_A = \frac{0.05385}{0.5} = 0.10770 \le 1 \;\Rightarrow\; r_{V,A} = -\frac{1}{2}(0.10770)^2 = -0.00580 \\[6pt]
+      \text{状态 B：}\quad & r_{H,B} = -(1-\cos 25^\circ) = -0.09369, \qquad \|\Delta \mathbf{v}_{xy,B}\|_2 = \sqrt{(-0.55)^2 + (-0.05)^2} = 0.55227\,\mathrm{m/s} \\
+      & u_B = \frac{0.55227}{0.5} = 1.10454 > 1 \;\Rightarrow\; r_{V,B} = -(1.10454 - 0.5) = -0.60454
+      \end{aligned}$$
+    </div>
+    状态 A 航向与速度误差均落入极小二次区；状态 B 偏航罚放大 $24.6\times$，速度误差触发 Huber 线性区，罚值放大超过 $104\times$。
+  </div>
+  <div class="rl-example-step">
+    <strong>Step 2 · 计算六维物理安全原始奖励 $r_A^{\mathrm{raw}}$（重点凸显绊倒与打滑惩罚）</strong>：
+    <div class="math-block">
+      $$\begin{aligned}
+      \text{状态 A：}\quad & c_{\mathrm{ankle},A} = 0.05^2 + 0.04^2 = 0.00410, \qquad c_{\mathrm{stumble},A} = \min\!\left\{1, \frac{[10 - 0 - 20]_+}{100}\right\} = 0 \\
+      & r_{A,A}^{\mathrm{raw}} = -0.1(0.40) - 0 - 0 - 4(0.01) - 1(0.00410) - 2(0) = -0.08410 \\[6pt]
+      \text{状态 B：}\quad & c_{\mathrm{ankle},B} = 0.20^2 + 0.15^2 = 0.06250, \qquad c_{\mathrm{stumble},B} = \min\!\left\{1, \frac{[110 - 15 - 20]_+}{100}\right\} = 0.7500 \\
+      & r_{A,B}^{\mathrm{raw}} = -0.1(1.80) - 10(0.04) - 0 - 4(0.18) - 1(0.06250) - 2(0.7500) = -2.86250
+      \end{aligned}$$
+    </div>
+    踢碰台阶立面一项 $-2 c_{\mathrm{stumble}}=-1.50$ 即占状态 B 全部物理惩罚的 $52.4\%$，总原始物理惩罚较状态 A 暴增 $34.0\times$。
+  </div>
+  <div class="rl-example-step">
+    <strong>Step 3 · 对比保守双集成 Actor 综合目标（示意性价值尺度，验证为何策略放弃“原地偷懒”）</strong>：
+    设某训练阶段量纲因子 $\alpha = 120.0$（示意值）。即便原地踏步状态 B 因勉强维持平地步态节奏而获得略高的纯意图与风格价值 $Q_{\mathrm{FB},B}^-=120.0 > Q_{\mathrm{FB},A}^-=118.0$、$Q_{D,B}^-=2.2 > Q_{D,A}^-=2.0$，代入对应长期物理与 ERI 评论家示意值（状态 A：$Q_A^-=-5.0, Q_H^-=-0.3, Q_V^-=-0.5$；状态 B：$Q_A^-=-75.0, Q_H^-=-4.8, Q_V^-=-28.0$）：
+    <div class="math-block">
+      $$\begin{aligned}
+      \mathcal{L}_{\mathrm{actor},A}^{\text{excl. est}} &= -118.0 - 120.0\big[0.01(2.0) + 0.02(-5.0) + 0.002(-0.3) + 0.002(-0.5)\big] = -118.0 - 120.0(-0.08160) = -108.208 \\
+      \mathcal{L}_{\mathrm{actor},B}^{\text{excl. est}} &= -120.0 - 120.0\big[0.01(2.2) + 0.02(-75.0) + 0.002(-4.8) + 0.002(-28.0)\big] = -120.0 - 120.0(-1.54360) = +65.232
+      \end{aligned}$$
+    </div>
+  </div>
+  <p class="rl-example-takeaway"><strong>工程洞察</strong>：没有 ERI 与 $c_{\mathrm{stumble}}$ 时，策略很容易靠“在台阶前原地摆平地步态”骗取高 $Q_{\mathrm{FB}}$ 与 $Q_D$（状态 B 甚至领先 $+2.0$ 分）；加入物理安全 $Q_A$ 与 ERI 评论家 $Q_H, Q_V$ 后，状态 B 的总效用瞬间从 $+120$ 倒挂为 $-65.232$（落后状态 A 达 $173.44$ 分！），从而在零地形示教下强迫感知策略学会读懂 8 帧深度图并主动高抬腿跨阶。</p>
+</div>
+
         </section>
 
         <section class="article-section">
@@ -330,7 +561,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -212,16 +211,127 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p><strong>动态事件截断一阶回报 + 混合似然比 + 左右镜像对称策略损失</strong>（$w_{\mathrm{lr}}=0.1,\; w_m=2.0$）：</p>
-          <div class="math-block">
-            $$G_t = r_t + \gamma(1-\rho_t)\Big[e_t\,V_\psi(\hat{s}_{t+1}) + (1-e_t)\,G_{t+1}\Big]$$
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+              <h3>零动捕 ~20 项感知机动奖励 + STE 落脚点悬空代价 + 450 N / 600 N 可微冲击罚</h3>
+            </div>
+            <p><strong>核心设计直觉</strong>：TGI 完全不依赖人类动作捕捉先验（$0$ 条参考动作），直接复用并升级了为感知型 PPO 调优的 ~20 项手工机动奖励，所有与地形及接触力相关的代价均在 $H=32$ 步想象展开中通过<strong>已知静态地形可微查询</strong>与<strong>物理结构化 <code>ImpulseWorldModel</code></strong>解析计算（以下核验权重对应最新开源仓库 <code>tgi/</code> 的 Unitree G1 2.5D 升级版与 <code>tgi_anymal/</code>）：</p>
+            <div class="math-block">
+              $$\begin{aligned}
+              r_t &= r_{\text{task}}(\hat{s}_t, \bm{c}_t) + w_{\text{gait}}\,r_{\text{gait}} + w_{\text{foothold}}\,c_{\text{foothold}}(\hat{s}_t) + w_{\text{flat}}\,c_{\text{flat}}(\hat{s}_t) \\
+              &\quad + w_{\text{edge}}\,c_{\text{edge}}(\hat{s}_t) + w_{\text{torso_roll}}\,c_{\text{roll}}(\hat{s}_t) + w_{\text{impact}}\,c_{\text{impact}}(\hat{\bm{F}}_{t+1}) + r_{\text{reg}}(\hat{s}_t, \bm{a}_t)
+              \end{aligned}$$
+            </div>
+            <p><strong>1. 任务跟踪与步态塑形</strong>：$r_{\text{task}}$ 在 G1 2.5D 为局域航向系速度命令 $(v_x^{\text{cmd}}, v_y^{\text{cmd}}, \omega_z^{\text{cmd}})$ 跟踪，在 G1 3D 与 ANYmal-D 3D 为局部目标到达 $(g_x, g_y, t_{\text{left}})$ 进度奖励；<code>w_gait = 0.25</code> 维持双足周期步态相位。</p>
+            <p><strong>2. STE 可微足底悬空落脚代价（<code>w_foothold = -3.0</code>）</strong>：源码 <code>tgi/mdp/terrain.py</code> 在每只脚底采样 $5 \times 3 = 15$ 个接触点 $\bm{p}_{k,i}$。纯双线性插值会把 $20\,\mathrm{cm}$ 窄梅花桩抹糊，而纯最近邻无位置梯度；TGI 用 Straight-Through Estimator（前向取最近邻精确高程 $h_{\text{near}}$，反向沿双线性插值 $h_{\text{bilin}}$ 回传梯度）算出悬空比例 $u_k(\hat{s}_t)$，并配合 $\sigma=0.05\,\mathrm{m}$ 高斯模糊支撑场（<code>window=0.5 m, hole_depth=0.25 m</code>，深坑/岩浆区置 $0$）引导落脚居中：</p>
+            <div class="math-block">
+              $$\Delta h_{k,i}^{\text{STE}} = \Delta h_{k,i}^{\text{bilin}} + \mathrm{sg}\!\Big(\mathrm{clip}\big(h_{\text{near}}(\bm{p}_{k,i}) - h_{\text{near}}(\bm{p}_{k,\text{ctr}}),\, -1,\, 1\big) - \Delta h_{k,i}^{\text{bilin}}\Big)$$
+            </div>
+            <div class="math-block">
+              $$u_k(\hat{s}_t) = \frac{1}{15}\sum_{i=1}^{15}\sigma\!\left(\frac{|\Delta h_{k,i}^{\text{STE}}| - 0.03}{0.01}\right), \qquad c_{\text{foothold}}(\hat{s}_t) = \sum_k \hat{c}_k\,u_k(\hat{s}_t)$$
+            </div>
+            <p><strong>3. 平脚着陆、边缘排斥与躯干稳态惩罚</strong>：开源 G1 2.5D 专门加入脚底相对地面倾斜方差重罚 <strong><code>w_flat = -300.0</code></strong> 保证扁平脚掌平贴踏面；利用预计算边缘场（<code>dz = 0.03 m, radius = 0.04 m</code>）施加 <strong><code>w_edge = -0.5</code></strong> 远离台阶前缘与桩边；躯干滚转重罚 <strong><code>w_torso_roll = -20.0</code></strong> 防止侧倾摆动；$r_{\text{reg}}$ 汇总其余关节偏置（<code>w_dev_*</code>）、动作变化率与力矩等常规塑形项（注：论文与笔记对 ~20 项中其余次要正则项未逐一展开具体标量值，均沿用源码 YAML 奖励配置）。</p>
+            <p><strong>4. 基于 <code>ImpulseWorldModel</code> 的可微接触冲击惩罚（<code>w_impact = -1.0</code>）</strong>：得益于脉冲世界模型在想象展开中显式预测各接触刚体三维接触力 $\hat{\bm{F}}_k$，首次可在 BPTT 展开中直接对超阈值瞬时硬冲击求导惩罚：</p>
+            <div class="math-block">
+              $$c_{\text{impact}}(\hat{\bm{F}}) = \sum_{k=1}^{K_c}\phi_{\text{imp}}\!\Big(\max\big(0,\, \|\hat{\bm{F}}_k\|_2 - F_{\text{th}}\big)\Big), \qquad F_{\text{th}} = \begin{cases} 450\,\mathrm{N}, & \text{Unitree G1 2.5D（开源版，}K_c=2\text{）} \\ 600\,\mathrm{N}, & \text{ANYmal-D 3D（}K_c=13\text{）} \end{cases}$$
+            </div>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead>
+                  <tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>$w_{\text{gait}}$</td><td>双足周期步态节律奖励权重</td><td><code>0.25</code>（G1 2.5D 源码）</td><td>在无人类动捕先验时维持自然交替迈步与抬脚净空</td></tr>
+                  <tr><td>$w_{\text{foothold}},\; u_k$</td><td>足底悬空落脚代价权重与 $15$ 点未支撑比例</td><td><code>-3.0</code>；高差阈 <code>0.03 m</code> / 温 <code>0.01 m</code></td><td>STE 兼得 20 cm 窄梅花桩精确边缘判别与光滑落脚位置梯度</td></tr>
+                  <tr><td>$w_{\text{flat}}$</td><td>脚底平贴方差惩罚权重</td><td><code>-300.0</code>（G1 2.5D 源码）</td><td>强力约束人形扁平足底与台阶/桩面平行着陆，防止脚尖点地滑脱</td></tr>
+                  <tr><td>$w_{\text{edge}}$</td><td>台阶前缘与桩边接近惩罚权重</td><td><code>-0.5</code>（<code>dz=3 cm, r=4 cm</code>）</td><td>提前将落脚点推离高差突变边缘，降低踩空失稳概率</td></tr>
+                  <tr><td>$w_{\text{torso_roll}}$</td><td>躯干横滚倾角惩罚权重</td><td><code>-20.0</code>（G1 2.5D 源码）</td><td>抑制复杂地形跨越时的躯干左右剧烈晃动</td></tr>
+                  <tr><td>$w_{\text{impact}},\; F_{\text{th}}$</td><td>可微接触冲击力惩罚权重与硬件安全力阈值</td><td><code>-1.0</code>；G1 <code>450 N</code> / ANYmal <code>600 N</code></td><td>依赖 <code>ImpulseWorldModel</code> 预测 $\hat{\bm{F}}_k$ 实现硬件保护（注：源码内 $\phi_{\text{imp}}$ 归一化尺度按力尺度 $F_0=100\,\mathrm{N}$ 量纲缩放，示例推演中取线性超阈作示意）</td></tr>
+                  <tr><td>$r_{\text{task}},\; r_{\text{reg}}$</td><td>速度/局部目标跟踪奖励与其余 <code>w_dev_*</code> 正则项</td><td>~20 项感知 PPO 复用配置</td><td>G1 2.5D 跟踪 $(v_x, v_y, \omega_z)$；3D 任务跟踪局部目标 $(g_x, g_y, t_{\text{left}})$</td></tr>
+                  <tr><td>$\rho_t$</td><td>想象第 $t$ 步软终止概率（由地形查询算出）</td><td>$\rho_t \in [0, 1]$</td><td>将跌倒/坠坑/碰杆等几何终止转化为平滑折扣存活因子 $1 - \rho_t$</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
-          <div class="math-block">
-            $$\mathcal{L}_\pi = -\mathbb{E}[G_0] - 0.1\,\mathbb{E}\!\left[\sum_{t=0}^{H-1}\operatorname{sg}(c_t)\,\log\pi(a_t\mid o_t)\,\hat{A}_t^\lambda\right] + 2.0\,\mathbb{E}\!\left[\big\|\pi(\mathcal{M}(o)) - \mathcal{M}_a(\pi(o))\big\|^2\right]$$
+
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+              <h3><code>ImpulseWorldModel</code> 物理约束 + 事件门控梯度截断 + 混合似然比/镜像策略损失 + Critic &amp; FPM</h3>
+            </div>
+            <p><strong>1. 物理结构化接触脉冲世界模型 <code>ImpulseWorldModel</code> 与 $W=8$ 步自回归损失（Muon, <code>wd=0.0</code>）</strong>：世界模型（<code>3×1024</code> SiLU+LN，严格局部 <code>SE(2)</code> 不变）将状态增量分解为自由运动与广义接触力脉冲响应，并在前向计算图中硬编码四条物理定律（间隙门控接触、库仑摩擦锥 $\mu=1.0$、开源 G1 独有足底压心 CoP 力矩边界与可微 FK 精确接触雅可比 $J_c^\top \hat{W}$）：</p>
+            <div class="math-block">
+              $$\hat{s}_{t+1} \ominus \hat{s}_t = \Delta_f(x_t) + B(x_t)\,J_c(s_t)^\top \hat{W}_t, \qquad \hat{c}_k = \sigma\!\left(\frac{\epsilon_c - \phi_k}{\kappa_c}\right)\sigma(\ell_k)$$
+            </div>
+            <div class="math-block">
+              $$\lambda_k = \hat{c}_k\,\operatorname{softplus}(m_k)\,F_0, \qquad \hat{\bm{F}}_k = \lambda_k\!\left(\bm{n}_k + \mu\tanh(\|\bm{t}_\perp\|_2)\frac{\bm{t}_\perp}{\|\bm{t}_\perp\|_2}\right), \qquad \bm{M}_{\text{loc},k} = \lambda_k\,(w, l, \mu_z)\odot\tanh(\bm{\tau}_k)$$
+            </div>
+            <p>广义力 $J_c^\top \hat{W}$ 经 <code>Q_SCALE</code>（G1: <code>(350, 100, 50)</code> / ANYmal: <code>(500, 100, 50)</code>）归一化后乘有效逆惯量 $B(x_t)$，再于网络外侧解析积分为世界位姿 $\hat{\bm{p}}_{t+1} = \hat{\bm{p}}_t + H(\hat{R}_t)\Delta p,\; \hat{R}_{t+1} = \hat{R}_t\exp_{\mathrm{SO}(3)}(\Delta\theta)$。训练时在 $W=8$ 步窗口内自动检测帧间速度跳变（$|s_{t+1,7:13} - s_{1,t,7:13}| \gt 10^{-4}$）屏蔽外力推搡不连续帧（掩码 $m_j \in \{0,1\}$）：</p>
+            <div class="math-block">
+              $$\mathcal{L}_{\text{WM}}(\theta_{\text{wm}}) = \mathbb{E}_{\mathcal{B}}\!\left[\sum_{j=1}^{W} m_j\Big(\mathcal{L}_{\text{dyn}}(\hat{s}_j, s_j) + \lambda_c\,\mathrm{BCE}(\hat{c}_j, c_j) + \lambda_F\,\mathcal{L}_{\text{wrench}}(\hat{\bm{F}}_j, \bm{F}_j)\Big)\right]$$
+            </div>
+            <p>（注：开源版 G1 2.5D 的 CoP 力矩 $\bm{M}_{\text{loc},k}$ 无显式仿真标签，完全通过动力学损失 $\mathcal{L}_{\text{dyn}}$ 反传自监督习得；$\lambda_c, \lambda_F$ 为代码内置平衡权重，论文与笔记未单列其标量值。）</p>
+            <p><strong>2. 几何事件门控梯度截断（Event-Gated Gradient Cut）</strong>：在稀疏梅花桩边缘，微小动作决定踩稳还是踩空，导致 32 步 BPTT 梯度与真实有限差分余弦相似度暴跌至 $0.48$。TGI 在线检测低支撑率触地事件 $e_t \in \{0, 1\}$（阈值 $\eta = 0.3$），在首次危险触地 $t^*$ 处直接将多步递归截断并交由冻结 Critic $V_\psi(\hat{s}_{t^*+1})$ 自举：</p>
+            <div class="math-block">
+              $$e_t = \mathbf{1}\!\left[\max_k \hat{c}_{k,t+1}(1 - \hat{c}_{k,t})\,u_k(\hat{s}_{t+1}) \gt \eta\right], \qquad G_t = r_t + \gamma(1 - \rho_t)\Big[e_t\,V_\psi(\hat{s}_{t+1}) + (1 - e_t)\,G_{t+1}\Big]$$
+            </div>
+            <p><strong>精确梯度边界剖析</strong>：当 $e_{t^*}=1$ 时，终止于 $G_{t^*+1}$ 之后的混沌接触链被彻底切断，但状态 $\hat{s}_{t^*+1}$ 仍保留穿过冻结 $V_\psi$ 的一阶梯度 $\nabla_{\hat{s}} V_\psi(\hat{s}_{t^*+1})$，平滑把摆动脚推离桩边，将梯度余弦从 $0.48\text{–}0.65$ 拉升至 <strong>$0.91$</strong>、99 分位梯度范数由 $2.1$ 降至 $1.6$、G1 跌倒率砍半（$2.6\% \to 1.0\%$）。</p>
+            <p><strong>3. 混合一阶 BPTT + 零阶似然比 + 左右镜像对称策略损失</strong>：事件截断后 $t \gt t^*$ 的动作从 $G_0$ 收不到一阶梯度，TGI 在想象期采用重参数化噪声 $a_t = \mu_\phi(o_t) + \epsilon_t$（$\epsilon_t \sim \mathcal{N}(0, 0.2^2 I)$），以无截断 $\lambda$-return 标准化优势 $\hat{A}_t^\lambda$ 叠加权重 $w_{\text{lr}} = 0.1$ 的似然比项补全信用分配，并加 $w_m = 2.0$ 的镜像对称正则（同时以 <code>imag_stand=0.1</code> 清零 10% 想象指令强化原地站稳）：</p>
+            <div class="math-block">
+              $$\mathcal{L}_\pi(\phi) = -\mathbb{E}[G_0] - w_{\text{lr}}\,\mathbb{E}\!\left[\sum_{t=0}^{H-1}\mathrm{sg}(c_t)\,\log\pi_\phi(a_t \mid o_t)\,\hat{A}_t^\lambda\right] + w_m\,\mathbb{E}\!\left[\big\|\pi_\phi(\mathcal{M}(o)) - \mathcal{M}_a(\pi_\phi(o))\big\|_2^2\right]$$
+            </div>
+            <p><strong>4. 特权 Critic 损失与在线落脚点预测模型（FPM）损失</strong>：Critic（Fused Adam，5 epochs × 4 minibatches）始终拟合<strong>无截断</strong> GAE（$\lambda=0.95$）目标 $\hat{R}_t^{\lambda,\text{uncut}}$；FPM（每 25 步刷新未来触地标签，每迭代更新 8 步；前 1,500 步策略使用固定标称落脚点冷启动）用 MSE 预测下一拍落脚坐标（G1 4D / ANYmal 8D）：</p>
+            <div class="math-block">
+              $$\mathcal{L}_V(\psi) = \mathbb{E}\!\left[\sum_{t=0}^{H-1}\Big(V_\psi(\hat{s}_t^{\text{priv}}) - \mathrm{sg}(\hat{R}_t^{\lambda,\text{uncut}})\Big)^2\right], \qquad \mathcal{L}_{\text{FPM}} = \mathbb{E}_{\mathcal{B}}\!\left[\big\|\hat{\bm{p}}_{\text{foot}}^{\text{next}} - \bm{p}_{\text{foot}}^{\text{touchdown}}\big\|_2^2\right]$$
+            </div>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead>
+                  <tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>$\epsilon_c,\; \kappa_c$</td><td>接触间隙门控阈值与 Sigmoid 过渡宽度</td><td><code>0.04 m</code> / <code>0.01 m</code></td><td>远离地形表面超过 $4\,\mathrm{cm}$ 的刚体接触概率平滑归零，杜绝空中虚力</td></tr>
+                  <tr><td>$F_0,\; \mu$</td><td>法向力基准尺度 / 库仑摩擦锥摩擦系数</td><td><code>100 N</code> / <code>1.0</code></td><td>$\tanh$ 切向映射确保预测接触力严格落入 $\mu=1.0$ 摩擦锥内</td></tr>
+                  <tr><td>$(w, l, \mu_z)$</td><td>G1 足底压心（CoP）半宽、半长与扭转摩擦臂</td><td><code>(0.04, 0.093, 0.02) m</code></td><td>开源版 G1 2.5D 独有，保证接触力矩等效压心永不越出扁平脚掌边界</td></tr>
+                  <tr><td>$J_c(s_t)^\top \hat{W}_t,\; B(x_t)$</td><td>可微 FK 精确接触雅可比广义力与有效逆惯量</td><td><code>Q_SCALE=(350,100,50)</code> (G1)</td><td>将世界系接触力旋量解析投射至基座力/力矩与关节力矩空间（ANYmal 首项 <code>500</code>）</td></tr>
+                  <tr><td>$W,\; H$</td><td>WM 自回归拟合步数 / 想象展开步数</td><td><code>W = 8</code> / <code>H = 32</code> (0.64 s)</td><td>消融证实 $H=8$ 跌倒 $31.3\%$，$H=64$ 跌倒反弹至 $10.0\%$，$H=32$ 最优</td></tr>
+                  <tr><td>$\eta$</td><td>低支撑触地事件梯度截断触发阈值</td><td><code>0.3</code>（源码 <code>trainer.py</code>）</td><td>仅在刚触地瞬间 $\hat{c}_{k,t+1}(1-\hat{c}_{k,t})$ 且悬空严重时截断，随机截断无此增益</td></tr>
+                  <tr><td>$w_{\text{lr}},\; \sigma_\epsilon$</td><td>无截断似然比补救项权重 / 想象动作采样噪声</td><td><code>0.1</code> / <code>0.2</code></td><td>为事件截断之后（$t \gt t^*$）的动作补齐零阶策略梯度信用分配</td></tr>
+                  <tr><td>$w_m$ (<code>sym_coef</code>)</td><td>左右镜像对称性正则系数</td><td><code>2.0</code>（源码默认）</td><td>无动捕先验下约束双腿对称步态；配策略 Muon（初始 $4\times$ lr 退火）与 EMA <code>0.995</code></td></tr>
+                  <tr><td>$m_j$</td><td>外力推搡速度跳变窗口屏蔽掩码</td><td>阈值 <code>1e-4</code>（<code>buffer.py</code>）</td><td>允许仿真采集施加推搡扰动的同时不污染确定性 WM 拟合</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
-          <p>因全程零人类动捕参考，任务驱动依赖约 20 项手工奖励塑形（如开源 G1 2.5D 含速度跟踪、<code>w_foothold=-3.0</code>、<code>w_flat=-300.0</code>、<code>w_edge=-0.5</code>、<code>w_torso_roll=-20.0</code>，以及借 <code>ImpulseWorldModel</code> 在想象期直接可微计算的 <strong>450 N / 600 N 冲击力惩罚 <code>w_impact=-1.0</code></strong>）。</p>
+
+          <div class="rl-example-box">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+              <h3>数值实例推演：梅花桩平稳居中落地 vs. 桩边踩空触发 <code>e_t=1</code> 梯度截断与 520 N 硬冲击</h3>
+            </div>
+            <p><strong>物理场景</strong>：Unitree G1 2.5D 在 $20\,\mathrm{cm}$ 梅花桩（<code>fpmstones</code>）上行进，于想象第 $t=10$ 步右脚由摆动相切入触地（$\hat{c}_{k,10}=0.05 \to \hat{c}_{k,11}=0.96$，折扣 $\gamma=0.99$，单步软终止 $\rho_{10}=0.01$）。对比两种着陆状态：</p>
+            <div class="rl-example-step">
+              <strong>状态 A（梅花桩中心平脚稳落）</strong>：
+              <ul>
+                <li><strong>STE 悬空比例</strong>：脚底全部 $15$ 个采样点均落在桩顶（$|\Delta h^{\text{STE}}_{k,i}| = 0.005\,\mathrm{m}$），单点 $\sigma((0.005 - 0.03)/0.01) = \sigma(-2.5) = 0.0759$，故 $u_k = \mathbf{0.0759}$；</li>
+                <li><strong>事件截断检测</strong>：触发分数 $\hat{c}_{k,11}(1 - \hat{c}_{k,10}) u_k = 0.96 \times 0.95 \times 0.0759 = \mathbf{0.0692} \le 0.3 \implies \mathbf{e_{10} = 0}$，32 步一阶 BPTT 梯度全通；</li>
+                <li><strong>落脚与冲击代价</strong>：悬空惩罚 $w_{\text{foothold}}\,\hat{c}_{k,11}\,u_k = -3.0 \times 0.96 \times 0.0759 = \mathbf{-0.2185}$；预测足底合力 $\|\hat{\bm{F}}_k\|_2 = 340\,\mathrm{N} \lt 450\,\mathrm{N} \implies c_{\text{impact}} = \mathbf{0}$。此时 CoP 约束自动将脚底横滚/俯仰/扭转力矩上限锁定在 $(0.04, 0.093, 0.02)\times 340 = \mathbf{(13.60,\; 31.62,\; 6.80)\,\mathrm{N\cdot m}}$。</li>
+              </ul>
+            </div>
+            <div class="rl-example-step">
+              <strong>状态 B（梅花桩边缘踩空 + 520 N 重砸冲击）</strong>：
+              <ul>
+                <li><strong>STE 悬空比例</strong>：脚底 $8$ 个点探出桩边悬空（$|\Delta h^{\text{STE}}| = 0.25\,\mathrm{m} \implies \sigma(22.0) = 1.0000$），其余 $7$ 点在桩面（$0.0759$），总未支撑率跃升至：
+                  $$u_k = \frac{8 \times 1.0000 + 7 \times 0.0759}{15} = \mathbf{0.5687}$$</li>
+                <li><strong>事件门控梯度截断激活</strong>：触发分数 $= 0.96 \times 0.95 \times 0.5687 = \mathbf{0.5187} \gt 0.3 \implies \mathbf{e_{10} = 1}$！回报递归立刻切换为 $G_{10} = r_{10} + 0.99 \times 0.99 \times V_\psi(\hat{s}_{11})$，直接切断穿过踩空分岔的后续 BPTT 链条（仅留 $\nabla_{\hat{s}_{11}} V_\psi$ 把脚拉回桩心），$t \gt 10$ 的动作交由 $-0.1\,\mathrm{sg}(c_t)\log\pi(a_t|o_t)\hat{A}_t^\lambda$ 兜底；</li>
+                <li><strong>代价叠加</strong>：悬空惩罚飙升至 $-3.0 \times 0.96 \times 0.5687 = \mathbf{-1.6380}$（状态 A 的 <strong>$7.50\times$</strong>），边缘惩罚额外扣 $-0.50$；同时硬砸合力 $520\,\mathrm{N}$ 超出 G1 阈值 $450\,\mathrm{N}$ 达 $70\,\mathrm{N}$（若以 $F_0=100\,\mathrm{N}$ 线性无量纲缩放示意，则 $c_{\text{impact}} = 70/100 = 0.70$，冲击扣分 $w_{\text{impact}}\,c_{\text{impact}} = \mathbf{-0.70}$；实际工程中需留意论文实测对 $\gt 450\,\mathrm{N}$ 强冲击存在约 $0.65\times$ 中位数低估）。</li>
+              </ul>
+            </div>
+            <p class="rl-example-takeaway"><strong>工程启示</strong>：当摆动脚刚踩上梅花桩边缘的毫秒瞬间，$e_t = 1$ 精准切断了导致梯度余弦跌至 $0.48$ 的混沌分岔，而 STE 高程查询 + 脉冲力惩罚又在截断前提供了干净可微的“往桩心收、轻落脚”一阶解析梯度。</p>
+          </div>
         
         </section>
 
@@ -317,7 +427,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

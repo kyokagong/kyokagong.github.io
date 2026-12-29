@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -225,19 +224,255 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p><strong>1. 世界模型与防坍缩表征总损失</strong>（$\lambda_D: 0.1 \xrightarrow{30\text{M}\sim 100\text{M}} 0.001$ 余弦衰减，$\lambda_{\mathrm{orth}}=10^{-4},\; \lambda_w=0.05$）：</p>
-          <div class="math-block">
-            $$\mathcal{L}_{\mathrm{world}} = \lambda_D\big\|D_\nu(z_t,a_t)-\mathrm{sg}[z_{t+1}]\big\|_2^2 + \big\|S_\xi(z_t,z_b)-y_t^S\big\|_2^2 + \lambda_{\mathrm{orth}}\mathcal{L}_{\mathrm{orth}} + \lambda_w\big\|H_\zeta^w(z_t)-w(s_t)\big\|_{W_w}^2$$
-          </div>
-          <p>其中 $y_t^S = \mathrm{sg}[(1-\gamma_t)z_t + \gamma_t S_{\bar{\xi}}(z_{t+1}, z_b)]$，$\mathcal{L}_{\mathrm{orth}}$ 迫使球面批次内特征正交散开防止 JEPA 坍缩。</p>
-          <p><strong>2. 悲观集成策略目标</strong>：2×2 预测器组成 4 路价值经悲观算子 $\operatorname{Pess}_{0.25}(q)$ 聚合为 $q^-$，联合 CPR 自然度评论家 $C^-$ 与 AUX 安全评论家 $A^-$（自适应平衡 $w=\mathrm{sg}[\mathbb{E}|q^-|]$）：</p>
-          <div class="math-block">
-            $$\mathcal{L}_\pi = -\frac{1}{d}\,\mathbb{E}_{\mathcal{B}, p_g}\!\Big[q^- + w\big(0.005\,C^- + 0.005\,A^-\big)\Big]$$
-          </div>
-          <p><strong>3. BeJEPA-MPC 在线有界残差优化</strong>：仅对前 $R$ 步优化有界动作残差 $\|\delta_k\|_\infty \le \epsilon$，联合最小化潜距离、世界 $(x,y,\psi)$ 与手腕位置/6D 旋转读出误差及动作平滑项，Root-$xy$ 模式附加因果潜预测偏差滤波。</p>
-        
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+    <h3>球面共享潜内积目标奖励、后继价值与 BeJEPA-MPC 在线时空精炼代价</h3>
+  </div>
+  <p>BeJEPA 将全身运动学与固定世界参考锚点下的无奇异根位姿 $\rho_t = (x_t, y_t, \sin\psi_t, \cos\psi_t)$ 共同映射至半径为 $\sqrt{d}=16$（$d=256$）的超球面 $\mathbb{S}_{16}^{255}$。记 $z_t = E_\phi(s_t),\; z_g = E_\phi(s_g)$，由于 $\|z_t\|_2^2 = \|z_g\|_2^2 = d$，内积目标奖励严格等价于潜空间负欧氏距离平方（论文 Eq. 1）：</p>
+  <div class="math-block">
+    $$r_g(s) = \langle E_\phi(s), z_g \rangle = d - \frac{1}{2}\big\|E_\phi(s) - z_g\big\|_2^2 \in [-256,\, 256]$$
+  </div>
+  <p>凭借内积关于状态特征的严格线性性，目标条件策略 $\pi_g$ 在归一化后继测度 $M^{\pi_g}$ 下的无穷时域状态价值 $V_g(s)$ 直接化简为<strong>后继特征重心 $S^{\pi_g}(s)$ 与目标 $z_g$ 的单次内积</strong>（论文 Eq. 3–4）；串联单步物理预测器 $D_\nu$ 与长期后继预测器 $S_\xi$ 即得免多步想象展开的复合动作价值（论文 Eq. 7）：</p>
+  <div class="math-block">
+    $$S^{\pi_g}(s) = (1-\gamma)\,\mathbb{E}_{\pi_g}\!\left[\sum_{k=0}^{\infty}\gamma^k z_{t+k} \,\middle|\, s_t=s\right], \qquad V_g(s) = \big\langle S^{\pi_g}(s), z_g \big\rangle = d - \frac{1-\gamma}{2}\,\mathbb{E}_{\pi_g}\!\left[\sum_{k=0}^{\infty}\gamma^k\|z_{t+k}-z_g\|_2^2\right]$$
+  </div>
+  <div class="math-block">
+    $$\widehat{Q}_g(z_t, a_t) = \Big\langle (1-\gamma)z_t + \gamma\, S_\xi\big(D_\nu(z_t, a_t), z_g\big),\, z_g \Big\rangle$$
+  </div>
+  <p><strong>测试时在线时空精炼代价（BeJEPA-MPC，论文 Eq. 12–13 &amp; 附录 Eq. 23–24）</strong>：纯后继策略因评估未来折扣重心天然存在约 $94.8\,\mathrm{ms}$ 的逐帧跟踪滞后。推理期直接冻结 $D_\nu$ 与轻量根/手腕读出头 $H_\zeta^\rho, H_\zeta^w$，从机载历史编码 $\widehat{z}_0 = \widetilde{z}_t = E_\eta^{\mathrm{obs}}(o_t)$ 出发，仅对前 $R\le H$ 步优化有界动作残差 $\|\delta_k\|_\infty \le \epsilon$（$a_k = \operatorname{clip}_{\mathcal{A}}(\bar{a}_k + \delta_k)$，$k\ge R$ 时 $\delta_k = \bm{0}$）：</p>
+  <div class="math-block">
+    $$c_k(z) = \frac{\lambda_z}{d}\big\|z - z_{t+k+1}^{\mathrm{ref}}\big\|_2^2 + \lambda_{xy}\|e_{xy,k}\|_2^2 + \lambda_\psi e_{\psi,k}^2 + \frac{\lambda_{wp}}{6}\|e_{wp,k}\|_2^2 + \frac{\lambda_{wr}}{12}\|e_{wr,k}\|_2^2$$
+  </div>
+  <div class="math-block">
+    $$\mathcal{J}_t(\delta_{0:R-1}) = \sum_{k=0}^{H-1}\gamma^k\Big[c_k(\widehat{z}_{k+1}) + \lambda_a\|a_k - \bar{a}_k\|_2^2 + \lambda_\Delta\|a_k - a_{k-1}\|_2^2\Big], \qquad \|\delta_k\|_\infty \le \epsilon$$
+  </div>
+  <p>其中 $e_{xy,k}, e_{\psi,k}$ 由 $H_\zeta^\rho(\widehat{z}_{k+1})$ 解码得到世界平面与包裹至 $[-\pi,\pi]$ 的航向误差，$e_{wp,k}\in\mathbb{R}^6, e_{wr,k}\in\mathbb{R}^{12}$ 由 $H_\zeta^w(\widehat{z}_{k+1})$ 解码得到双手腕位置与 6D 旋转误差。<code>Root xy</code> 模式进一步引入因果潜预测创新指数滤波修正系统性单步漂移：
+    $b_t = (1-\alpha)b_{t-1} + \alpha[\widetilde{z}_t - \overline{D}_\nu(\widetilde{z}_{t-1}, a_{t-1})]$，$\widehat{z}_{k+1}^{(i)} = \Pi(D_\nu^{(i)}(\widehat{z}_k, a_k) + \beta^k b_t)$（$\alpha=0.5,\; \beta=0.9$）。</p>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$d,\; \sqrt{d}$</td>
+          <td>球面共享潜空间维度与超球面半径</td>
+          <td>$d=256,\; \|z\|_2 = 16$（Table 5）</td>
+          <td>单步目标奖励范围 $[-256, 256]$；内积线性性保证与后继特征严格兼容</td>
+        </tr>
+        <tr>
+          <td>$\rho_t$</td>
+          <td>世界参考锚点下的无奇异 4D 根位姿</td>
+          <td>$(x_t, y_t, \sin\psi_t, \cos\psi_t)$</td>
+          <td>用 $(\sin\psi,\cos\psi)$ 消除 $\pm\pi$ 跳变，真机由 LiDAR FAST-LIO 提供估计 $\hat{\rho}_t$</td>
+        </tr>
+        <tr>
+          <td>$\gamma$</td>
+          <td>后继测度与 MPC 折扣因子</td>
+          <td>$0.98$（Table 5）</td>
+          <td>决定机器人为到达远端目标愿意“暂时牺牲局部姿态”的规划视野长度</td>
+        </tr>
+        <tr>
+          <td>$H / R / N$</td>
+          <td>MPC 预测时域 / 残差控制时域 / 梯度步数</td>
+          <td>Balanced: $16/8/8$；Root $xy$: $24/8/8$；Wrist: $3/3/6$</td>
+          <td>Balanced 与 Root $xy$ 在参考均速 $\le 0.8\,\mathrm{m/s}$ 激活；Wrist 仅调双臂且全速激活</td>
+        </tr>
+        <tr>
+          <td>$\epsilon,\; \eta$</td>
+          <td>动作残差无穷范数上界与梯度下降步长</td>
+          <td>Balanced: $0.20 / 0.080$；Root: $0.24/$未另列；Wrist: $0.30 / 0.150$</td>
+          <td>有界裁剪确保精炼动作始终停留在名义策略 $\bar{a}_k$ 附近的物理平衡包络内</td>
+        </tr>
+        <tr>
+          <td>$\lambda_z, \lambda_{xy}, \lambda_\psi$</td>
+          <td>MPC 潜距离 / 世界平面位置 / 航向代价权重</td>
+          <td>Balanced: $20/80/12$；Root: $20/120/12$；Wrist: $0.2/0.5/0.1$</td>
+          <td>零重训切换执行优先级：抬高 $\lambda_{xy}$ 锁死世界坐标，压低则避免干扰下肢步态</td>
+        </tr>
+        <tr>
+          <td>$\lambda_{wp}, \lambda_{wr}$</td>
+          <td>MPC 双手腕位置（6D）与 6D 旋转（12D）权重</td>
+          <td>Balanced: $300/30$；Root: $0/0$；Wrist: $600/100$</td>
+          <td>除以维度 $6$ 与 $12$ 做均方归一化，专精上肢精准朝向与轨迹卡点</td>
+        </tr>
+        <tr>
+          <td>$\lambda_a,\; \lambda_\Delta$</td>
+          <td>MPC 偏离名义策略惩罚 / 动作差分平滑权重</td>
+          <td>Balanced: $0.10 / 0.030$；Root: $\lambda_a=0.03$（其余表未另列）</td>
+          <td>阻止一阶梯度搜索利用单步动力学近似漏洞输出高频抖动动作</td>
+        </tr>
+        <tr>
+          <td>$\alpha,\; \beta$</td>
+          <td>Root-$xy$ 因果预测创新偏差滤波与衰减系数</td>
+          <td>$\alpha=0.5,\; \beta=0.9$（附录 Eq. 24）</td>
+          <td>利用实时观测与一步预测残差在线抵消低频世界位置稳态偏移</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+    <h3>Dynamic-JEPA、Successor-JEPA、球面正交防坍缩、历史蒸馏与悲观集成策略目标</h3>
+  </div>
+  <p>BeJEPA 彻底打破了“传统 FB 合并预测器 $F(z,a,z_g)$ 扩维世界位姿即退化”与“传统世界模型长时滚动发散”的双重困局，全系统（训练期 394.41M / 真机部署仅 33.08M）围绕五大核心损失协同演进：</p>
+  <p><strong>1. Dynamic-JEPA 短程物理世界模型损失 $\mathcal{L}_D$ 与 Successor-JEPA 长程无动作 TD 损失 $\mathcal{L}_S$（论文 Eq. 8–9）</strong>：</p>
+  <div class="math-block">
+    $$\mathcal{L}_D(\nu, \phi) = \mathbb{E}_{\mathcal{B}}\!\left[\big\|D_\nu(z_t, a_t) - \mathrm{sg}[z_{t+1}]\big\|_2^2\right], \qquad \mathcal{L}_S(\xi, \phi) = \mathbb{E}_{\mathcal{B}}\!\left[\big\|S_\xi(z_t, z_b) - y_t^S\big\|_2^2\right]$$
+  </div>
+  <div class="math-block">
+    $$y_t^S = \mathrm{sg}\!\Big[(1-\gamma_t)z_t + \gamma_t S_{\bar{\xi}}(z_{t+1}, z_b)\Big], \qquad \gamma_t = \gamma(1-d_t)$$
+  </div>
+  <p>关键机理：$D_\nu(z_t, a_t)$ <strong>与目标 $z_b$ 无关</strong>，即使早期策略笨拙跌倒，每一次真实物理转移都能立即监督 $E_\phi$ 建立准确的物理潜坐标；$S_\xi(z_t, z_b)$ <strong>与动作 $a_t$ 解耦</strong>，其 TD 自举目标 $y_t^S$ 直接读取回放池真实下一状态 $z_{t+1}$，<strong>完全免除采样下一动作 $a_{t+1}$</strong>，大幅压低离策略方差！</p>
+  <p><strong>2. 世界模型总损失 $\mathcal{L}_{\mathrm{world}}$ 与球面正交防坍缩正则 $\mathcal{L}_{\mathrm{orth}}$（论文 Eq. 10 &amp; 附录）</strong>：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{world}} = \lambda_D\,\mathcal{L}_D + \mathcal{L}_S + \lambda_{\mathrm{orth}}\,\mathcal{L}_{\mathrm{orth}} + \lambda_w\,\mathbb{E}_{\mathcal{B}}\!\left[\big\|H_\zeta^w(z_t) - w(s_t)\big\|_{W_w}^2\right]$$
+  </div>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{orth}} = -\frac{1}{B}\sum_{i=1}^{B}\|z_i\|_2^2 + \frac{1}{2B(B-1)}\sum_{i\neq j}(z_i^\top z_j)^2, \qquad \mathcal{L}_\rho = 0.05\,\mathbb{E}_{\mathcal{B}}\!\left[\big\|H_\zeta^\rho(\mathrm{sg}[z_t]) - \rho(s_t)\big\|_2^2\right]$$
+  </div>
+  <p>注：BeJEPA 并未采用 VICReg/SIGReg 协方差分解，而是以<strong>超球面归一化 + 批内非对角内积平方 $\mathcal{L}_{\mathrm{orth}}$（$\lambda_{\mathrm{orth}}=10^{-4}$）</strong>高效防止 JEPA 特征坍缩；轻量手腕读出头 $H_\zeta^w$（$\lambda_w=0.05$）反传梯度至 $E_\phi$ 保护上肢细节，而根位姿读出头 $H_\zeta^\rho$ 对 $z_t$ 施加 <code>sg</code> 仅作 MPC 几何解码器不干扰表征学习。动态损失权重 $\lambda_D$ 在 $0\sim 30\text{M}$ 步保持 $0.1$，随后在 $30\text{M}\sim 100\text{M}$ 步<strong>余弦退火至 $0.001$</strong>，实现“前期物理筑基 $\to$ 中期正余弦协同塑形（$c_{DS}\in[0.119, 0.226]>0$）$\to$ 后期长程行为精调”的三阶段编码器梯度接力。</p>
+  <p><strong>3. 非对称观测历史蒸馏损失 $\mathcal{L}_{\mathrm{obs}}$（附录 Eq. 24）</strong>：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{obs}}(\eta) = \mathbb{E}_{\mathcal{B}}\!\left[\big\|E_\eta^{\mathrm{obs}}(o_t) - \mathrm{sg}[E_\phi(s_t)]\big\|_2^2\right]$$
+  </div>
+  <p><strong>4. 三段式复合解析策略梯度链、悲观集成算子与策略损失 $\mathcal{L}_\pi$（附录 Eq. 21, 27–28）</strong>：</p>
+  <div class="math-block">
+    $$\nabla_\theta \widehat{Q}_g = \gamma\left(\frac{\partial \pi_\theta}{\partial \theta}\right)^{\!\top}\left(\frac{\partial D_\nu}{\partial a}\right)^{\!\top}\left(\frac{\partial S_\xi}{\partial z^+}\right)^{\!\top} z_g, \qquad z^+ = D_\nu(z_t, a_t)$$
+  </div>
+  <div class="math-block">
+    $$\operatorname{Pess}_\kappa(q) = \frac{1}{m}\sum_{i=1}^{m} q_i - \frac{\kappa}{m(m-1)}\sum_{i\neq j}|q_i - q_j|, \qquad \mathcal{L}_\pi(\theta) = -\frac{1}{d}\,\mathbb{E}_{\mathcal{B}, p_g}\!\Big[q^- + w\big(0.005\,C^- + 0.005\,A^-\big)\Big]$$
+  </div>
+  <p>其中 $2\times 2$ 动态与后继集成组合成 $m=4$ 路价值 $q_{ij}$，经 $\kappa=0.25$ 悲观算子得 $q^-$；自适应权重 $w=\mathrm{sg}[\mathbb{E}|q^-|]$；$C^-$（CPR 运动先验判别器评论家，带梯度惩罚，判别器 LR $10^{-5}$）与 $A^-$（AUX 物理安全评论家，惩罚力矩/抖动/超限/碰撞/歪脚/滑步）为双成员辅助评论家；训练目标来自混合重标记分布 $p_g = 0.20\,p_{\mathrm{behavior}} + 0.32\,p_{\mathrm{replay}} + 0.48\,p_{\mathrm{reference}}$。</p>
+  <p><strong>梯度流与 <code>stop-gradient</code> 拓扑边界</strong>：</p>
+  <ul>
+    <li><strong>表征端防捷径</strong>：$\mathcal{L}_D$ 对目标 $z_{t+1}$ 截断梯度，$\mathcal{L}_S$ 对 EMA 自举目标 $y_t^S$ 截断梯度；$E_\phi$ 仅通过当前状态端 $z_t$ 接收 $\lambda_D\mathcal{L}_D, \mathcal{L}_S, \mathcal{L}_{\mathrm{orth}}$ 与 $H_\zeta^w$ 的协同梯度（学习率于 $50\text{M}\sim 150\text{M}$ 步从 $10^{-5}$ 衰减至 $10^{-7}$）。</li>
+    <li><strong>策略端零滚动穿透</strong>：优化 $\mathcal{L}_\pi$ 时冻结 $E_\phi, D_\nu, S_\xi, C, A$ 权重，但允许动作梯度沿 $\pi_\theta \to D_\nu \to S_\xi$ 单步物理+单次后继精确反传，同时截断 $w$ 的梯度防尺度作弊。</li>
+    <li><strong>部署端纯单向蒸馏</strong>：$\mathcal{L}_{\mathrm{obs}}$ 对 $E_\phi(s_t)$ 截断梯度，保证机载观测历史编码器 $E_\eta^{\mathrm{obs}}$（1.44M）单向对齐特权球面坐标而不污染特权空间。</li>
+  </ul>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$\lambda_D$</td>
+          <td>单步物理预测损失 $\mathcal{L}_D$ 动态退火权重</td>
+          <td>$0.1 \xrightarrow{30\text{M}\sim 100\text{M}\text{ 余弦}} 0.001$</td>
+          <td>早期 $0\sim 10\text{M}$ 步主导建立物理坐标（$G_D/G_S=2.63$），后期移交主导权给 $S_\xi$</td>
+        </tr>
+        <tr>
+          <td>$\lambda_{\mathrm{orth}},\; \lambda_w$</td>
+          <td>球面正交防坍缩权重 / 手腕读出头损失权重</td>
+          <td>$10^{-4},\; 0.05$（根读出头亦为 $0.05$）</td>
+          <td>防止球面特征坍缩并保留低质量手腕精细姿态供全身表达与 MPC 精炼</td>
+        </tr>
+        <tr>
+          <td>$\tau$</td>
+          <td>后继目标网络 $S_{\bar{\xi}}$ 的 EMA 软更新率</td>
+          <td>$0.005$（Table 5）</td>
+          <td>抑制 $y_t^S$ 向量自举震荡，确保压缩映射算子平稳收敛</td>
+        </tr>
+        <tr>
+          <td>$\kappa,\; m$</td>
+          <td>悲观集成算子惩罚系数 / 复合价值路数</td>
+          <td>$\kappa=0.25,\; m=2\times 2=4$</td>
+          <td>用两两绝对差均值显式惩罚集成认知不确定性，防范动作越界利用模型漏洞</td>
+        </tr>
+        <tr>
+          <td>$0.005,\; w$</td>
+          <td>CPR / AUX 评论家相对权重与自适应尺度</td>
+          <td>各 $0.005$；$w = \mathrm{sg}[\mathbb{E}|q^-|]$</td>
+          <td>令自然度与安全约束始终与球面价值 $q^-$ 同量级缩放</td>
+        </tr>
+        <tr>
+          <td>$p_g$ 配比</td>
+          <td>Actor 更新的多源目标重标记混合分布</td>
+          <td>$0.20\,p_b + 0.32\,p_{\mathrm{replay}} + 0.48\,p_{\mathrm{ref}}$</td>
+          <td>兼顾当前轨迹一致性、可达历史状态回溯与 4.78h 动捕动作库语义覆盖</td>
+        </tr>
+        <tr>
+          <td>Batch / UTD / Buffer</td>
+          <td>离策略并行训练核心吞吐超参数</td>
+          <td>$4,096$ envs / Batch $4,096$ / UTD $=16$ / Buffer $5.12\text{M}$</td>
+          <td>300M 转移步配 $30\%$ 倒地初态，涌现无轨迹自主爬起与 3 米范围世界定点到达</td>
+        </tr>
+        <tr>
+          <td>各模块学习率</td>
+          <td>$E_\phi$ / 预测器与 Actor 与 $E_\eta^{\mathrm{obs}}$ / 判别器</td>
+          <td>$10^{-5}\!\to\!10^{-7}$ / $3\times 10^{-4}$ / $10^{-5}$</td>
+          <td>编码器后期降速锁定几何流形，预测器与策略在稳定潜空间内高效收敛</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-example-box">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+    <h3>数值实例推演：1.0 m 世界位移下“原地死守站姿 vs. 屈膝迈步回位”的价值与 MPC 精炼</h3>
+  </div>
+  <p><strong>场景设定</strong>：Unitree G1（$d=256,\; \|z\|_2=16,\; \gamma=0.98$）被外力推离世界原点金环 $1.0\,\mathrm{m}$，当前指令为原点直立站姿目标 $z_g$。对比两种控制决策，并进一步验证悲观集成算子与 <code>BeJEPA-MPC</code>（Balanced 模式）的单步代价削减。</p>
+  <div class="rl-example-step">
+    <strong>Step 1 · 球面即时奖励 vs. 无穷时域后继价值（为什么机器人会主动“先破坏姿势再走路”？）</strong>：
+    <ul>
+      <li><strong>策略 A（原地死守目标站姿，滞留于 $1.0\,\mathrm{m}$ 外）</strong>：局部关节完美重合但世界坐标偏离，设每步潜空间欧氏距离恒为 $\|z_A - z_g\|_2 = 12.0$：
+        <div class="math-block">$$r_g(s_A) = 256 - \frac{1}{2}(12.0)^2 = 184.00, \qquad V_g(s_A) = (1-0.98)\sum_{k=0}^{\infty}0.98^k \cdot 184.00 = 184.00$$</div>
+      </li>
+      <li><strong>策略 B（主动屈膝迈步走回原点）</strong>：第 $k=0$ 步打破站姿屈膝迈步，潜距离反而升至 $14.0$（即时奖励 $r_{B,0} = 256 - \frac{1}{2}(14.0)^2 = 158.00$，<strong>比原地死守低 $26.00$ 分！</strong>）；第 $k=1\dots 24$ 步（$0.48\,\mathrm{s}$）行走逼近，平均潜距离 $10.0$（单步奖励 $256 - 50 = 206.00$）；自第 $k=25$ 步起踩回原点站定，潜距离降至 $2.0$（单步奖励 $256 - 2 = 254.00$）。由 $0.98^{25} = 0.603465$ 得：
+        <div class="math-block">$$V_g(s_B) = 0.02(158.00) + (0.98 - 0.603465)(206.00) + 0.603465(254.00) = 3.160 + 77.566 + 153.280 = 234.01$$</div>
+      </li>
+    </ul>
+    尽管即时奖励落后 $-26.00$ 分，但策略 B 的归一化后继价值 $V_g(s_B)=234.01$ 反超原地摆姿 $V_g(s_A)=184.00$ 高达 <strong>$+50.01$ 分</strong>！
+  </div>
+  <div class="rl-example-step">
+    <strong>Step 2 · 悲观集成算子 $\operatorname{Pess}_{0.25}(q)$ 抑制高分歧动作高估</strong>：
+    对比两个候选动作经 $2\times 2$ 预测器输出的 $m=4$ 路复合价值（$m(m-1)=12$ 个有序对）：
+    <ul>
+      <li><strong>稳健动作（高共识）</strong>：$q_{\mathrm{cons}}=(236.0, 234.0, 233.0, 231.0)$，均值 $\bar{q}=233.50$，全部 12 个有序绝对差之和为 $32.0$（均差 $2.667$）：
+        <div class="math-block">$$\operatorname{Pess}_{0.25}(q_{\mathrm{cons}}) = 233.50 - 0.25 \times 2.667 = 232.83$$</div>
+      </li>
+      <li><strong>激进越界动作（均值更高但集成剧烈分歧）</strong>：$q_{\mathrm{unc}}=(250.0, 244.0, 224.0, 218.0)$，均值 $\bar{q}=234.00 > 233.50$，但 12 个有序绝对差之和高达 $232.0$（均差 $19.333$）：
+        <div class="math-block">$$\operatorname{Pess}_{0.25}(q_{\mathrm{unc}}) = 234.00 - 0.25 \times 19.333 = 229.17$$</div>
+      </li>
+    </ul>
+    悲观算子对高不确定性动作施加 $-4.83$ 分惩罚，直接逆转排序（$232.83 > 229.17$），防止策略钻单步模型预测误差的空子。
+  </div>
+  <div class="rl-example-step">
+    <strong>Step 3 · 测试时 <code>BeJEPA-MPC</code>（Balanced 核验权重）单步时空精炼对比</strong>：
+    代入 Table 3 核验权重 $\lambda_z=20,\; \lambda_{xy}=80,\; \lambda_\psi=12,\; \lambda_{wp}=300,\; \lambda_{wr}=30,\; \lambda_a=0.10,\; \lambda_\Delta=0.030$：
+    <ul>
+      <li><strong>名义策略（存在约 $95\,\mathrm{ms}$ 相位滞后，$\delta_0=\bm{0}$）</strong>：$\|z-z^{\mathrm{ref}}\|_2=6.4,\; \|e_{xy}\|_2=0.18\,\mathrm{m},\; |e_\psi|=0.15\,\mathrm{rad},\; \|e_{wp}\|_2=0.09\,\mathrm{m},\; \|e_{wr}\|_2=0.24,\; \|a_0-a_{-1}\|_2^2=0.16$：
+        <div class="math-block">$$c_0^{\mathrm{nom}} = \frac{20}{256}(40.96) + 80(0.0324) + 12(0.0225) + \frac{300}{6}(0.0081) + \frac{30}{12}(0.0576) = 3.200 + 2.592 + 0.270 + 0.405 + 0.144 = 6.6110$$</div>
+        叠加正则 $0.10(0) + 0.030(0.16) = 0.0048$，单步总代价 $\mathcal{J}_0^{\mathrm{nom}} = 6.6158$。
+      </li>
+      <li><strong>残差精炼后（施加有界 $\delta_0^\star$，$\|a_0-\bar{a}_0\|_2^2=0.36,\; \|a_0-a_{-1}\|_2^2=0.25$）</strong>：误差缩至 $\|z-z^{\mathrm{ref}}\|_2=3.2,\; \|e_{xy}\|_2=0.06\,\mathrm{m},\; |e_\psi|=0.05\,\mathrm{rad},\; \|e_{wp}\|_2=0.03\,\mathrm{m},\; \|e_{wr}\|_2=0.10$：
+        <div class="math-block">$$c_0^{\mathrm{ref}} = \frac{20}{256}(10.24) + 80(0.0036) + 12(0.0025) + \frac{300}{6}(0.0009) + \frac{30}{12}(0.0100) = 0.800 + 0.288 + 0.030 + 0.045 + 0.025 = 1.1880$$</div>
+        叠加正则 $0.10(0.36) + 0.030(0.25) = 0.0435$，单步总代价骤降至 $\mathcal{J}_0^{\mathrm{ref}} = 1.2315$（<strong>降幅 $81.4\%$</strong>）！
+      </li>
+    </ul>
+  </div>
+  <p class="rl-example-takeaway"><strong>工程洞察</strong>：球面后继特征负责“全局谋远”（哪怕第 0 步损失 $26$ 分也要迈步回原点，换取 $+50$ 分长远价值），而冻结单步动力学 $D_\nu$ 驱动的 <code>BeJEPA-MPC</code> 负责“局部卡点”（仅花 $0.0435$ 的微小动作残差代价即可把滞后与几何误差削去 $81\%$），一远一近无缝互补。</p>
+</div>
+
         </section>
 
         <section class="article-section">
@@ -334,7 +569,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

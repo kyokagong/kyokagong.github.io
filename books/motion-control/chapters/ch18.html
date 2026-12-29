@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -215,17 +214,148 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p><strong>1. Fast System Hold-Only 奖励</strong>（无需物体真值与成功标签，伸手阶段零位置罚，仅接触前悬停 Hold 阶段计分）：</p>
-          <div class="math-block">
-            $$r_t = -\frac{\|n_t - \hat{c}_t\|^2}{(2\,\mathrm{cm})^2} - 0.1\left\|\frac{\Delta u_t}{r_{\max}}\right\|^2$$
-          </div>
-          <p><strong>2. 正交无传感器表面力控环（白板书写）</strong>：法向压深按 7 关节 PD 力矩反推接触力 $F_t$ 与目标 $F^\star=2\,\mathrm{N}$ 做分段导纳调节（未接触 $F_t\le 0.95\,\mathrm{N}$ 以 $1\,\mathrm{mm}$ 前探、超 $4\,\mathrm{N}$ 回退，并跨尝试更新分段压深先验 $\bar{x}_k$ 限幅 $\pm 3\,\mathrm{cm}$）：</p>
-          <div class="math-block">
-            $$\bm{n}_t^{\text{cmd}} = \bm{n}_t + \bm{u}_t^{\parallel} + \big(\bar{x}_{k(t)} + w_t x_t\big)\bm{\nu}$$
-          </div>
-        
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+    <h3>Fast 悬停无标签密集奖励、无传感器表面力控律与 Slow 统计门控评分</h3>
+  </div>
+  <p>ATLAS 彻底冻结 System 2（Claude Opus 5.5）与 System 0（ScaleBFM / Anchor 1 等 6 款 29-DoF 底座），在真机测试时以三层精准目标驱动在线自适应（全部公式与常数核验自 <code>arXiv:2611.39194</code> Sec. 3.4、Appendix A 与 F）：</p>
+  <p><strong>（1）Harness 平滑轨迹编辑（Eq. 1）与 Fast System 悬停专属奖励（Hold-Only Dense Reward）：</strong></p>
+  <div class="math-block">
+    $$n_t = c_t^{\text{ref}} + \alpha_t\big(p^\star - c_\tau^{\text{ref}}\big)$$
+  </div>
+  <div class="math-block">
+    $$r_t = \begin{cases}-\dfrac{\|n_t - \hat{c}_t\|_2^2}{(0.02\,\mathrm{m})^2} - 0.1\left\|\dfrac{\Delta u_t}{r_{\max}}\right\|_2^2, & t \in \mathcal{T}_{\text{hold}}\;\text{（接触前悬停 Hold 阶段）} \\ -0.1\left\|\dfrac{\Delta u_t}{r_{\max}}\right\|_2^2, & t \in \mathcal{T}_{\text{reach}}\;\text{（伸手 Reach 阶段：零位置惩罚！）}\end{cases}$$
+  </div>
+  <ul>
+    <li><strong>无需物体真值与成功标签（Label-Free）</strong>：$n_t$ 是感知锚定编辑后的期望末端点，$\hat{c}_t$ 是肩相对动力学集成预测的 FK 末端位置。因此<strong>每一次未摔倒的真机尝试——哪怕最终抓空失败——都能提供零噪声密集奖励</strong>！</li>
+    <li><strong>伸手阶段零位置惩罚的深层机理</strong>：不强求伸手途中死贴参考曲线，允许 Fast Actor 提前拐弯、预蓄补偿量去抵消 System 0 的惯性滞后，从而在真正闭合前的 $\ge 0.5\,\mathrm{s}$ Hold 窗口将误差压至毫米/厘米级。</li>
+  </ul>
+  <p><strong>（2）正交无传感器表面力控目标（Appendix A：白板写字）：</strong>切向面内误差 $\bm{u}_t^{\parallel}$ 仍由 Fast MBRL 学习，法向压深 $x_t$ 由 7 关节 PD 力矩反推接触力 $F_t$（RMS 仅 $0.5\,\mathrm{N}$）驱动分段导纳环，并跨尝试更新笔画段压深先验 $\bar{x}_k$：</p>
+  <div class="math-block">
+    $$\bm{n}_t^{\text{cmd}} = \bm{n}_t + \bm{u}_t^{\parallel} + \big(\bar{x}_{k(t)} + w_t x_t\big)\bm{\nu}$$
+  </div>
+  <div class="math-block">
+    $$\Delta x_t = \begin{cases}\max\big\{\gamma(\lambda_t F^\star - F_t),\;\delta\big\}, & F_t \le F_{\text{lo}}\;\text{（未触板快速前探）} \\ \min\big\{\gamma(\lambda_t F^\star - F_t),\;-\delta\big\}, & F_t \gt F_{\text{hi}}\;\text{（过载快速回退）} \\ \gamma(\lambda_t F^\star - F_t), & F_{\text{lo}} \lt F_t \le F_{\text{hi}}\end{cases},\qquad \bar{x}_k \leftarrow \mathrm{clip}_{\pm 3\,\mathrm{cm}}\!\Big(\bar{x}_k + \eta\,\mathrm{median}_{t\in k} x_t\Big)$$
+  </div>
+  <p><strong>（3）进度裁判评分与 Slow System 统计检验评估分（Exact McNemar + Holm 校正）：</strong>任务进度指示器融合承重几何抬升核验与 Qwen3-VL-4B 终态视觉核验（连续 2 次失败即中止并触发原地重试）；Slow 环外评估候选感知短语时，在留出历史帧上统计不一致帧对数 $n_{01}$（旧漏检、新检出）与 $n_{10}$（旧检出、新漏检）并计算精确双侧 McNemar 检验 $p$ 值及 Holm 步降校正：</p>
+  <div class="math-block">
+    $$S_{\text{prog}} = \mathbb{I}\!\big[\Delta z_{\text{obj}} \ge h_{\text{lift}}\big]^{\mathbb{I}[\text{grip_force}\neq\text{null}]} \cdot \mathbb{I}\!\big[\text{VLM}(\text{img}_{\text{end}},\, \text{end_state}) = \text{True}\big]$$
+  </div>
+  <div class="math-block">
+    $$p_{\text{McNemar}} = 2 \sum_{k=0}^{\min(n_{01}, n_{10})} \binom{n_{01}+n_{10}}{k}\left(\frac{1}{2}\right)^{n_{01}+n_{10}},\qquad p_{\text{Holm}}^{(j)} = \min\!\Big(1,\; (M - j + 1)\,p_{(j)}\Big) \lt 0.05$$
+  </div>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+      <tbody>
+        <tr><td>$n_t,\, c_t^{\text{ref}},\, p^\star,\, \tau,\, \alpha_t$</td><td>编辑后末端目标、参考末端轨迹、3D 感知锚点、接触帧与弧长插值系数</td><td>$\alpha_t \in [0 \to 1]$ 随手腕弧长单调升至 $n_\tau = p^\star$（核验 Eq. 1）</td><td>仅平滑平移交互手腕、保住原全身平衡拓扑，让指令留在冻结 System 0 舒适域内</td></tr>
+        <tr><td>$\hat{c}_t,\, \sigma_p$</td><td>预测末端接触点与 Hold 位置误差归一化尺标</td><td>$\sigma_p = 2\,\mathrm{cm} = 0.02\,\mathrm{m}$（核验）</td><td>将 $2\,\mathrm{cm}$ 设为单位惩罚尺度（$-1$），与 Dex3 / 夹爪允许的物理包络半径匹配</td></tr>
+        <tr><td>$\Delta u_t,\, r_{\max},\, \lambda_u$</td><td>单步修正增量、径向步进限幅与增量正则权重</td><td>$r_{\max} = 5\,\mathrm{mm/step}$，$\lambda_u = 0.1$（核验）</td><td>限制每 20 ms 突变量，防诱发 29-DoF 跟踪器高频震颤；累积限幅前 $\le 12$ / 侧 $\pm 15$ / 下 $\le 5\text{–}10\,\mathrm{cm}$</td></tr>
+        <tr><td>$\mathcal{T}_{\text{hold}},\, \mathcal{T}_{\text{reach}}$</td><td>接触前悬停 Hold 窗口与伸手 Reach 窗口</td><td>承重抓取 Hold $\ge 0.5\,\mathrm{s}$；闭合后 $\ge 10$ 步归零（核验）</td><td>Reach 零位置罚给予前馈拐弯空间；闭合后斜坡归零防止干扰后续搬运平衡</td></tr>
+        <tr><td>$\bm{n}_t^{\text{cmd}},\, \bm{u}_t^{\parallel},\, \bm{\nu}$</td><td>总表面指令、切向 Fast 偏置与 8 Hz 拟合白板单位法向量</td><td>头戴 D435 8 Hz 实时拟合（核验 App. A）</td><td>正交解耦后法向抵消高达 $28\,\mathrm{mm}$ 的躯干自然晃动，切向把写字误差从 $15.8\to 2.5\,\mathrm{mm}$</td></tr>
+        <tr><td>$F_t,\, F^\star,\, F_{\text{lo}},\, F_{\text{hi}}$</td><td>7 关节力矩反推接触力、目标法向力、接触/过载阈值</td><td>$F^\star=2\,\mathrm{N}$，$F_{\text{lo}}=0.95\,\mathrm{N}$，$F_{\text{hi}}=4\,\mathrm{N}$（核验）</td><td>无力传感器观测器 RMS 误差 $0.5\,\mathrm{N}$，故 $F_{\text{lo}}$ 取 $0.95\,\mathrm{N}$ 兼顾灵敏度与抗噪；贴板率 84% 持平真值传感器 83%</td></tr>
+        <tr><td>$\gamma,\, \delta,\, \lambda_t,\, J,\, w_t,\, x_t$</td><td>导纳增益、快探/回退步长、落笔缓启斜坡、法向门控窗与法向压深状态</td><td>$\gamma=0.1\,\mathrm{mm/(N\cdot step)}$，$\delta=1\,\mathrm{mm}$，$J=10$ 步（核验）</td><td>避免落笔瞬态撞击折断笔尖，同时在脱板时以 $50\,\mathrm{mm/s}$ 快速找回接触</td></tr>
+        <tr><td>$\bar{x}_k,\, \eta$</td><td>第 $k$ 笔画段跨尝试压深先验与中位更新率</td><td>$\eta = 0.8$，限幅 $\pm 3\,\mathrm{cm}$（核验 App. A）</td><td>记忆不同手臂构型下的刚度下垂量，让后续书写轮次落笔即贴板</td></tr>
+        <tr><td>$S_{\text{prog}},\, \Delta z_{\text{obj}},\, h_{\text{lift}}$</td><td>进度裁判结果、深度测得物体抬升高度与抬升门槛</td><td>Qwen3-VL-4B + 几何抬升，连败 2 次中止（$h_{\text{lift}}$ 依任务）</td><td>承重抓取双保险校验，把假阳性（空抓当成功）从 42% 压至 14%</td></tr>
+        <tr><td>$n_{01},\, n_{10},\, p_{\text{McNemar}},\, p_{(j)},\, p_{\text{Holm}}^{(j)},\, M$</td><td>留出帧新胜旧/旧胜新对数、精确 McNemar、排序后与 Holm 校正 $p$ 值、候选数</td><td>$M \in \{2, 3\}$；显著性门槛 $p_{\text{Holm}} \lt 0.05$（核验）</td><td>多重比较校正彻底封堵 VLM 碰运气式改写短语导致的“越改越烂”</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+    <h3>Fast 5 集成肩相对可微 MBRL / BPTT 损失与 Slow 离线统计防火墙更新律</h3>
+  </div>
+  <p>ATLAS 将测试时优化沿时间尺度彻底切分为<strong>环内 1 阶解析梯度（Fast System）</strong>与<strong>环外 0 阶离散符号演进（Slow System）</strong>，全部大型预训练网络（System 0 / System 2 / SAM 3 / Qwen3-VL-4B）保持 <strong>100% 权重冻结</strong>：</p>
+  <p><strong>（1）Fast System Step A — 肩部相对系 5 集成多步自由滚动动力学损失（继承 SuperMimic 范式并降维至 3D 命令空间）：</strong>将 FK 末端分解为外生已知肩部轨迹 $b_t$ 与肩相对末端向量 $h_t$，5 个成员（线性层 + <code>2×64</code> SiLU MLP + 固定随机先验）在每次非摔倒尝试后于外部 PC 跑 <strong>300 步 Adam（$\text{lr}=10^{-3}$）</strong>最小化多步开环自回归误差：</p>
+  <div class="math-block">
+    $$c_t = b_t + h_t,\qquad \hat{h}_{t+1}^{(m)} = \hat{h}_t^{(m)} + f_{\psi_m}\!\big(\hat{z}_t^{(m)}\big),\qquad \hat{c}_{t+1}^{(m)} = b_{t+1} + \hat{h}_{t+1}^{(m)},\qquad m \in \{1,\dots,5\}$$
+  </div>
+  <div class="math-block">
+    $$\mathcal{L}_{\text{dyn}}(\psi_m) = \frac{1}{|\mathcal{D}|}\sum_{\tau \in \mathcal{D}} \frac{1}{H_{\text{wm}}}\sum_{k=1}^{H_{\text{wm}}} \big\|\hat{h}_{t+k}^{(m)} - h_{t+k}\big\|_2^2 + \mathcal{L}_{\text{prior}}(\psi_m)$$
+  </div>
+  <p>消融（Fig. 11）证实：改用单步损失会令模型误差暴涨 $3.5\times$（$0.39 \to 1.35\,\mathrm{cm}$）、Hold 误差恶化至 $2.22\,\mathrm{cm}$；真机附加每轴响应增益先验 $\mathcal{N}(1, 1)$（$\mathcal{L}_{\text{prior}}$）防止早期极少噪声样本令模型学反修正正负号。</p>
+  <p><strong>（2）Fast System Step B — 精确事后目标增强（Exact Hindsight Goal Augmentation）+ Actor 解析 BPTT 损失：</strong>利用 Eq. (1) 线性叠加结构，将任一真实尝试的目标位置 $p^\star$ 平移任意向量 $d$ 并对历史修正反移 $-\alpha_t d$，总命令 $n_t + u_t$ <strong>零近似误差严格不变</strong>！冻结 5 集成 $f_{\psi_m}$，以 <strong>200 步 Adam（$\text{lr}=3\times 10^{-4}$）</strong>沿孪生可微计算图（含单边饱和限幅梯度、在途延迟 $u_{\text{inflight}}$ 与防地板碰撞反射）对 <code>2×64</code> Actor $\pi_\phi$ 做一阶解析 BPTT：</p>
+  <div class="math-block">
+    $$p^\star \mapsto p^\star + d \;\Longrightarrow\; n_t' = n_t + \alpha_t d,\quad u_t' = u_t - \alpha_t d \;\Longrightarrow\; n_t' + u_t' \equiv n_t + u_t$$
+  </div>
+  <div class="math-block">
+    $$\mathcal{L}_{\text{actor}}(\phi) = -\mathbb{E}_{\tau \sim \mathcal{D},\, d}\!\left[\frac{1}{5}\sum_{m=1}^{5}\sum_{t \in \mathcal{T}_{\text{hold}}} r_t\!\Big(n_t + \alpha_t d,\; \hat{c}_t^{(m)}(\phi),\; \Delta u_t(\phi)\Big)\right]$$
+  </div>
+  <p><strong>（3）Slow System 环外零阶假设-回放-统计门控更新律（~61–69 s/轮）：</strong>VLM 审阅历史头戴帧提出 $M \in \{2,3\}$ 条候选 SAM 3 短语或成功判据，在全新干净会话中确定性回放所有留出历史帧，严格执行统计门控准入：</p>
+  <div class="math-block">
+    $$\mathcal{P}_{\text{next}} = \begin{cases}\arg\max_{c \in \mathcal{C}_{\text{cand}}} \mathrm{Recall}_{\text{holdout}}(c), & \text{if } p_{\text{Holm}}(c) \lt 0.05 \;\land\; \mathrm{FP}_{\text{holdout}}(c) \le \mathrm{FP}_{\text{old}}\;\text{（真机要求净有效检出严格上升）} \\ \mathcal{P}_{\text{old}}, & \text{otherwise（防火墙拦截回退）}\end{cases}$$
+  </div>
+  <p>对成功判据（Progress Judge）采用非对称安全准入律：仅当留出历史尝试上满足 $\mathrm{FP}_{\text{new}} \le \mathrm{FP}_{\text{old}}$（空抓绝不更常误判成功）<strong>且</strong>总误判数 $\mathrm{Disagree}_{\text{new}} \lt \mathrm{Disagree}_{\text{old}}$ 时热上线，因为一次假阳性会直接毁掉整轮任务，而一次假阴性仅多花一次原地重试。</p>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+      <tbody>
+        <tr><td>$b_t,\, h_t,\, \hat{h}_t^{(m)}$</td><td>交互臂肩部外生轨迹、真实与第 $m$ 成员预测的肩相对末端向量</td><td>$5$ 成员集成；去掉肩相对系模型误差翻倍 $0.39\to 0.96\,\mathrm{cm}$（核验）</td><td>剥离下蹲时躯干宏观位移，让极小 <code>2×64</code> MLP 仅拟合 3D 局部手臂动力学</td></tr>
+        <tr><td>$f_{\psi_m},\, \hat{z}_t^{(m)}$</td><td>第 $m$ 个动力学网络与开环自回归 52D 输入特征</td><td>52D = 相位(1)+$h_t$(3)+$\Delta h_t$(3)+9历史(27)+6前瞻(18)（核验）</td><td>9 帧历史捕获跟踪器控制滞后，6 帧前瞻对齐 System 0 预观，去掉任一项均恶化至 $\gt 1.8\,\mathrm{cm}$</td></tr>
+        <tr><td>$\mathcal{D},\, H_{\text{wm}},\, \mathcal{L}_{\text{prior}}$</td><td>本会话非摔倒尝试池、开环滚动步数与真机增益先验正则</td><td>5 次 $\sigma=2\,\mathrm{mm/step}$ 高斯预热后逐次拟合；$\mathcal{N}(1,1)$ 增益先验（核验）</td><td>300 步 Adam ($\text{lr}=10^{-3}$) 在 5 次试探后即可把开环误差压至 $1.6\to 0.4\,\mathrm{cm}$</td></tr>
+        <tr><td>$d,\, n_t',\, u_t'$</td><td>事后目标随机偏移向量与反同步平移后的目标/历史修正</td><td>零近似误差代数恒等（去掉增强 Hold 误差 $1.44\to 2.07\,\mathrm{cm}$，核验）</td><td>把单点真机试错数据免费扩展为全空间样本，解决 5–15 次真机尝试的极端小样本难题</td></tr>
+        <tr><td>$\pi_\phi,\, \mathcal{L}_{\text{actor}}(\phi)$</td><td>50 Hz 机载 <code>2×64</code> 修正策略网络与集成想象 BPTT 目标</td><td>输入 62D (2轴)/67D (3轴)；200 步 Adam ($\text{lr}=3\times 10^{-4}$，核验)</td><td>直通前瞻误差 $n_{t+k}-c_t\,(k\in\{0,5,10\})$ 与在途延迟 $u_{\text{inflight}}$，配合单边饱和梯度防积分饱和</td></tr>
+        <tr><td>$\mathcal{C}_{\text{cand}},\, \mathcal{P}_{\text{old}},\, \mathcal{P}_{\text{next}}$</td><td>Slow 候选改写集合（2–3 条）、当前生效规范与门控后规范</td><td>闭词汇表模板 <code>"the &lt;color&gt; &lt;material/size&gt; &lt;name&gt;."</code>（核验）</td><td>禁止方位词防止物体移动后失效；每次上线须经安全性参数有限性与越界自检</td></tr>
+        <tr><td>$\mathrm{Recall}_{\text{holdout}},\, \mathrm{FP},\, \mathrm{Disagree}$</td><td>留出历史帧检出召回率、误检/假阳性数与总分歧数</td><td>真机 180 留出帧召回 $18.9\%\to 78.3\%$；假阳性 $42\%\to 14\%$（核验）</td><td>离线确定性回放隔离 VLM 随机幻觉，确保零成本获得单调正向的系统演进</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-example-box">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+    <h3>数值实例推演：Unitree G1 真机地面抓苹果（Fast MBRL + 事后增强）与 Slow McNemar 防火墙</h3>
+  </div>
+  <p><strong>物理场景设定：</strong>Unitree G1（冻结 ScaleBFM + Dex3 三指手）按单段人类捡香蕉视频执行地面拾取苹果（核验自 Table 2 真机实测误差：无纠偏均值 $8.6\,\mathrm{cm}$，Fast Online MBRL 收敛后均值 $2.6\,\mathrm{cm}$），并同步检验 Slow System 在 180 帧留出历史库上的短语改写门控及白板写字 1 步无传感器导纳响应。</p>
+  <div class="rl-example-step">
+    <strong>步骤 1 · 对比 Hold 阶段单步密集奖励 $r_t$（未纠偏 Attempt 1 vs. 收敛后 Attempt 15）：</strong>
+    <ul>
+      <li><strong>状态 A（无 Fast 纠偏，Attempt 1）</strong>：冻结 System 0 在接触前悬停遗留系统性误差 $\|n_t - \hat{c}_t\|_2 = 8.6\,\mathrm{cm} = 0.086\,\mathrm{m}$，修正增量 $\Delta u_t = \mathbf{0}$：
+        <div class="math-block">
+          $$r_t^{\text{raw}} = -\frac{0.086^2}{0.02^2} - 0.1\left(\frac{0}{0.005}\right)^2 = -\frac{0.007396}{0.0004} = \mathbf{-18.4900}$$
+        </div>
+      </li>
+      <li><strong>状态 B（Fast Online MBRL 收敛，Attempt 15）</strong>：末端误差压至 $\|n_t - \hat{c}_t\|_2 = 2.6\,\mathrm{cm} = 0.026\,\mathrm{m}$，平滑微调步长 $\|\Delta u_t\|_2 = 1.5\,\mathrm{mm} = 0.0015\,\mathrm{m} \le r_{\max} = 0.005\,\mathrm{m}$：
+        <div class="math-block">
+          $$r_t^{\text{fast}} = -\frac{0.026^2}{0.02^2} - 0.1\left(\frac{0.0015}{0.005}\right)^2 = -1.6900 - 0.0090 = \mathbf{-1.6990}$$
+        </div>
+        Hold 代价暴降 <strong>$90.81\%$</strong>（$-18.490 \to -1.699$），而平滑正则项（$-0.0090$）仅占极小比例，既不压抑纠偏又阻尼高频抖动。</li>
+    </ul>
+  </div>
+  <div class="rl-example-step">
+    <strong>步骤 2 · 验证“精确事后目标增强”的零误差代数恒等：</strong>
+    设某步弧长系数 $\alpha_t = 0.80$，真实尝试记录 $n_t = (0.400, -0.100, 0.080)\,\mathrm{m}$、修正 $u_t = (0.030, 0.010, -0.020)\,\mathrm{m}$，下发总指令为 $n_t + u_t = (0.430, -0.090, 0.060)\,\mathrm{m}$。现把目标平移 $d = (0.050, -0.025, 0.000)\,\mathrm{m}$：
+    <ul>
+      <li>增强目标 $n_t' = n_t + 0.80\,d = (0.440, -0.120, 0.080)\,\mathrm{m}$；增强历史修正 $u_t' = u_t - 0.80\,d = (-0.010, 0.030, -0.020)\,\mathrm{m}$；</li>
+      <li>校验总指令：$n_t' + u_t' = (0.430, -0.090, 0.060)\,\mathrm{m} \equiv n_t + u_t$，动力学输入偏差严格为 <strong>$0.0\,\mathrm{mm}$</strong>！</li>
+    </ul>
+  </div>
+  <div class="rl-example-step">
+    <strong>步骤 3 · Slow System 离线留出帧 Exact McNemar + Holm 门控检验对比（$M=3$ 候选）：</strong>
+    <ul>
+      <li><strong>候选短语 1（精准改写 <code>"the small red apple."</code>）</strong>：留出帧中修好 $n_{01}=14$ 帧漏检、仅丢失 $n_{10}=2$ 帧（不一致总数 $16$），误检率未增：
+        <div class="math-block">
+          $$p_{\text{McNemar}} = 2\sum_{k=0}^{2}\binom{16}{k}2^{-16} = 2\cdot\frac{1 + 16 + 120}{65536} = \frac{274}{65536} \approx \mathbf{0.00418}$$
+        </div>
+        经 $M=3$ 最严步降 Holm 校正：$p_{\text{Holm}} = 3 \times 0.00418 = \mathbf{0.01254} \lt 0.05$ $\implies$ <strong>通过防火墙热上线！</strong></li>
+      <li><strong>候选短语 2（VLM 噪声幻觉改写）</strong>：$n_{01}=8,\; n_{10}=5$（不一致总数 $13$）：
+        $p_{\text{McNemar}} = 2\sum_{k=0}^{5}\binom{13}{k}2^{-13} = \mathbf{0.58105}$，Holm 校正后 $p_{\text{Holm}} = 1.000 \ge 0.05$ $\implies$ <strong>防火墙坚决拦截！</strong></li>
+    </ul>
+  </div>
+  <div class="rl-example-step">
+    <strong>步骤 4 · 附录 A 无传感器白板导纳力环三工况核验（$F^\star=2.0\,\mathrm{N},\, \gamma=0.1\,\mathrm{mm/(N\cdot step)},\, \lambda_t=1$）：</strong>
+    笔尖脱板（$F_t = 0.60\,\mathrm{N} \le 0.95\,\mathrm{N}$）$\Rightarrow \Delta x_t = \max\{0.14,\, 1.0\} = \mathbf{+1.000\,\mathrm{mm}}$ 快速前探；正常轻触（$F_t = 1.50\,\mathrm{N}$）$\Rightarrow \Delta x_t = 0.1(2.0-1.5) = \mathbf{+0.050\,\mathrm{mm}}$ 柔顺补压；过载挤压（$F_t = 4.60\,\mathrm{N} \gt 4.0\,\mathrm{N}$）$\Rightarrow \Delta x_t = \min\{-0.26,\, -1.0\} = \mathbf{-1.000\,\mathrm{mm}}$ 紧急回退。
+  </div>
+  <p class="rl-example-takeaway"><strong>工程直觉总结：</strong>ATLAS 证明无需百条遥操也能打平反超重型 VLA（SIMPLE 87/90）——秘诀正是把离线大模型的开放语义锁死在<strong>闭词汇表 + McNemar 统计防火墙</strong>内，再把真机 Sim-to-Real 残差交给<strong>肩相对 3D 在线可微 MBRL + 精确事后目标增强</strong>逐次磨平。</p>
+</div>
+
         </section>
 
         <section class="article-section">
@@ -321,7 +451,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

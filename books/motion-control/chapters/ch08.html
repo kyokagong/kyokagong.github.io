@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -221,13 +220,139 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p>训练期以三元复合损失 $\mathcal{L}_{\mathrm{components}} = \mathcal{L}_{\mathrm{FB}} + \lambda_D \mathcal{L}_D + \lambda_{\mathrm{aux}} \mathcal{L}_{\mathrm{aux}}$ 更新表征与辅助评论家；Actor 使用动态量纲平衡因子 $w = \operatorname{detach}(\operatorname{mean}(|Q_F|))$ 构造原生复合价值 $Q_{\mathrm{native}} = Q_F + w(\lambda_D Q_D + \lambda_{\mathrm{aux}} Q_{\mathrm{aux}})$，并叠加网格搜索出的 <strong>4:3 黄金配比 LOGO 正则</strong>：</p>
-          <div class="math-block">
-            $$\mathcal{L}_{\mathrm{LOGO}} = \mathcal{L}_{\mathrm{base}} + \beta\left(\frac{4}{7}\mathcal{L}_{\mathrm{local}} + \frac{3}{7}\mathcal{L}_{\mathrm{goal}}\right), \qquad \beta = 0.005$$
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+              <h3>交互耦合无监督预训练正则信号与四大零样本推理奖励接口</h3>
+            </div>
+            <p>I-BFM（<code>arXiv:2610.06129</code>）将 BFM-Zero 的无监督前向–后向框架拓展至<strong>人形–物体强接触交互（HOI）</strong>：状态扩展为四元耦合向量 $s_t = (s_t^{\mathrm{hum}}, s_t^{\mathrm{obj}}, s_t^{\mathrm{con}}, s_t^{\mathrm{id}})$，混合训练纯人体动捕（物体存在标志置 0）与仿真箱体探索（标志置 1，含倒地与脱手），且 Carry / Push / Kick 刻意共享同一任务 ID。与 BFM-Zero 一致，其奖励体系分为<strong>预训练期无任务先验正则</strong>与<strong>推理期零样本交互任务投影</strong>两层：</p>
+            <p><strong>（1）无监督预训练期的内禀风格与交互稳定信号</strong></p>
+            <div class="math-block">
+              $$r_D(s_t, a_t, z) \;\;(\text{条件对抗风格打分} \to Q_D), \qquad r_{\mathrm{aux}}(s_t, a_t) \;\;(\text{动作加速度 / 能耗 / 关节限位与接触平滑惩罚} \to Q_{\mathrm{aux}})$$
+            </div>
+            <p>预训练期同样不提供搬箱、推箱或踢箱的下游任务奖励；风格判别器 $D$ 迫使机器人在接触物体时保持自然人体步态，而辅助稳定评论家 $Q_{\mathrm{aux}}$ 学习底层硬件平滑与关节冲击惩罚，直接护航真机 Unitree G1 50 Hz 的力矩连续性。</p>
+            <p><strong>（2）零样本推理期：单权重免微调统一四大交互控制接口（投影至 $\mathbb{S}_{16}^{255}$）</strong></p>
+            <div class="math-block">
+              $$\mathcal{P}(u) = r\,\frac{u}{\max(\|u\|_2, \epsilon)} \quad (r = \sqrt{d} = 16), \qquad z_r = \mathcal{P}\!\left(\frac{1}{N}\sum_{i=1}^{N} B_\psi(s_i)\,r(s_i)\right)$$
+            </div>
+            <div class="math-block">
+              $$z_g = \mathcal{P}\!\big(B_\psi(s_g)\big) \quad(\text{目标 6D 到达与摔倒自起}), \qquad z_t^{\mathrm{track}} = \mathcal{P}\!\left(\sum_{k=0}^{H} B_\psi(s_{t+k}^{\mathrm{ref}})\right), \qquad z_{\mathrm{blend}} = \mathcal{P}\!\big(\alpha z_{\mathrm{style}} + (1-\alpha)z_{\mathrm{task}}\big)$$
+            </div>
+            <ul>
+              <li><strong>分阶段交互任务奖励 $r(s)$（Carry / Push / Kick 零样本推断）</strong>：长程交互无需端到端重训，按语义阶段定义简洁的箱体–手部几何标量奖励，经 $B_\psi$ 即时映射为对应阶段潜指令 $z_r$：
+                <ul>
+                  <li><strong>Carry Box（四阶段）</strong>：接近（躯干对准箱体、双手靠近箱壁）$\to$ 抓取与抬升（建立双侧接触、箱高升至 0.4–0.8 m）$\to$ 3D 空间运输（箱心逼近目标且惩罚侧倾）$\to$ 下蹲放下与释放；</li>
+                  <li><strong>Push Box</strong>：奖励双手贴合箱体后侧并沿目标方向施加水平推力，逼近目标时自动减速制动；</li>
+                  <li><strong>Kick Box</strong>：张臂保平衡，单腿蓄力摆踢最大化箱体朝目标的初速度，击箱后迅速恢复双足稳定站立。</li>
+                </ul>
+              </li>
+              <li><strong>长程技能链与摔倒零延迟自愈</strong>：监测物体位姿与接触标志即可实时切换 $z_r$ 串联 Push $\to$ Carry $\to$ Place；且因预训练全状态探索覆盖了倒地构型，哪怕遭遇 2000 N 猛击摔平，当前状态观测配合目标潜向量仍能在 50 Hz 前向内自主爬起复抓（SR-R <strong>89.3%</strong>）。</li>
+            </ul>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+                <tbody>
+                  <tr><td>$s_t = (s^{\mathrm{hum}}, s^{\mathrm{obj}}, s^{\mathrm{con}}, s^{\mathrm{id}})$</td><td>耦合四元交互状态（本体 + 物体 6D/存在位 + 双手接触 + 共享 ID）</td><td>物体存在标志 $\in \{0, 1\}$，Carry/Push/Kick 同 ID（论文核验）</td><td>强制网络在统一流形内学习接触因果动力学，而非死记任务标签</td></tr>
+                  <tr><td>$r = \sqrt{d},\; \epsilon$</td><td>黎曼超球面 $\mathbb{S}_r^{d-1}$ 半径与数值防除零常数</td><td><strong>$d = 256,\; r = 16$</strong>（核验自 <code>arXiv:2610.06129</code>）</td><td>统一潜变量几何尺度，使球面测地距离具备明确可比性</td></tr>
+                  <tr><td>$r(s_i)$（下游交互奖励）</td><td>分阶段箱体/手部几何标量奖励（Approach / Grasp / Transport / Release 等）</td><td>论文定性给出各阶段构造，具体子项标量权重见仓库任务脚本</td><td>经 $B_\psi$ 闭式投影为 $z_r$，实现零样本跨任务驱动</td></tr>
+                  <tr><td>$r_D,\; r_{\mathrm{aux}}$</td><td>预训练期风格判别先验奖励与硬件平滑/力矩/限位惩罚</td><td>用于训练特权评论家 $Q_D, Q_{\mathrm{aux}}$</td><td>前者保类人交互姿态，后者保 50 Hz 真机力矩连续性与防抖</td></tr>
+                  <tr><td>$\alpha \in [0, 1]$</td><td>风格潜变量与任务潜变量的球面线性混合系数</td><td>测试期按需调节（如挥拳接近箱子）</td><td>支持在不重训下将格斗/舞蹈等纯运动风格叠加入物理搬运任务</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
-          <p>推理阶段免微调支持四类接口：① <strong>分阶段/标量任务奖励</strong> $z_r = \mathcal{P}(\frac{1}{N}\sum B_\psi(s_i)r(s_i))$（如 Carry 拆为 Approach / Grasp &amp; Lift / Transport / Release）；② <strong>目标 6D 位姿到达</strong> $z_g = B_\psi(s_g)$；③ <strong>动作轨迹跟踪</strong>；④ <strong>风格混合</strong> $z_{\mathrm{blend}} = \alpha z_{\mathrm{style}} + (1-\alpha) z_{\mathrm{task}}$ 与 Push → Carry → Place 无缝技能链。</p>
+
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+              <h3>三元表征损失 + 动态量纲平衡 $Q_{\mathrm{native}}$ + LOGO 黎曼超球面切空间 Actor 损失</h3>
+            </div>
+            <p>I-BFM 的预训练核心由<strong>三元表征–评论家复合损失</strong>与<strong>基于 LOGO（Local–Goal Objective Geometry Operator）的残差正则化 Actor 损失</strong>构成（完整公式核验自 <code>arXiv:2610.06129</code> Sec. 3–4）：</p>
+            <p><strong>（1）交互耦合 FB 表征与双辅助评论家三元损失</strong></p>
+            <div class="math-block">
+              $$\mathcal{L}_{\mathrm{components}} = \mathcal{L}_{\mathrm{FB}}(\phi, \psi) + \lambda_D\,\mathcal{L}_D + \lambda_{\mathrm{aux}}\,\mathcal{L}_{\mathrm{aux}}$$
+            </div>
+            <div class="math-block">
+              $$\mathcal{L}_{\mathrm{FB}}(\phi, \psi) = \mathbb{E}\!\left[\Big(F_\phi(s_t, a_t, z)^\top B_\psi(s^+) - \gamma\,\bar{F}_{\bar{\phi}}(s_{t+1}, a_{t+1}, z)^\top \bar{B}_{\bar{\psi}}(s^+)\Big)^2\right] - 2\,\mathbb{E}\!\left[F_\phi(s_t, a_t, z)^\top B_\psi(s_{t+1})\right] + \lambda_{\mathrm{ortho}}\,\mathcal{L}_{\mathrm{ortho}}(\psi)$$
+            </div>
+            <p>其中 $\gamma = 0.98$，$\bar{F}_{\bar{\phi}}, \bar{B}_{\bar{\psi}}$ 为 EMA 目标网络；$\mathcal{L}_D$ 包含条件风格判别器对抗损失与风格评论家 $Q_D$ 的 TD 损失；$\mathcal{L}_{\mathrm{aux}}$ 为交互稳定评论家 $Q_{\mathrm{aux}}$ 的 Bellman 残差损失。动作原生价值经<strong>动态量纲平衡因子 $w$</strong> 融合三个评论家：</p>
+            <div class="math-block">
+              $$Q_{\mathrm{native}}(s, a, z) = Q_F(s, a, z) + w\Big(\lambda_D\,Q_D(s, a, z) + \lambda_{\mathrm{aux}}\,Q_{\mathrm{aux}}(s, a, z)\Big), \qquad Q_F(s, a, z) = F_\phi(s, a, z)^\top z, \qquad w = \operatorname{detach}\!\Big(\operatorname{mean}\big(|Q_F|\big)\Big)$$
+            </div>
+            <p><strong>（2）LOGO 算子：黎曼超球面对数映射（Spherical Log-Map）解耦接触微动作与长程目标</strong></p>
+            <p>传统 BFM 对未来 $H=8$ 步后向特征做简单平均 $\mathcal{P}(\frac{1}{H}\sum_{k=1}^H B_\psi(s_{t+k}))$ 会把“第 1 步手掌微调贴箱”与“第 8 步抱起远行”互相抵消。I-BFM 从回放片段 $C=(s_t, \dots, s_{t+H})$ 分别抽取单步局部接触意图 $z_{\mathrm{local}} = \mathcal{P}(B_\psi(s_{t+1}))$ 与窗口终点目标 $z_{\mathrm{goal}} = \mathcal{P}(B_\psi(s_{t+H}))$，在当前点 $z_t = \mathcal{P}(B_\psi(s_t))$ 处令归一化向量 $x = z_t / r,\; y = z_\star / r$（$z_\star \in \{z_{\mathrm{local}}, z_{\mathrm{goal}}\}$），通过对数映射投影到切平面 $T_{z_t}\mathbb{S}^{d-1}$：</p>
+            <div class="math-block">
+              $$v = y - (x^\top y)\,x, \qquad \theta = \operatorname{atan2}\!\big(\|v\|_2,\; x^\top y\big), \qquad m_t(z_\star) = \operatorname{Log}_{z_t}(z_\star) = r\theta\,\frac{v}{\max(\|v\|_2, \epsilon)} \in T_{z_t}\mathbb{S}^{d-1}$$
+            </div>
+            <p><strong>（3）共享切空间 Actor 与 4:3 黄金配比残差正则化目标 $\mathcal{L}_{\mathrm{LOGO}}$</strong></p>
+            <div class="math-block">
+              $$\mathcal{L}_{\mathrm{local}} = \mathbb{E}_C\!\left[-\mathbb{E}_{a \sim \pi_\vartheta(\cdot \mid h_t,\, m_t(z_{\mathrm{local}}))}\!\Big[Q_{\mathrm{native}}\big(s_t, a, \mathrm{sg}(z_{\mathrm{local}})\big)\Big]\right], \qquad \mathcal{L}_{\mathrm{goal}} = \mathbb{E}_C\!\left[-\mathbb{E}_{a \sim \pi_\vartheta(\cdot \mid h_t,\, m_t(z_{\mathrm{goal}}))}\!\Big[Q_{\mathrm{native}}\big(s_t, a, \mathrm{sg}(z_{\mathrm{goal}})\big)\Big]\right]$$
+            </div>
+            <div class="math-block">
+              $$\mathcal{L}_{\mathrm{LOGO}}(\vartheta) = \mathcal{L}_{\mathrm{base}}(\vartheta) + \beta\!\left(\frac{4}{7}\,\mathcal{L}_{\mathrm{local}}(\vartheta) + \frac{3}{7}\,\mathcal{L}_{\mathrm{goal}}(\vartheta)\right), \qquad \beta = 0.005$$
+            </div>
+            <ul>
+              <li><strong>梯度隔离与动态量纲机制</strong>：(1) 计算 $\mathcal{L}_{\mathrm{local}}, \mathcal{L}_{\mathrm{goal}}$ 时对后向嵌入 $B_\psi$ 严格施加 <strong><code>stop-gradient</code></strong>，阻止 Actor 策略梯度反向破坏已按物理接触对齐的 FB 超球面流形；(2) $w = \operatorname{detach}(\operatorname{mean}(|Q_F|))$ 使风格与稳定正则项自动匹配 $Q_F$ 在不同训练阶段的量级变化，无需随迭代手工重调；(3) 局部向量 $m_t(z_{\mathrm{local}})$ 与全局向量 $m_t(z_{\mathrm{goal}})$ 在切平面上<strong>无需共线</strong>，彻底化解多时间尺度接触决策二义性（消融中移除 LOGO 导致 Carry Box 成功率从 94.3% 骤降至 51.0%，暴跌 <strong>-43.3 pp</strong>）。</li>
+            </ul>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+                <tbody>
+                  <tr><td>$\mathcal{L}_{\mathrm{FB}}(\phi, \psi)$</td><td>四元交互状态耦合的 FB 后继测度 Bellman + 正交损失</td><td>$\gamma = \mathbf{0.98}$，8$\times$ H200 训练至 <strong>166.56M</strong> 步（核验）</td><td>令潜空间按“手部接触引起物体位移”的物理因果关系自组织</td></tr>
+                  <tr><td>$w = \operatorname{detach}(\operatorname{mean}(|Q_F|))$</td><td>动态评论家量纲平衡因子</td><td>每 batch 在线统计并截断梯度（论文公式核验）</td><td>自适应缩放 $Q_D, Q_{\mathrm{aux}}$ 与 $Q_F$ 的量纲差，稳定多目标策略梯度</td></tr>
+                  <tr><td>$\lambda_D,\; \lambda_{\mathrm{aux}}$</td><td>风格评论家 $Q_D$ 与稳定评论家 $Q_{\mathrm{aux}}$ 的相对系数</td><td>论文给出结构式，未在摘要公开精确标量（下节算例取示例值 $0.01 / 0.02$）</td><td>配合 $w$ 动态缩放，在自然步态、接触平滑与任务完成间取得平衡</td></tr>
+                  <tr><td>$H$</td><td>LOGO 采样的回放经验片段长度</td><td><strong>$H = 8$</strong> 步（50 Hz 下 0.16 s，核验）</td><td>短于 1 步退化为局部贪心，过长则远端目标难以在单切平面逼近</td></tr>
+                  <tr><td>$m_t(z_\star) = \operatorname{Log}_{z_t}(z_\star)$</td><td>超球面切平面 $T_{z_t}\mathbb{S}^{255}$ 上的测地度量向量</td><td>模长 $= r\theta$（精确测地弧长），方向沿最短测地切向</td><td>将曲面目标关系线性化，并允许局部接触与全局搬运正交并存</td></tr>
+                  <tr><td>$\beta$</td><td>LOGO 残差正则总缩放因子</td><td><strong>$\beta = 0.005$</strong>（论文网格搜索核验）</td><td>温和注入多尺度切空间监督，在不破坏基础策略 $\mathcal{L}_{\mathrm{base}}$ 下显著解耦接触</td></tr>
+                  <tr><td>$4/7$ vs. $3/7$</td><td>局部一步接触损失与全局终点损失的配比</td><td><strong>$4:3$</strong>（$57.1\% : 42.9\%$，论文网格搜索核验）</td><td>微倾重于建立稳定摩擦接触的瞬间局部意图，同时稳住长程方向</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="rl-example-box">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+              <h3>数值实例推演：LOGO 超球面对数映射 vs. 8 步均值如何挽救 +43.3 pp 搬箱成功率</h3>
+            </div>
+            <p>考虑 Unitree G1 刚走到 $0.35\,\mathrm{m}$ 立方箱前准备夹紧并抱起搬运的临界时刻。取半径与论文严格一致的 <strong>$r = \sqrt{256} = 16$</strong> 的三维超球面切片 $\mathbb{S}_{16}^2$：当前状态潜点 $z_t = (16, 0, 0)^\top$（单位基底 $x = (1, 0, 0)^\top$）；第 1 步<strong>局部夹紧接触意图</strong>沿 $+e_2$ 偏转 $15^\circ$（$y_{\mathrm{local}} = (\cos 15^\circ, \sin 15^\circ, 0)^\top$）；第 8 步<strong>抬升搬运目标</strong>沿正交轴 $+e_3$ 偏转 $60^\circ$（$y_{\mathrm{goal}} = (\cos 60^\circ, 0, \sin 60^\circ)^\top = (0.5, 0, 0.8660)^\top$）。</p>
+            <div class="rl-example-step">
+              <strong>Step 1 — LOGO 球面对数映射：局部接触与全局搬运完全正交解耦</strong><br>
+              分别将 $z_{\mathrm{local}} = 16\,y_{\mathrm{local}}$ 与 $z_{\mathrm{goal}} = 16\,y_{\mathrm{goal}}$ 映射到当前切平面 $T_{z_t}\mathbb{S}_{16}^2$：
+              <ul>
+                <li><strong>局部接触向量 $m_t(z_{\mathrm{local}})$</strong>：$x^\top y_{\mathrm{local}} = 0.9659$，$v_{\mathrm{local}} = (0,\; 0.2588,\; 0)^\top$，测地角 $\theta_{\mathrm{local}} = \operatorname{atan2}(0.2588, 0.9659) = 0.2618\,\mathrm{rad}$，故
+                  <div class="math-block">$$m_t(z_{\mathrm{local}}) = 16 \times 0.2618 \times (0, 1, 0)^\top = (0,\; \mathbf{4.1888},\; 0)^\top$$</div></li>
+                <li><strong>全局搬运向量 $m_t(z_{\mathrm{goal}})$</strong>：$x^\top y_{\mathrm{goal}} = 0.5000$，$v_{\mathrm{goal}} = (0,\; 0,\; 0.8660)^\top$，测地角 $\theta_{\mathrm{goal}} = \operatorname{atan2}(0.8660, 0.5000) = 1.0472\,\mathrm{rad}$，故
+                  <div class="math-block">$$m_t(z_{\mathrm{goal}}) = 16 \times 1.0472 \times (0, 0, 1)^\top = (0,\; 0,\; \mathbf{16.7552})^\top$$</div></li>
+              </ul>
+              两者内积 $m_t(z_{\mathrm{local}})^\top m_t(z_{\mathrm{goal}}) = \mathbf{0.0000}$，手掌微接触与身体前移零干扰！
+            </div>
+            <div class="rl-example-step">
+              <strong>Step 2 — 反面对比：移除 LOGO 退化为 $H=8$ 步时间平均（1 帧接触 + 7 帧搬运）</strong><br>
+              先算欧氏时间均值 $\bar{u} = \frac{1}{8}z_{\mathrm{local}} + \frac{7}{8}z_{\mathrm{goal}} = [8.9319,\; 0.5176,\; 12.1244]^\top$（模长 $\|\bar{u}\|_2 = 15.0680$），投影回超球面得 $z_{\mathrm{no\text{-}LOGO}} = 16\,\bar{u}/\|\bar{u}\|_2 = [9.4843,\; 0.5497,\; 12.8742]^\top$（$y_{\mathrm{avg}} = [0.5928,\; 0.0344,\; 0.8046]^\top$）。再求其在 $z_t$ 处的切向量：
+              <div class="math-block">
+                $$m_t(z_{\mathrm{no\text{-}LOGO}}) = [0.0000,\; \mathbf{0.6390},\; \mathbf{14.9672}]^\top, \qquad \|m_t(z_{\mathrm{no\text{-}LOGO}})\|_2 = 14.9809$$
+              </div>
+              关键抓握分量（$+e_2$）被 7 帧搬运稀释至切向量模长的仅 <strong>$0.6390 / 14.9809 = 4.27\%$</strong>，方向偏离抓握轴高达 <strong>$87.56^\circ$</strong>！策略还没抓牢箱子就仓促抬手跨步，直接解释了消融实验中去掉 LOGO 后 Carry Box 成功率从 <strong>94.3% 暴跌至 51.0%（-43.3 pp）</strong> 的根源。
+            </div>
+            <div class="rl-example-step">
+              <strong>Step 3 — 动态平衡 $Q_{\mathrm{native}}$ 与核验 4:3 配比 $\mathcal{L}_{\mathrm{LOGO}}$（$\beta = 0.005$）</strong><br>
+              设当前 batch 均值 $w = \operatorname{detach}(\operatorname{mean}(|Q_F|)) = 24.0$，取示例系数 $\lambda_D = 0.01,\; \lambda_{\mathrm{aux}} = 0.02$（注：论文未公布具体 $\lambda_D, \lambda_{\mathrm{aux}}$ 标量）。对比<strong>平滑自然抓取</strong>（$Q_F=25.0, Q_D=+1.5, Q_{\mathrm{aux}}=-1.5$）与<strong>高冲击抖动抓取</strong>（$Q_F=25.4, Q_D=-1.0, Q_{\mathrm{aux}}=-6.0$）：
+              <div class="math-block">
+                $$Q_{\mathrm{native}}^{\mathrm{smooth}} = 25.0 + 24.0\big(0.01 \times 1.5 + 0.02 \times (-1.5)\big) = 25.0 - 0.3600 = \mathbf{24.6400}$$
+              </div>
+              <div class="math-block">
+                $$Q_{\mathrm{native}}^{\mathrm{jitter}} = 25.4 + 24.0\big(0.01 \times (-1.0) + 0.02 \times (-6.0)\big) = 25.4 - 3.1200 = \mathbf{22.2800}$$
+              </div>
+              最后代入核验的 $\beta = 0.005$ 与 $4:3$ 权重（设 $\mathcal{L}_{\mathrm{base}}=-24.50,\; \mathcal{L}_{\mathrm{local}}=-24.98,\; \mathcal{L}_{\mathrm{goal}}=-21.20$）：
+              <div class="math-block">
+                $$\frac{4}{7}(-24.98) + \frac{3}{7}(-21.20) = -23.3600, \qquad \mathcal{L}_{\mathrm{LOGO}} = -24.50 + 0.005 \times (-23.3600) = -24.50 - 0.1168 = \mathbf{-24.6168}$$
+              </div>
+            </div>
+            <p class="rl-example-takeaway"><strong>工程洞察：</strong>在物理交互任务中，决定成败的往往是 20 ms 瞬间建立接触的那一步微动作——LOGO 用超球面切平面把 $4.27\%$ 濒临湮灭的接触信号完整保留为正交切向量，再以 $\beta=0.005$、$4:3$ 残差权重与 $w=\operatorname{mean}(|Q_F|)$ 动态缩放平稳融入 Actor，才成就了单一无监督策略同时制霸 Carry / Push / Kick 与 89.3% 摔倒自愈的奇迹。</p>
+          </div>
         
         </section>
 
@@ -324,7 +449,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

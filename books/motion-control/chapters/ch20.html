@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -223,19 +223,151 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p><strong>1. System 0 单向对齐联合损失</strong>（删去 SONIC Cycle Consistency，$z_h$ 送入 $\mathcal{D}_c$ 前显式 <code>detach</code>，$\lambda_{\text{recon}}=0.01, \lambda_{\text{align}}=\lambda_{\text{int}}=1.0$）：</p>
-          <div class="math-block">
-            $$\mathcal{L} = \mathcal{L}_{\mathrm{ppo}} + 0.01\big\|\mathcal{D}_r(z_r)-g_r\big\|_2^2 + \big\|e_h-\mathrm{sg}[e_r]\big\|_2^2 + \frac{\ell_{\mathrm{bce}}(\hat{b}_t, b_t) + m_w\ell_H(\hat{w}_t, w_t) + m_x\ell_H(\hat{x}_t, x_t)}{1 + m_w + m_x}$$
-          </div>
-          <p>奖励新增<strong>静态自适应手部核</strong>（根静止时逼近物体收窄至 <strong>1 cm</strong>）与 <strong>8 个腿/肩电机温度 &gt;85°C 热模型惩罚（-1.0）</strong>。</p>
-          <p><strong>2. Motion Retokenization 刚度匹配损失</strong>（名义力矩 + 32 方向关节/重力微扰刚度 + 速率幅值）：</p>
-          <div class="math-block">
-            $$\mathcal{L}_{\mathrm{retok}} = \alpha\sum_t\Big(\|\tau_t^T(a_t^T(0))-\tau_t^S(a_t^{\mathrm{ref}})\|_n^2 + R_{t,Q} + R_{t,G}\Big) + \lambda\sum_{t\in\mathcal{E}}\big[m_t(z)-m_t(z^0)\big]^2$$
-          </div>
-          <p><strong>3. Flow-GRPO 严苛楼梯鞋底规则</strong>：在稀疏终态奖励外，强制校验 <strong>11 项工业级力学判据</strong>（55 点鞋底 $\ge 60\%$ 同踏面、悬空 $\le 20\%$、横滑 $&lt;2\,\mathrm{cm}$、禁立面水平撞击 $\ge 30\,\mathrm{N}$、下楼触地倾角 $\le 15^\circ$ 等）。</p>
-        
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+    <h3>System 0 细粒度手部/热保护奖励、中层 Real-to-Sim 标定代价与 Flow-GRPO 符号感知组优势</h3>
+  </div>
+  <p>SuperSONIC 横跨 <strong>System 0（7 任务多 Critic PPO）</strong>、<strong>中层万小时 Real-to-Sim 数据与标定引擎</strong>以及 <strong>System 1（207.36 万次闭环 Flow-GRPO）</strong>三层，每一层均有高度工程化的物理奖励与验收判据（全部核心公式与阈值核验自官方 123 页报告 <code>SuperSONIC_v0.pdf</code> Tables 13–35 与 Sec. 4–5）：</p>
+  <p><strong>（1）底层 System 0 多任务 PPO 核心新增奖励（Table 31）：</strong>在全身运动跟踪与 5 类基础正则之上，针对精细操作与真机长时间高负载弯腰新增两项杀手级奖励——<strong>静止触发的自适应窄核手部跟踪奖励</strong>（逼近物体速度趋零时核宽收窄至 <strong>$1\,\mathrm{cm}$</strong> / $5^\circ$！）与 <strong>8 个腿/肩关节一阶电机热模型过热惩罚</strong>：</p>
+  <div class="math-block">
+    $$R_t^{\text{S0}} = R_t^{\text{track}} + r_t^{\text{hand,fine}} + r_t^{\text{thermal}} + R_t^{\text{reg}}$$
+  </div>
+  <div class="math-block">
+    $$r_t^{\text{hand,fine}} = \kappa_t \left[\exp\!\left(-\frac{\|p_{t,\text{hand}} - p_{t,\text{hand}}^{\text{ref}}\|_2^2}{2\sigma_{\text{pos}}^2}\right) + \exp\!\left(-\frac{\theta_{t,\text{hand}}^2}{2\sigma_{\text{ori}}^2}\right)\right],\qquad \kappa_t = \mathbb{I}\!\big[\|v_{t,\text{root}}^g\|_2 \le 0.02\,\mathrm{m/s}\big]$$
+  </div>
+  <div class="math-block">
+    $$\sigma_{\text{pos}} = 0.01 + 0.09\,\eta_t\;\mathrm{m} \in [0.01,\, 0.10]\,\mathrm{m},\qquad \sigma_{\text{ori}} = 0.087 + 0.262\,\eta_t\;\mathrm{rad} \in [5^\circ,\, 20^\circ],\qquad r_t^{\text{thermal}} = -1.0\sum_{n=1}^{8}\mathbb{I}\!\big[\Theta_{t,n} \gt 85^\circ\mathrm{C}\big]$$
+  </div>
+  <p><strong>（2）中层数据引擎 Real-to-Sim 80 参数 CMA-ES 标定窗口代价（App. B.2.2.2 Eq. 9–10）：</strong>对 5 台真机 G1 各 12 段抓取切分 1 s（50 步）闭环窗，在抓取闭合帧 $t_c \pm \{0, 12, 25\}$ 附近施以 <strong>$3\times$ 权重</strong>最小化单窗末端峰值与关节 RMS 误差，同时抓取合成轨迹必须通过 6 阶段力闭合验收（双指法向力 $\gt 1\,\mathrm{N}$、内垫法向点积 $\le -0.8$、穿透 $\le 3\,\mathrm{mm}$、30 帧 $mg$ 外力 $-30^\circ\to+30^\circ$ 扫掠拉扯 + 100 帧静置不滑）：</p>
+  <div class="math-block">
+    $$\ell_w = e_R + 0.5\,e_L + \frac{0.1}{29}\sum_{j=1}^{29}\Big[\mathrm{RMS}_w(\Delta q_j) + 0.1\,\mathrm{s}\cdot\mathrm{RMS}_w(\Delta\dot{q}_j)\Big]$$
+  </div>
+  <p><strong>（3）高层 System 1 Flow-GRPO 组归一化优势与长程符号感知软信用分配（Sec. 5.5 &amp; App. E）：</strong>同组 $K \in \{12, 16\}$ 条 Rollout 共享完全相同的场景几何、初态与图像噪声（仅流匹配初始高斯噪声不同），获得稀疏任务终态与严苛物理规则综合回报 $R_i$（其中楼梯编入 <strong>11 项工业级鞋底规则</strong>：55 点鞋底 $\ge 60\%$ 落于同一踏面、悬空 $\le 20\%$、横滑 $\lt 2\,\mathrm{cm}$、禁单踏面二次踩踏、禁立面水平撞击 $\ge 30\,\mathrm{N}$、下楼着地倾角 $\le 15^\circ$ 等），再按每决策步 $p$ 的失败相关性分 $r_{i,p} \in [0,1]$ 执行<strong>符号感知软信用分配（Sign-Aware Soft Credit）</strong>：</p>
+  <div class="math-block">
+    $$A_i = \frac{R_i - \bar{R}}{\sigma_R + \varepsilon},\qquad \bar{R} = \frac{1}{K}\sum_{j=1}^{K} R_j,\qquad \sigma_R = \sqrt{\frac{1}{K}\sum_{j=1}^{K}(R_j - \bar{R})^2}$$
+  </div>
+  <div class="math-block">
+    $$\tilde{A}_{i,p} = \begin{cases} r_{i,p}\,A_i, & A_i \lt 0\;\text{（负优势集中惩罚临近碰撞/踏空前的失误步）} \\ (1 - r_{i,p})\,A_i, & A_i \gt 0\;\text{（分段奖励呈正优势时奖励前期正确步、压制尾部失误步）}\end{cases}$$
+  </div>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+      <tbody>
+        <tr><td>$R_t^{\text{track}},\, R_t^{\text{reg}}$</td><td>System 0 全身跟踪核与 5 类物理正则基础奖励</td><td>7 任务联合共享 + 抽屉摩擦/冰箱磁吸课程（核验 Tab. 32）</td><td>抽屉摩擦拉升至 $[1,30]$、冰箱磁吸至 $[2,8]\,\mathrm{N\cdot m}$，倒逼控制器学会后倾蹬地发力</td></tr>
+        <tr><td>$\kappa_t,\, v_{t,\text{root}}^g$</td><td>参考根部静止指示器与参考根部速度</td><td>$\|v_{t,\text{root}}^g\|_2 \le 0.02\,\mathrm{m/s}$ 时 $\kappa_t=1$（核验 Tab. 31）</td><td>仅在站稳准备抓握/拉门时激活超精细手部核，避免行走摆臂期过约束</td></tr>
+        <tr><td>$\eta_t,\, \sigma_{\text{pos}},\, \sigma_{\text{ori}}$</td><td>归一化参考手速因子与自适应位置/旋转高斯核宽</td><td>$\sigma_{\text{pos}} \in [1, 10]\,\mathrm{cm}$，$\sigma_{\text{ori}} \in [0.087, 0.349]\,\mathrm{rad}$ ($5^\circ\text{–}20^\circ$，核验)</td><td>手速降为零接近物体瞬间将位置核收窄 10 倍至 $1\,\mathrm{cm}$，极大锐化末段梯度</td></tr>
+        <tr><td>$p_{t,\text{hand}},\, \theta_{t,\text{hand}}$</td><td>实际与参考手部锚点位置差及轴角旋转误差</td><td>锚点偏腕原点 $(0.18, \mp 0.025, 0)\,\mathrm{m}$（核验）</td><td>直接对准夹爪指垫抓取中心而非手腕关节中心，避免腕部偏角放大指尖误差</td></tr>
+        <tr><td>$\Theta_{t,n},\, r_t^{\text{thermal}}$</td><td>8 个腿/肩关节一阶电机温升模型温度与超温惩罚</td><td>超 $85^\circ\mathrm{C}$ 每电机罚 $-1.0$（核验 Tab. 31）</td><td>防止深蹲搬物与高阻抗拉门持续大电流输出在真机烧毁减速电机</td></tr>
+        <tr><td>$\ell_w,\, e_R,\, e_L,\, \Delta q_j,\, \Delta\dot{q}_j$</td><td>1 s 标定窗误差、右/左指垫峰值厘米误差与 29 关节角/速 RMS</td><td>5 台 G1 × 12 段；闭合窗 $t_c\pm 25$ 赋 $3\times$ 权（核验 Eq. 9–10）</td><td>数据驱动辨识 80 维真机参数（如膝 $K_d$ 仅标称 $0.5\text{–}0.7\times$、腰 $K_p$ 偏软 $20\text{–}30\%$）</td></tr>
+        <tr><td>$R_i,\, K,\, \bar{R},\, \sigma_R,\, \varepsilon,\, A_i$</td><td>第 $i$ 条 Rollout 终态/规则回报、组大小、组均值/标准差、平滑常项与组优势</td><td>$K \in \{12, 16\}$；20,736 次/更新；总 207.36 万次（核验）</td><td>同组锁定相同场景与噪点仅换流初噪，免 Critic 即可低方差评估 2B 策略优劣</td></tr>
+        <tr><td>$r_{i,p},\, \tilde{A}_{i,p}$</td><td>决策步 $p$ 距失败点的失误相关性分与符号感知调制优势</td><td>$r_{i,p} \in [0, 1]$（全成功回合 $r_{i,p}=0 \Rightarrow \tilde{A}_{i,p}=A_i$，核验）</td><td>根治长程任务“部分进展得分导致失败末端被错误正强化”的信用污染问题</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+    <h3>System 0 单向对齐、跨代运动重分词、System 1 流匹配/自回归与 Flow-GRPO 完整损失</h3>
+  </div>
+  <p>SuperSONIC 四阶段串联构成完整的全栈优化流水线——从 256 GPU 底层控制器训练，到零仿真跨代数据抢救，再到 2B/9B 统一感知预训练与 207 万次仿真闭环强化：</p>
+  <p><strong>（1）阶段 1 — System 0 单向对齐多任务非对称 PPO 联合损失（Eq. 1–4）：</strong>256 GPU（524,288 环境）联合训练无 <code>task_id</code> Actor 与 7 台独立 42.7M Critic $V_k$（跨任务统一做全局 Advantage 归一化）。相比前代 SONIC，删除不稳定循环一致性损失，$\mathcal{E}_h$ 的输出 $z_h$ 在送入 $\mathcal{D}_c$ 前显式 <code>detach</code>，仅由 $\mathcal{L}_{\text{align}}$ 单向向 $\mathrm{sg}[e_r]$ 对齐；独立辅助意图解码器 $\mathcal{D}_i(c)$ 强迫 32D 共享 FSQ 意图 Token $c$ 正交承载夹爪 $b_t$、手相对轨迹 $w_t$ 与 14 连杆全局防漂移轨迹 $x_t$：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\text{S0}} = \mathcal{L}_{\text{ppo}} + \lambda_{\text{recon}}\,\ell_{\text{mse}}\!\big(\mathcal{D}_r(z_r), g_r\big) + \lambda_{\text{align}}\,\ell_{\text{mse}}\!\big(e_h, \mathrm{sg}[e_r]\big) + \lambda_{\text{int}}\,\frac{\ell_{\text{bce}}(\hat{b}_t, b_t) + m_w\,\ell_H(\hat{w}_t, w_t) + m_x\,\ell_H(\hat{x}_t, x_t)}{1 + m_w + m_x}$$
+  </div>
+  <p><strong>（2）阶段 2 — 跨代控制器 Motion Retokenization 闭环刚度匹配损失（Sec. 5.4.1 &amp; App. B.1.1）：</strong>无需仿真、无需全球定位，仅靠本体历史对 64D 目标 Token $z_t$ 跑 600 步 Adam（$\text{lr}=0.01$，裁剪至 FSQ 32 级非对称界 $[-1, 0.9375]$），同时对齐新旧控制器的名义 PD 力矩与 32 方向关节/重力微扰闭环刚度响应，并借矢状面反射实现真机数据无损翻倍：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\text{retok}}(z) = \alpha \sum_{t} \Big(\big\|\tau_t^T(a_t^T(0)) - \tau_t^S(a_t^{\text{ref}})\big\|_n^2 + R_{t,Q} + R_{t,G}\Big) + \lambda \sum_{t \in \mathcal{E}} \big[m_t(z) - m_t(z^0)\big]^2$$
+  </div>
+  <p><strong>（3）阶段 3 — System 1 双架构预训练损失（主力 Flow-Matching vs. 探索 Grouped AR）：</strong></p>
+  <div class="math-block">
+    $$\mathcal{L}_{\text{FM}}(\theta) = \mathbb{E}_{u_a, u_v, \epsilon_a, \epsilon_v}\!\left[\big\|v_\theta^{\text{act}}(x_{u_a}, o, u_a) - (a - \epsilon_a)\big\|_2^2 + \big\|v_\theta^{\text{vid}}(x_{u_v}, o, u_v) - (\epsilon_v - v)\big\|_2^2\right]$$
+  </div>
+  <div class="math-block">
+    $$\mathcal{L}_{\text{GAR}}(\theta) = -\sum_{g=1}^{4}\left(\sum_{t\in g}\sum_{k=1}^{96}\log p_\theta(q_{t,k}\mid h_t) + \sum_{\text{arm}\in\{L,R\}}\log p_\theta(e_{g,\text{arm}}\mid h_g)\right) + \mathcal{L}_{\text{QA-distill}}$$
+  </div>
+  <p>主力 <strong>GR00T 2 Lightning</strong>（Cosmos Predict 2.5 2B DiT + Wan2.2 16× VAE）采用因果隔离注意力（Video 只看 Video、State 只看 State、Action 看 Video+State+Action）与独立噪声 $u_a \sim \mathrm{Beta}(1.5, 1),\; u_v \sim \mathrm{Beta}(7, 1)$ 联合去噪未来视频潜帧与 80 步 $\times$ 98D 动作块；探索路线 <strong>Qwen3.5-9B Grouped AR</strong> 单位置并行预测 96 维 FSQ 离散词表（3,072）+ 10 类 20 步夹爪事件（总词表 3,082），4 组完成 1.6 s 同时叠加冻结教师 QA 蒸馏保住通用 VLM 能力。</p>
+  <p><strong>（4）阶段 4 — 冻结 System 0 的闭环 Flow-GRPO 截断损失 + 末步执行掩码 + KL 正则（Eq. 7）：</strong>将流匹配 ODE 转化为边际分布等价的 SDE 转移核 $q_\theta(x_{s+1}\mid x_s, o)$，跨全部去噪步 $s \in \{0,\dots,S-1\}$ 与 80 步动作块 $n \in \{1,\dots,80\}$ 计算重要性采样比 $\rho_{i,p,s,n}(\theta) = q_\theta / q_{\theta_{\text{old}}}$；<strong>关键创新在于末步执行掩码 $M_{i,p,s,n}$</strong>——中间去噪步 $s \lt S-1$ 全部置 $1$ 维护跨时序去噪一致性，<strong>仅在最终去噪步 $s = S-1$ 对因 1 Hz / 2.5 Hz 高频重规划而未被执行的尾部动作步置 $0$</strong>：</p>
+  <div class="math-block">
+    $$\begin{aligned}
+    \mathcal{L}_{\text{Flow-GRPO}}(\theta) &= -\mathbb{E}_{i,p,s}\!\left[\frac{\sum_{n=1}^{80} M_{i,p,s,n}\,\min\!\Big(\rho_{i,p,s,n}(\theta)\tilde{A}_{i,p},\;\mathrm{clip}\big(\rho_{i,p,s,n}(\theta), 1-\epsilon, 1+\epsilon\big)\tilde{A}_{i,p}\Big)}{\sum_{n=1}^{80} M_{i,p,s,n}}\right] \\
+    &\quad + \beta_{\text{KL}}\,D_{\text{KL}}\!\big(q_\theta \,\|\, q_{\text{ref}}\big)
+    \end{aligned}$$
+  </div>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+      <tbody>
+        <tr><td>$\mathcal{L}_{\text{ppo}},\, \lambda_{\text{recon}},\, \mathcal{D}_r(z_r),\, g_r$</td><td>System 0 PPO 损失、运动重建权重与 640D 机器人参考重建头</td><td>$\lambda_{\text{recon}} = 0.01$；FSQ 采用 STE 直通（核验 Eq. 1–4）</td><td>弱辅助重建防止 64D 运动 Token $z_r$ 坍缩，又不与 PPO 控制目标争抢容量</td></tr>
+        <tr><td>$\lambda_{\text{align}},\, e_h,\, \mathrm{sg}[e_r]$</td><td>人体-机器人单向潜空间对齐权重与截断梯度目标</td><td>$\lambda_{\text{align}} = 1.0$；$z_h$ 入 $\mathcal{D}_c$ 前显式 <code>detach</code>（核验）</td><td>彻底删去 SONIC 循环一致性损失，7 任务并发优化零退化（Human 跟踪达 99.7%）</td></tr>
+        <tr><td>$\lambda_{\text{int}},\, \hat{b}_t, \hat{w}_t, \hat{x}_t, m_w, m_x, \ell_H$</td><td>意图重建权重、夹爪/双腕/14连杆预测、存在门控位与 Huber 损失</td><td>$\lambda_{\text{int}} = 1.0$；Huber 阈值 $\delta_H = 1.0$；分母 $1+m_w+m_x$（核验）</td><td>仅在对应模式开启时监督重建，强迫 32D $c$ 与 64D $z$ 严格正交分工</td></tr>
+        <tr><td>$\tau_t^T,\, \tau_t^S,\, R_{t,Q},\, R_{t,G}$</td><td>新旧控制器名义 PD 力矩与 32 方向关节/重力微扰闭环响应误差</td><td>名义权：臂 $4$ / 踝俯仰 $2.25$；微扰权：踝滚转 $2$ / 臂 $1/4$（核验）</td><td>匹配“名义力矩 + 反馈刚度”，将跨代真机抓取从直接重编码暴跌的 63.3% 逆转至 86.7%–96.7%</td></tr>
+        <tr><td>$m_t(z),\, \alpha,\, \lambda$</td><td>相邻步 Token 变化 RMS 速率及两项配权</td><td>600 步 Adam ($\text{lr}=0.01$)，裁剪 $[-1, 0.9375]$（核验；$\alpha,\lambda$ 未印）</td><td>仅约束 Token 变化幅值不锁方向，既保平滑又容许跨代潜空间旋转重映射</td></tr>
+        <tr><td>$v_\theta^{\text{act}},\, v_\theta^{\text{vid}},\, x_{u_a}, x_{u_v}, o,\, u_a, u_v,\, a, v, \epsilon_a, \epsilon_v$</td><td>动作/视频流速度场预测、加噪状态与条件、独立噪声时间、真值与高斯噪</td><td>$u_a\sim\mathrm{Beta}(1.5,1)$，$u_v\sim\mathrm{Beta}(7,1)$；Batch 3,944，AdamW $\text{lr}=4\times 10^{-4}$（核验）</td><td>独立 Beta 偏置让视频预测专注语义结构、动作预测覆盖全去噪区间，等权 MSE 稳健收敛</td></tr>
+        <tr><td>$q_{t,k},\, e_{g,\text{arm}},\, h_t, h_g,\, \mathcal{L}_{\text{QA-distill}}$</td><td>96 维 FSQ 离散码、20 步夹爪事件 Token（10 类）、隐状态与教师 QA 蒸馏</td><td>词表 $96\times 32 + 10 = 3,082$；Batch 2,832，80k 步，$\text{lr}=3\times 10^{-5}$（核验）</td><td>单前向吐 0.4 s（22 位置），4 步完 1.6 s，同步保住通用 VQA/QA 对话推理能力</td></tr>
+        <tr><td>$M_{i,p,s,n},\, \rho_{i,p,s,n}(\theta),\, q_\theta,\, q_{\text{ref}}$</td><td>去噪执行掩码、SDE 转移密度重要性比及当前/参考流策略</td><td>$s \lt S-1$ 全置 $1$；$s = S-1$ 仅实执行步置 $1$（核验 Eq. 7）</td><td>消除高频重规划截断尾部 60 步引入的无意义梯度噪声，地面放置暴涨 $+29.8\,\mathrm{pp}$</td></tr>
+        <tr><td>$\epsilon,\, \beta_{\text{KL}}$</td><td>Flow-GRPO 策略比截断阈值与 KL 散度正则系数</td><td>公式机制核验自报告；具体标量取值在 v0 摘要中未公开</td><td>约束闭环 RL 不偏离万小时预训练视觉-动作流形，避免真机泛化退化（Sim-to-Real 过拟合）</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-example-box">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+    <h3>数值实例推演：System 0 静态 $1\,\mathrm{cm}$ 窄核锐化与 Flow-GRPO 符号感知信用 + 末步掩码</h3>
+  </div>
+  <p><strong>物理场景设定：</strong>分两步定量拆解 SuperSONIC 底层与高层最具代表性的数学机制：① Unitree G1 桌面抓物时距目标仅剩 $2.0\,\mathrm{cm}$ 误差的自适应核梯度变化；② 在模拟真实楼梯的微型组（$K=4$ 示意组，对应论文 $K\in\{12,16\}$）上，计算 Flow-GRPO 组归一化优势、符号感知软信用分配与 $2.5\,\mathrm{Hz}$ 重规划下的末步执行掩码。</p>
+  <div class="rl-example-step">
+    <strong>步骤 1 · System 0 静态自适应手部核（快速伸手 $\eta_t=1.0$ vs. 静稳抓握 $\eta_t=0.0$）：</strong>
+    假设当前右手距参考抓握锚点存在 $e_{\text{pos}} = 2.0\,\mathrm{cm} = 0.02\,\mathrm{m}$ 位置偏差：
+    <ul>
+      <li><strong>快速伸手阶段（$\eta_t = 1.0 \Rightarrow \sigma_{\text{pos}} = 0.01 + 0.09 = 0.10\,\mathrm{m}$）</strong>：
+        <div class="math-block">
+          $$r_{\text{pos}}^{\text{fast}} = \exp\!\left(-\frac{0.02^2}{2 \times 0.10^2}\right) = e^{-0.02} = \mathbf{0.9802}$$
+        </div>
+        奖励已达满分 $98.0\%$，梯度几乎平坦，容许手臂大步高效逼近。</li>
+      <li><strong>站稳预抓取阶段（$\kappa_t=1,\; \eta_t = 0.0 \Rightarrow \sigma_{\text{pos}} = 0.01\,\mathrm{m}$）</strong>：
+        <div class="math-block">
+          $$r_{\text{pos}}^{\text{fine}} = \exp\!\left(-\frac{0.02^2}{2 \times 0.01^2}\right) = e^{-2.00} = \mathbf{0.1353}$$
+        </div>
+        同样 $2.0\,\mathrm{cm}$ 误差下奖励骤跌至 $13.5\%$，形成极其陡峭的局部势能井，死死锁住末段手指对准精度！</li>
+    </ul>
+  </div>
+  <div class="rl-example-step">
+    <strong>步骤 2 · System 1 Flow-GRPO 组归一化优势计算（同一楼梯与传感器噪声下 $K=4$ 条 Rollout）：</strong>
+    设 4 条同组 Rollout 获得如下综合得分（结合通关进度与 11 项鞋底力学规则）：
+    <ul>
+      <li><strong>Rollout 1（完美通关）</strong>：全部 11 项鞋底规则零违例 $\Rightarrow R_1 = +1.00$；</li>
+      <li><strong>Rollout 2（磕碰通关）</strong>：登顶但触发 1 次立面水平撞击 $\ge 30\,\mathrm{N}$ $\Rightarrow R_2 = +0.40$；</li>
+      <li><strong>Rollout 3（前半优、尾部踏空）</strong>：前 3 级极稳（决策步 $p=1$ 失误相关性 $r_{3,1}=0.10$），第 4 级悬空 $\gt 20\%$ 跌倒（$r_{3,3}=0.90$），凭分段进度得分 $R_3 = +0.60$；</li>
+      <li><strong>Rollout 4（开局即失误）</strong>：第 1 级踏空失败（$r_{4,1}=0.95$）$\Rightarrow R_4 = 0.00$。</li>
+    </ul>
+    <div class="math-block">
+      $$\bar{R} = \frac{1.00 + 0.40 + 0.60 + 0.00}{4} = 0.5000,\qquad \sigma_R = \sqrt{\frac{0.25 + 0.01 + 0.01 + 0.25}{4}} = \sqrt{0.1300} \approx \mathbf{0.360555}$$
+      $$A_1 = \mathbf{+1.3868},\qquad A_2 = \mathbf{-0.2774},\qquad A_3 = \mathbf{+0.2774},\qquad A_4 = \mathbf{-1.3868}$$
+    </div>
+  </div>
+  <div class="rl-example-step">
+    <strong>步骤 3 · 符号感知软信用分配对比（为何必须区分 $A_i \gt 0$ 与 $A_i \lt 0$）：</strong>
+    <ul>
+      <li><strong>Rollout 3（失败却因分段奖励呈正优势 $A_3 = +0.2774 \gt 0$）</strong>：若不做符号感知调制，最后一步导致踩空的错误动作也会被 $+0.2774$ 正向强化！采用 $(1 - r_{i,p})A_i$ 后：
+        <br>前期正确决策（$r_{3,1}=0.10$）得 $\tilde{A}_{3,1} = 0.90 \times (+0.2774) = \mathbf{+0.2496}$（充分保留正向学习）；
+        <br>末期踏空决策（$r_{3,3}=0.90$）被压制至 $\tilde{A}_{3,3} = 0.10 \times (+0.2774) = \mathbf{+0.0277}$（衰减 90%，杜绝正强化踏空动作！）。</li>
+      <li><strong>Rollout 4（失败且呈负优势 $A_4 = -1.3868 \lt 0$）</strong>：采用 $r_{i,p}A_i$，致命决策（$r_{4,1}=0.95$）承受 $\tilde{A}_{4,1} = 0.95 \times (-1.3868) = \mathbf{-1.3174}$ 精准重罚。</li>
+    </ul>
+  </div>
+  <div class="rl-example-step">
+    <strong>步骤 4 · 地形 $2.5\,\mathrm{Hz}$ 重规划下的末步执行掩码 $M_{i,p,s,n}$ 验证：</strong>
+    System 1 每次吐出 $80$ 步（$1.6\,\mathrm{s}$）动作块，但地形模式每 $0.4\,\mathrm{s}$（即 $20$ 步）即重规划覆盖后 $60$ 步。在 Eq. (7) 中：中间去噪步 $s \lt S-1$ 保留全部 $\sum_{n=1}^{80} M = \mathbf{80}$ 步以保持扩散/流匹配轨迹时序连贯；到最后一步去噪 $s = S-1$ 时严格屏蔽未执行的 $n=21\dots 80$，仅在真实下发给 System 0 的 $\sum_{n=1}^{80} M = \mathbf{20}$ 步上求平均策略梯度，大幅降低信用噪声。
+  </div>
+  <p class="rl-example-takeaway"><strong>工程直觉总结：</strong>SuperSONIC 能以纯 RGB+灰度双目单一策略在野外未知楼梯拿下 97.2% 一次通过率、在仿真地面放置暴涨 +29.8 pp，靠的不是堆参数蛮力，而是 <strong>$1\,\mathrm{cm}$ 静态窄核 + 刚度匹配重分词 + 符号感知软信用 + 末步执行掩码</strong> 四重精准梯度工程的严密咬合。</p>
+</div>
+
         </section>
 
         <section class="article-section">
@@ -332,7 +464,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

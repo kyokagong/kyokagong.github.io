@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -218,17 +217,137 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p>BFM-Zero 的数学核心是对任意潜策略 $\pi_z$ 的折扣后继状态访问测度 $M_z^\pi$ 做低秩双线性分解：</p>
-          <div class="math-block">
-            $$M_z^{\pi}(ds'\mid s,a) \approx F(s,a,z)^\top B(s')\,\rho(ds')$$
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+              <h3>双层奖励体系：无任务预训练内禀/安全信号 + 零样本推理潜空间投影</h3>
+            </div>
+            <p>BFM-Zero（<code>arXiv:2511.04131</code>）属于<strong>无监督强化学习行为基础模型（FB-CPR）</strong>，在预训练期<strong>完全不使用任何下游任务奖励标签</strong>，而在测试推理期只需将用户临时定义的标量奖励、目标姿态或参考轨迹投影到 256 维超球面潜空间 $\mathbb{S}_{16}^{255}$（半径 $r = \sqrt{d} = 16$），即可零样本驱动冻结的 31.9M Actor。</p>
+            <p><strong>（1）无监督预训练期的两类正则奖励信号（无任务标签，仅用于约束自然度与物理安全）</strong></p>
+            <div class="math-block">
+              $$r_D(s_t, a_t, z) = \log D(\tau_t, z) - \log\!\big(1 - D(\tau_t, z)\big), \qquad r_{\mathrm{aux}}(s_t, a_t) = \sum_{k=1}^{N_{\mathrm{aux}}} w_k\, r_k(s_t, a_t)$$
+            </div>
+            <ul>
+              <li><strong>条件风格判别奖励 $r_D$（CPR 分布级人类先验）</strong>：判别器 $D$ 基于 Jensen-Shannon 散度的变分下界区分 LAFAN1 约 40 类真实人体动作 $\mathcal{M}$ 与策略在意图 $z$ 下生成的在线转移 $\mathcal{D}_{\mathrm{online}}$。其对数几率输出 $r_D$ 不强制逐帧复制单条轨迹，而是把整个行为潜流形柔性拉向自然人类动力学分布。</li>
+              <li><strong>安全与物理可行性辅助惩罚 $r_{\mathrm{aux}}$</strong>：汇聚 $N_{\mathrm{aux}}$ 项面向真机硬件保护的标量惩罚（覆盖动作变化率 <code>action_rate</code>、关节位置/力矩越界 <code>limits_dof_pos</code>、足底姿态与踝滚转 <code>penalty_feet_ori</code> / <code>penalty_ankle_roll</code>、足滑 <code>feet_slip</code> 及跌倒/碰撞风险），由特权安全评论家 $Q_R$ 单独建模长期折扣回报，防止无监督探索演变为危险的机械高频抽搐。</li>
+            </ul>
+            <p><strong>（2）零样本推理期的三大任务提示接口（Zero-Shot Prompting，免微调）</strong></p>
+            <p>基于已学得的折扣后继状态访问测度低秩分解 $M^{\pi_z}(ds' \mid s, a) \approx F(o_{t,H}, s_t, a_t, z)^\top B(o', s')\,\rho(ds')$，当后向嵌入经正交正则化满足 $\Sigma_B = \mathbb{E}_{s\sim\rho}[B(s)B(s)^\top] \approx I_d$ 时，诱导状态特征 $\phi(s) = \Sigma_B^{-1}B(s) \approx B(s)$，于是任意可线性表示的下游奖励 $r(s)$ 均有闭式潜向量投影，动作价值解析简化为 $Q_F = F^\top z$：</p>
+            <div class="math-block">
+              $$z_R = \mathcal{P}\!\left(\mathbb{E}_{s\sim\rho}\big[B(s)\,r(s)\big]\right) \approx \mathcal{P}\!\left(\frac{1}{N}\sum_{i=1}^{N} r(s_i)\,B(s_i)\right), \qquad z_g = \mathcal{P}\!\big(B(s_g)\big), \qquad z_t = \mathcal{P}\!\left(\sum_{t'=t}^{t+H_{\mathrm{ref}}} B(s_{t'})\right)$$
+            </div>
+            <p>其中超球面投影算子 $\mathcal{P}(u) = \sqrt{d}\,\frac{u}{\|u\|_2}$（$d=256,\; \sqrt{d}=16$）。对于高精度目标到达与轨迹跟踪，官方代码库（<code>LeCAR-Lab/BFM-Zero</code>）还在潜空间叠加少样本在线搜索——以 <strong>CEM</strong> 优化单目标 $z$，或以 <strong>DIAL-MPC</strong> 滚动最小化有限时域潜序列代价 $\min_{z_{t:t+H_{\mathrm{mpc}}}}\sum_k c(\hat{s}_{t+k}, s_{t+k}^{\mathrm{ref}})$。</p>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+                <tbody>
+                  <tr><td>$d,\; \sqrt{d}$</td><td>行为潜空间维度与超球面半径</td><td><strong>$d = 256$</strong>，半径 <strong>$\sqrt{d} = 16$</strong>（论文 Table 1 核验）</td><td>固定模长消除尺度退化，使不同任务仅由球面方向编码</td></tr>
+                  <tr><td>$M^{\pi_z}(ds'\mid s,a)$</td><td>策略 $\pi_z$ 的折扣未来状态访问测度</td><td>$\gamma = \mathbf{0.98}$（论文 Table 1 核验）</td><td>以“未来能去哪里”而非单帧外观定义通用控制表征</td></tr>
+                  <tr><td>$r_D(s_t, a_t, z)$</td><td>条件风格判别器输出的对数几率先验奖励</td><td>来自 LAFAN1 ~40 类动作分布匹配</td><td>把无监督探索限制在类人自然动作流形内，消除怪异机械步态</td></tr>
+                  <tr><td>$r_{\mathrm{aux}} = \sum_{k=1}^{N_{\mathrm{aux}}} w_k r_k$</td><td>物理安全与硬件保护辅助惩罚总和</td><td>含 <code>action_rate</code> / <code>feet_slip</code> / <code>limits_dof_pos</code> 等（逐项标量见仓库配置，论文未全列）</td><td>压低电机过载、脚滑与跌倒风险，保障真机 Unitree G1 安全迁移</td></tr>
+                  <tr><td>$z_R,\; z_g,\; z_t$</td><td>分别由标量奖励、目标姿态、参考轨迹投影出的潜指令</td><td>$z \in \mathbb{S}_{16}^{255}$，零样本闭式计算</td><td>实现单一冻结 31.9M 策略在三大下游控制接口间的零切换成本复用</td></tr>
+                  <tr><td>$s_i \sim \rho$（样本数 $N$）</td><td>用于蒙特卡洛估计 $\mathbb{E}[B(s)r(s)]$ 的回放池/先验状态集</td><td>采样自离线动捕或 5M Replay Buffer</td><td>$r(s_i)$ 若带常数偏置或极端离群值会偏转 $z_R$ 方向，工程上需去均值与裁剪</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
-          <p>一旦 $F, B$ 收敛，任意满足 $r_z(s) = \phi(s)^\top z$ 的线性可表示奖励即可零样本投影为最优潜任务向量，从而统一三类下游推理接口：</p>
-          <div class="math-block">
-            $$z_r = \frac{1}{N}\sum_{i=1}^{N} r(s_i)B(s_i) \quad(\text{奖励提示}), \qquad z_g = B(s_g) \quad(\text{目标姿态}), \qquad z_t = \sum_{t'=t}^{t+H} B(s_{t'}) \quad(\text{轨迹窗})$$
+
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+              <h3>FB-CPR 五网络离策略协同损失（440.5M 训练系统 $\to$ 31.9M 纯本体 Actor）</h3>
+            </div>
+            <p>BFM-Zero 在 IsaacGym（1,024 并行环境、5M Buffer、Batch 1,024、UTD = 16、约 1.92 亿环境步）上交替优化前向表征 $F$、后向表征 $B$、风格判别器 $D$、双特权评论家 $(Q_D, Q_R)$ 以及纯本体条件策略 $\pi$。核验自 <code>arXiv:2511.04131</code> 原文与 Table 1，完整损失函数体系如下：</p>
+            <p><strong>（1）前向–后向后继测度 Bellman 损失 $\mathcal{L}_{\mathrm{FB}}(F, B)$ 与正交正则 $\mathcal{L}_{\mathrm{ortho}}(B)$</strong></p>
+            <div class="math-block">
+              $$\mathcal{L}_{\mathrm{FB}}(F, B) = \mathbb{E}_{\substack{(o_{t,H}, s_t, a_t, o_{t+1,H}, s_{t+1})\sim\mathcal{D} \\ (o_+, s_+)\sim\mathcal{D},\; z\sim\nu}}\!\left[\Big(F(o_{t,H}, s_t, a_t, z)^\top B(o_+, s_+) - \gamma\,\bar{F}(o_{t+1,H}, s_{t+1}, a_{t+1}, z)^\top \bar{B}(o_+, s_+)\Big)^2\right] - 2\,\mathbb{E}\!\left[F(o_{t,H}, s_t, a_t, z)^\top B(o_{t+1}, s_{t+1})\right]$$
+            </div>
+            <div class="math-block">
+              $$\mathcal{L}_{\mathrm{ortho}}(B) = \mathbb{E}_{s, s'\sim\mathcal{D}}\!\left[\big(B(s)^\top B(s')\big)^2\right] - 2\,\mathbb{E}_{s\sim\mathcal{D}}\!\left[\|B(s)\|_2^2\right], \qquad \mathcal{L}_{\mathrm{FB\text{-}total}}(F, B) = \mathcal{L}_{\mathrm{FB}}(F, B) + \lambda_{\mathrm{ortho}}\,\mathcal{L}_{\mathrm{ortho}}(B)$$
+            </div>
+            <p>其中 $a_{t+1} = \pi(o_{t+1,H}, z) + \varepsilon$，$\bar{F}, \bar{B}$ 为 Polyak EMA 目标网络（$\tau = 0.005$，即 $\bar{\theta}\leftarrow 0.995\bar{\theta}+0.005\theta$）。展开可知 $\mathcal{L}_{\mathrm{ortho}}(B) = \|\Sigma_B - I_d\|_F^2 - d$，Table 1 将其系数设为极高的 <strong>$\lambda_{\mathrm{ortho}} = 100$</strong>，强迫后向嵌入协方差矩阵 $\Sigma_B = \mathbb{E}[B(s)B(s)^\top]$ 严格逼近单位阵 $I_d$，从根源消灭 256 维潜空间的维度坍缩并保障 $\phi(s)\approx B(s)$ 无偏成立。</p>
+            <p><strong>（2）条件风格判别器损失 $\mathcal{L}_D$（含 WGAN/JSD 梯度惩罚 $\lambda_{\mathrm{GP}} = 10$）</strong></p>
+            <div class="math-block">
+              $$\mathcal{L}_D = -\mathbb{E}_{(\tau, z)\sim\mathcal{M}}\!\big[\log D(\tau, z)\big] - \mathbb{E}_{(\tau, z)\sim\mathcal{D}_{\mathrm{online}}}\!\big[\log\!\big(1 - D(\tau, z)\big)\big] + \lambda_{\mathrm{GP}}\,\mathbb{E}_{\hat{\tau}}\!\left[\big(\|\nabla_{\hat{\tau}} D(\hat{\tau}, z)\|_2 - 1\big)^2\right]$$
+            </div>
+            <p><strong>（3）历史特权风格评论家 $\mathcal{L}(Q_D)$ 与安全辅助评论家 $\mathcal{L}(Q_R)$（463D 特权状态，仅训练期）</strong></p>
+            <div class="math-block">
+              $$\mathcal{L}(Q_D) = \mathbb{E}\!\left[\Big(Q_D(o_{t,H}, s_t, a_t, z) - r_D(s_t, a_t, z) - \gamma\,\bar{Q}_D(o_{t+1,H}, s_{t+1}, a_{t+1}, z)\Big)^2\right]$$
+            </div>
+            <div class="math-block">
+              $$\mathcal{L}(Q_R) = \mathbb{E}\!\left[\Big(Q_R(o_{t,H}, s_t, a_t, z) - \sum_{k=1}^{N_{\mathrm{aux}}} w_k r_k(s_t, a_t) - \gamma\,\bar{Q}_R(o_{t+1,H}, s_{t+1}, a_{t+1}, z)\Big)^2\right]$$
+            </div>
+            <p><strong>（4）纯本体条件策略 Actor 损失 $\mathcal{L}(\pi)$（仅吃 4 帧 64D 可部署观测 $o_{t,H}$）</strong></p>
+            <div class="math-block">
+              $$\mathcal{L}(\pi) = -\mathbb{E}_{(o_{t,H}, s_t)\sim\mathcal{D},\; z\sim\nu}\!\left[F(o_{t,H}, s_t, a_t, z)^\top z + \lambda_D\,Q_D(o_{t,H}, s_t, a_t, z) + \lambda_R\,Q_R(o_{t,H}, s_t, a_t, z)\right]_{a_t = \pi(o_{t,H}, z)}$$
+            </div>
+            <ul>
+              <li><strong>关键梯度流与 30 倍学习率不对称设计</strong>：更新 $\pi$ 时冻结 $F, Q_D, Q_R$ 参数，确定性策略梯度仅沿动作通道 $a_t = \pi(o_{t,H}, z)$ 反传——这使得训练期可以借助 463D 特权状态获得低方差价值曲面，而真机部署时只需单独导出 31.9M Actor 权重。此外，Table 1 刻意将 $\mathrm{lr}_B = \mathrm{lr}_D = 10^{-5}$ 设为 $\mathrm{lr}_F = \mathrm{lr}_\pi = \mathrm{lr}_{Q_D} = \mathrm{lr}_{Q_R} = 3\times 10^{-4}$ 的 <strong>1/30</strong>，让“任务坐标系 $B$”和“风格边界 $D$”缓慢演化，避免高速更新的 $F$ 与 $\pi$ 追逐剧烈漂移的靶点而发散。</li>
+            </ul>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+                <tbody>
+                  <tr><td>$\gamma$</td><td>后继测度与双评论家 TD 折扣因子</td><td><strong>0.98</strong>（论文 Table 1 核验）</td><td>在 50 Hz 控制下对应有效前瞻视野 $\frac{1}{1-\gamma}=50$ 步（1.0 s）</td></tr>
+                  <tr><td>$\lambda_{\mathrm{ortho}}$</td><td>后向嵌入正交正则系数（<code>ortho_coef</code>）</td><td><strong>100</strong>（论文 Table 1 核验）</td><td>高维 $d=256$ 下防潜空间坍缩与保障 $\Sigma_B \approx I_d$ 的关键稳定性支点</td></tr>
+                  <tr><td>$\lambda_{\mathrm{GP}}$</td><td>判别器插值点 $\hat{\tau}$ 梯度惩罚系数</td><td><strong>10.0</strong>（FB-CPR / 仓库标准配置）</td><td>施加 1-Lipschitz 平滑约束，防止判别器梯度饱和或模式崩溃</td></tr>
+                  <tr><td>$\mathrm{lr}_F, \mathrm{lr}_\pi, \mathrm{lr}_{Q_D}, \mathrm{lr}_{Q_R}$</td><td>前向网络、Actor 与双评论家学习率</td><td><strong>$3\times 10^{-4}$</strong>（论文 Table 1 核验）</td><td>高速跟踪当前策略诱导的后继测度与安全/风格价值</td></tr>
+                  <tr><td>$\mathrm{lr}_B,\; \mathrm{lr}_D$</td><td>后向表征网络与风格判别器学习率</td><td><strong>$10^{-5}$</strong>（论文 Table 1 核验）</td><td>比前向网络慢 $30\times$，维持潜任务坐标系与对抗边界的准静态稳定</td></tr>
+                  <tr><td>$\tau$（Polyak EMA）</td><td>目标网络 $\bar{F}, \bar{B}, \bar{Q}_D, \bar{Q}_R$ 软更新率</td><td><strong>0.005</strong>（保留率 0.995，核验自训练设定）</td><td>阻断离策略 UTD=16 高频自举引发的 TD 震荡</td></tr>
+                  <tr><td>$\lambda_D,\; \lambda_R$</td><td>Actor 目标中风格评论家与安全评论家权重</td><td>论文给出结构式，未在摘要公开最终定值（下节算例取示例值 $1.0 / 1.0$）</td><td>权衡“达成任意意图 $z$”与“保持类人自然度及电机物理安全”</td></tr>
+                  <tr><td>$o_{t,H},\; s_t$</td><td>Actor 4 帧本体历史 vs. Critic 仿真特权全状态</td><td>$4\times\sim 64\text{D}$ vs. <strong>~463D</strong></td><td>非对称设计兼顾训练期精准物理估计与部署期 100% 纯机载运行</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
-          <p>在官方代码实现中，目标到达与轨迹跟踪进一步结合了潜空间 <strong>CEM（交叉熵法）</strong> 与 <strong>DIAL-MPC 风格滚动采样优化</strong>，通过热启动与加噪候选搜索动态微调 $z$ 序列以提升执行精度。</p>
+
+          <div class="rl-example-box">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+              <h3>数值实例推演：零样本奖励投影的偏置敏感性、多 Critic 权衡与正交防坍缩</h3>
+            </div>
+            <p>在 256 维超球面的一个 <strong>4 维子空间切片（$d=4$，半径 $r = \sqrt{4} = 2.0$）</strong> 上做可手算核验的完整推演：展示零样本奖励提示为何对常数偏置敏感、双辅助 Critic 如何拦截危险高分动作，以及 $\lambda_{\mathrm{ortho}}=100$ 如何惩罚表示坍缩。</p>
+            <div class="rl-example-step">
+              <strong>Step 1 — 零样本奖励投影 $z_R$ 与“常数偏置旋转陷阱”</strong><br>
+              设从回放池采出 $N=4$ 个代表性机器人状态，其后向嵌入精确落在半径 $2.0$ 的球面上（$\|B(s_i)\|_2 = 2.0$）：
+              <ul>
+                <li>$s_1$（高速前走 $v_x=1.2\,\mathrm{m/s}$）：$B(s_1) = [1.8,\; 0.6,\; 0.6,\; 0.2]^\top$</li>
+                <li>$s_2$（中速前走 $v_x=0.7\,\mathrm{m/s}$）：$B(s_2) = [1.4,\; 1.0,\; 1.0,\; 0.2]^\top$</li>
+                <li>$s_3$（深蹲静止 $v_x=0.0\,\mathrm{m/s}$）：$B(s_3) = [0.2,\; 0.6,\; -1.8,\; 0.6]^\top$</li>
+                <li>$s_4$（后仰失衡 $v_x=-0.5\,\mathrm{m/s}$）：$B(s_4) = [-1.4,\; -1.0,\; -0.2,\; -1.0]^\top$</li>
+              </ul>
+              <strong>任务 A（前向奔跑奖励 $r_A(s)=\max(v_x,0) \implies [1.2, 0.7, 0.0, 0.0]$）</strong>：
+              <div class="math-block">
+                $$\bar{u}_A = \frac{1}{4}\big(1.2 B(s_1) + 0.7 B(s_2)\big) = [0.7850,\; 0.3550,\; 0.3550,\; 0.0950]^\top,\quad \|\bar{u}_A\|_2 = 0.9366$$
+              </div>
+              <div class="math-block">
+                $$z_{R,A} = 2.0\,\frac{\bar{u}_A}{\|\bar{u}_A\|_2} = [1.6762,\; 0.7580,\; 0.7580,\; 0.2029]^\top$$
+              </div>
+              <strong>对比任务 B（将同一奖励整体加常数偏置 $+2.0$：$r_B(s)=r_A(s)+2.0 \implies [3.2, 2.7, 2.0, 2.0]$）</strong>——在标准 MDP 中加常数不改变最优策略，但在 FB 投影下：
+              <div class="math-block">
+                $$\bar{u}_B = [1.7850,\; 0.9550,\; 0.1550,\; 0.0950]^\top,\quad \|\bar{u}_B\|_2 = 2.0326 \implies z_{R,B} = [1.7564,\; 0.9397,\; 0.1525,\; 0.0935]^\top$$
+              </div>
+              两者余弦相似度降至 $\cos(z_{R,A}, z_{R,B}) = \frac{z_{R,A}^\top z_{R,B}}{4.0} = 0.9477$，潜意图向量凭空偏转了 <strong>$18.60^\circ$</strong>！
+            </div>
+            <div class="rl-example-step">
+              <strong>Step 2 — 预训练 Actor 多 Critic 权衡（示例权重 $\lambda_D = 1.0,\; \lambda_R = 1.0$）</strong><br>
+              在意图 $z_{R,A}$ 下对比两个候选动作：<strong>$a_{\mathrm{human}}$（自然跨步）</strong>与<strong>$a_{\mathrm{exploit}}$（僵直高力矩跳跃，可达性略高但违规）</strong>：
+              <div class="math-block">
+                $$J_\pi(a_{\mathrm{human}}) = \underbrace{32.0}_{Q_F} + 1.0(\underbrace{+1.8}_{Q_D}) + 1.0(\underbrace{-0.5}_{Q_R}) = \mathbf{33.30}$$
+              </div>
+              <div class="math-block">
+                $$J_\pi(a_{\mathrm{exploit}}) = \underbrace{33.5}_{Q_F} + 1.0(\underbrace{-3.2}_{Q_D}) + 1.0(\underbrace{-8.0}_{Q_R}) = \mathbf{22.30} \quad (\text{落后 } 11.00)$$
+              </div>
+              尽管 $a_{\mathrm{exploit}}$ 的原始后继可达得分 $Q_F$ 更高（$+1.5$），风格评论家 $Q_D$ 与安全评论家 $Q_R$ 联手将其拉低 $11.00$ 分，稳妥选出自然安全的步态。
+            </div>
+            <div class="rl-example-step">
+              <strong>Step 3 — 正交正则 $\lambda_{\mathrm{ortho}}=100$（Table 1 核验值）惩罚潜空间坍缩</strong><br>
+              在 $d=4$ 下，若四个后向向量张成各向同性正交基（$\Sigma_B = I_4$），则 $\|\Sigma_B - I_4\|_F^2 = 4.0 - 2(4.0) + 4.0 = 0.0$；若全部坍缩到单一方向 $[2,0,0,0]^\top$（$\Sigma_B = \operatorname{diag}(4,0,0,0)$），则 $\|\Sigma_B - I_4\|_F^2 = 16.0 - 2(4.0) + 4.0 = 12.0$，乘以核验权重 $\lambda_{\mathrm{ortho}}=100$ 后瞬时触发高达 <strong>$1200.0$</strong> 的惩罚壁垒！
+            </div>
+            <p class="rl-example-takeaway"><strong>工程洞察：</strong>(1) 零样本调用 BFM-Zero 时，切忌给自定义奖励叠加无意义的常数存活奖励，必须先做均值中心化或合理截断，否则 $18.6^\circ$ 级的潜向量偏转会显著改变步态；(2) $\lambda_{\mathrm{ortho}}=100$ 与 1/30 慢速更新的 $B/D$ 是支撑 256 维超球面不坍缩、真机不发抖的三大基石。</p>
+          </div>
         
         </section>
 
@@ -331,7 +450,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

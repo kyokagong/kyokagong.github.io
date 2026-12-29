@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -232,14 +231,214 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p>作为仿真基础设施，Newton 不强行绑定特定 RL 奖励函数，而是向上层框架提供张量化的物理观测与批量域随机化接口：</p>
-          <ul>
-            <li><strong>系统辨识与轨迹优化目标</strong>：通过自动微分最小化仿真轨迹与真机实测轨迹的动力学残差 $J(\theta)$，或直接最小化有限时域控制代价 $J(u_{0:T-1})$。</li>
-            <li><strong>大规模 RL 域随机化原语</strong>：支持在 GPU 内存内批量随机化连杆质量与惯量、地面摩擦系数、PD 增益/电机强度、观测噪声、通信延迟、随机外力推扰与关节零位偏置。</li>
-          </ul>
-        
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+    <h3>物理层接触互补势能、增量势能与上层可微 SysID / RL 接口</h3>
+  </div>
+  <p><strong>Newton</strong> 是托管于 Linux Foundation 的 GPU 统一物理仿真基础设施，而非单一控制策略算法，因此其“代价/势能”分为<strong>引擎内生变分势能</strong>与<strong>上层学习/辨识外部目标</strong>两个层次：</p>
+  <p><strong>1. 多刚体接触互补系统（Signorini-Fichera 与库仑摩擦定律）</strong>：广义坐标 $\bm{q}$ 下的前向动力学与法向互补条件、切向摩擦锥共同定义了所有刚体求解器试图满足的物理基本方程：</p>
+  <div class="math-block">
+    $$\bm{M}(\bm{q})\ddot{\bm{q}} + \bm{C}(\bm{q},\dot{\bm{q}}) + \bm{g}(\bm{q}) = \bm{S}^\top\bm{\tau} + \bm{J}_c(\bm{q})^\top \bm{\lambda}_c, \qquad \phi(\bm{q}) \ge 0,\quad \lambda_n \ge 0,\quad \phi(\bm{q})\lambda_n = 0,\quad \|\bm{\lambda}_t\|_2 \le \mu \lambda_n$$
+  </div>
+  <p><strong>2. 柔体与刚柔耦合增量势能（VBD 隐式向后欧拉能量泛函）</strong>：面向布料、软体与刚柔交互的 <code>SolverVBD</code>（Vertex Block Descent）将单步隐式时间积分等价转化为无约束增量势能最小化问题，其中惯性势项将顶点拉向预测位置 $\tilde{\bm{x}}$，弹性势 $U_{\mathrm{elastic}}$ 与接触势 $U_{\mathrm{contact}}$ 施加形变恢复与防穿透排斥：</p>
+  <div class="math-block">
+    $$E_{\mathrm{IP}}(\bm{x}) = \frac{1}{2\Delta t^2}(\bm{x} - \tilde{\bm{x}})^\top \bm{M}(\bm{x} - \tilde{\bm{x}}) + U_{\mathrm{elastic}}(\bm{x}) + U_{\mathrm{contact}}(\bm{x}), \qquad \tilde{\bm{x}} = \bm{x}_t + \Delta t\,\bm{v}_t + \Delta t^2\bm{M}^{-1}\bm{f}_{\mathrm{ext}}$$
+  </div>
+  <p><strong>3. 上层系统辨识（SysID）与可微轨优目标（及零拷贝 RL 奖励供给）</strong>：当用于真机参数辨识（估计摩擦系数 $\mu$、PD 增益、质量或接触阻尼 $\bm{\theta}$）时，上层定义 $T$ 步轨迹残差代价；当用于大规模 RL（如 Isaac Lab 3.0 / MuJoCo Playground）时，Newton 直接以零拷贝 GPU 张量暴露 <code>State</code> 与 <code>Contacts</code>，由外部奖励函数批量计算：</p>
+  <div class="math-block">
+    $$J_{\mathrm{SysID}}(\bm{\theta}) = \frac{1}{T}\sum_{t=1}^{T}\!\left(w_q\|\bm{q}_t(\bm{\theta}) - \bm{q}_t^{\mathrm{real}}\|_2^2 + w_v\|\dot{\bm{q}}_t(\bm{\theta}) - \dot{\bm{q}}_t^{\mathrm{real}}\|_2^2\right) + \frac{\gamma_\theta}{2}\|\bm{\theta} - \bm{\theta}_0\|_2^2$$
+  </div>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$\bm{M}(\bm{q}),\;\bm{C}(\bm{q},\dot{\bm{q}}),\;\bm{g}(\bm{q})$</td>
+          <td>广义质量惯量阵、科氏/离心力项与重力广义力</td>
+          <td>由 URDF / MJCF / OpenUSD 资产自动构建于 <code>Model</code></td>
+          <td>决定系统自然动力学响应与接触有效惯量</td>
+        </tr>
+        <tr>
+          <td>$\bm{S},\;\bm{\tau},\;\bm{J}_c,\;\bm{\lambda}_c$</td>
+          <td>驱动选择阵、执行器力矩、接触雅可比与接触力（法向 $\lambda_n$ + 切向 $\bm{\lambda}_t$）</td>
+          <td><code>Control</code> 写入 $\bm{\tau}$，碰撞管线输出接触点构造 $\bm{J}_c$</td>
+          <td>连接执行器控制量与地面反作用力，决定机器人推进与平衡</td>
+        </tr>
+        <tr>
+          <td>$\phi(\bm{q}),\;\mu$</td>
+          <td>接触有符号间隙距离（$\phi &lt; 0$ 表示穿透）与库仑摩擦系数</td>
+          <td>由 Broad/Narrow Phase 碰撞几何与材质属性给出</td>
+          <td>互补条件 $\phi\lambda_n=0$ 刻画“非接触则无推力、受推力则零穿透”</td>
+        </tr>
+        <tr>
+          <td>$E_{\mathrm{IP}}(\bm{x}),\;\tilde{\bm{x}},\;\Delta t$</td>
+          <td>VBD 隐式增量势能、惯性预测位置与物理仿真步长</td>
+          <td>人形典型物理子步 $\Delta t \in [1, 2]\,\mathrm{ms}$（500–1000 Hz）</td>
+          <td>隐式能量最小化赋予大刚度柔体无条件数值稳定性</td>
+        </tr>
+        <tr>
+          <td>$U_{\mathrm{elastic}},\;U_{\mathrm{contact}},\;\bm{f}_{\mathrm{ext}}$</td>
+          <td>弹性应变能、接触排斥势能与重力等外力向量</td>
+          <td>依具体软体本构模型（如 Neo-Hookean / StVK）配置</td>
+          <td>支持刚体人形与布料、线缆、柔性物体在同一 GPU 场景双向耦合</td>
+        </tr>
+        <tr>
+          <td>$\bm{\theta},\;\bm{\theta}_0,\;\gamma_\theta$</td>
+          <td>待辨识物理参数向量、先验初值与 Tikhonov 正则强度</td>
+          <td>用户自定义（Newton 引擎无单一固定值，算例取示例值）</td>
+          <td>正则项 $\gamma_\theta$ 防止轨迹信息不足时物理参数过拟合至非物理解</td>
+        </tr>
+        <tr>
+          <td>$\bm{q}_t^{\mathrm{real}},\;\dot{\bm{q}}_t^{\mathrm{real}},\;w_q,w_v,T$</td>
+          <td>真机实测轨迹、位置/速度残差权重与辨识展开步数</td>
+          <td>由真机高频日志采得；展开步数 $T$ 须防止梯度爆炸/消失</td>
+          <td>速度残差 $w_v$ 对辨识阻尼与动摩擦系数尤为敏感</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+    <h3>多求解器接触优化目标与 Warp <code>wp.Tape</code> 伴随自动微分</h3>
+  </div>
+  <p>Newton 最大的架构优势在于同一 <code>Model / State</code> 下封装了多种数学原理截然不同的求解器，并共用 NVIDIA Warp 内核自动微分基础设施：</p>
+  <p><strong>1. MuJoCo Warp（原始-对偶凸接触优化，Todorov 2014）</strong>：为避免刚性 LCP 求解的 NP-hard 组合爆炸，MuJoCo 将 Gauss 最小约束原理与柔顺接触模型结合，在广义加速度空间 $\dot{\bm{v}}$（<code>qacc</code>）建立严格凸<strong>原始问题（Primal）</strong>，并在接触力空间 $\bm{f} \in \mathcal{K}$ 建立等价<strong>对偶凸二次规划（Dual）</strong>：</p>
+  <div class="math-block">
+    $$\dot{\bm{v}}^* = \arg\min_{\dot{\bm{v}}}\!\left[\frac{1}{2}(\dot{\bm{v}} - \bm{a}_0)^\top \bm{M}(\dot{\bm{v}} - \bm{a}_0) + s\!\big(\bm{J}\dot{\bm{v}} - \bm{a}_{\mathrm{ref}}\big)\right], \qquad \bm{a}_0 = \bm{M}^{-1}\big(\bm{\tau}_{\mathrm{app}} - \bm{c}(\bm{q},\bm{v})\big)$$
+  </div>
+  <div class="math-block">
+    $$\bm{f}^* = \arg\min_{\bm{f}\in\mathcal{K}}\!\left[\frac{1}{2}\bm{f}^\top(\bm{A} + \bm{R})\bm{f} + \bm{f}^\top(\bm{J}\bm{a}_0 - \bm{a}_{\mathrm{ref}})\right], \qquad \dot{\bm{v}}^* = \bm{a}_0 + \bm{M}^{-1}\bm{J}^\top\bm{f}^*$$
+  </div>
+  <p>其中 $\bm{A} = \bm{J}\bm{M}^{-1}\bm{J}^\top$ 为约束空间 Delassus 矩阵；<code>solimp</code> 阻抗函数 $d_i(r_i)\in(0,1)$ 决定对角柔顺正则阵 $R_{ii} = \frac{1 - d_i}{d_i}A_{ii}$；<code>solref</code> 参数 $(t_c,\zeta)$ 构造弹簧-阻尼参考加速度 $a_{\mathrm{ref},i} = -b_i v_{c,i} - k_i r_i$。Newton / CG 求解器直接求解原始问题，PGS 求解器求解对偶问题，且二者满足严格强对偶性与解析可逆性。</p>
+  <p><strong>2. Kamino（最大坐标闭链刚体 Proximal-ADMM 求解器）</strong>：面向含运动学闭环连杆（如平行四连杆踝关节）与硬摩擦冲击的机构，Kamino 在速度层以 Delassus 矩阵 $\bm{D} = \bm{J}\bm{M}^{-1}\bm{J}^\top$ 与自由约束速度 $\bm{v}_{\mathrm{free}}$ 构造锥约束二次优化，并通过 <strong>P-ADMM</strong> 在数千并行环境中交替进行线性求解与二阶摩擦锥投影 $\Pi_{\mathcal{K}_\mu}$：</p>
+  <div class="math-block">
+    $$\min_{\bm{\lambda}\in\mathcal{K}_\mu}\;\frac{1}{2}\bm{\lambda}^\top \bm{D}\bm{\lambda} + \bm{\lambda}^\top \bm{v}_{\mathrm{free}} \;\;\Longrightarrow\;\; \begin{cases} \bm{\lambda}^{k+1} = (\bm{D} + \rho_{\mathrm{p}}\bm{I})^{-1}\big(-\bm{v}_{\mathrm{free}} + \rho_{\mathrm{p}}\bm{z}^k - \bm{y}^k\big) \\[4pt] \bm{z}^{k+1} = \Pi_{\mathcal{K}_\mu}\!\big(\bm{\lambda}^{k+1} + \rho_{\mathrm{p}}^{-1}\bm{y}^k\big),\qquad \bm{y}^{k+1} = \bm{y}^k + \rho_{\mathrm{p}}(\bm{\lambda}^{k+1} - \bm{z}^{k+1}) \end{cases}$$
+  </div>
+  <p><strong>3. XPBD（扩展位置动力学）与 Featherstone / VBD</strong>：<code>SolverXPBD</code> 在位置层逐约束高斯-赛德尔投影，用物理合规度 $\alpha_j$ 消除传统 PBD 刚度随步长漂移的缺陷；<code>SolverFeatherstone</code> 以 $O(n)$ 递归铰接体算法（ABA）精确求树形多刚体动力学；<code>SolverVBD</code> 通过图着色并行执行逐顶点 $3\times 3$ 块牛顿更新 $\Delta\bm{x}_i = -(\nabla^2_{\bm{x}_i} E_{\mathrm{IP}})^{-1}\nabla_{\bm{x}_i} E_{\mathrm{IP}}$：</p>
+  <div class="math-block">
+    $$\Delta\lambda_j = \frac{-C_j(\bm{q}) - \tilde{\alpha}_j \lambda_j}{\nabla_{\bm{q}} C_j\,\bm{M}^{-1}\nabla_{\bm{q}} C_j^\top + \tilde{\alpha}_j}, \qquad \tilde{\alpha}_j = \frac{\alpha_j}{\Delta t^2}, \qquad \Delta\bm{q} = \bm{M}^{-1}\nabla_{\bm{q}} C_j^\top \Delta\lambda_j$$
+  </div>
+  <p><strong>4. NVIDIA Warp <code>wp.Tape</code> 反向伴随可微梯度（Adjoint BPTT）</strong>：将物理单步推进记为 $\bm{x}_{t+1} = \bm{f}_\theta(\bm{x}_t, \bm{u}_t)$，标量任务损失为 $J = \sum_{t=0}^{T-1}\ell_t(\bm{x}_t,\bm{u}_t) + \ell_T(\bm{x}_T)$。在 <code>with wp.Tape() as tape:</code> 上下文中录制前向计算图后，调用 <code>tape.backward(loss)</code> 沿离散伴随方程反向累积精确一阶解析梯度：</p>
+  <div class="math-block">
+    $$\bm{\lambda}_T = \left(\frac{\partial \ell_T}{\partial \bm{x}_T}\right)^\top, \qquad \bm{\lambda}_t = \left(\frac{\partial \ell_t}{\partial \bm{x}_t}\right)^\top + \left(\frac{\partial \bm{f}_\theta}{\partial \bm{x}_t}\right)^\top \bm{\lambda}_{t+1}$$
+  </div>
+  <div class="math-block">
+    $$\frac{\mathrm{d}J}{\mathrm{d}\bm{u}_t} = \left(\frac{\partial \ell_t}{\partial \bm{u}_t}\right)^\top + \left(\frac{\partial \bm{f}_\theta}{\partial \bm{u}_t}\right)^\top \bm{\lambda}_{t+1}, \qquad \frac{\mathrm{d}J}{\mathrm{d}\bm{\theta}} = \sum_{t=0}^{T-1}\left(\frac{\partial \bm{f}_\theta}{\partial \bm{\theta}}\right)^\top \bm{\lambda}_{t+1}$$
+  </div>
+  <p><strong>非光滑接触梯度警示</strong>：接触建立/分离与静-动摩擦切换（Stick-Slip）本质上是分段非光滑事件，可能导致 $\partial \bm{f}_\theta/\partial \bm{x}_t$ 出现局部尖峰或零梯度停滞；工程中调用可微路径优化前必须做中心有限差分校验，必要时开启柔顺接触平滑或截断梯度范数。</p>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$\dot{\bm{v}},\;\bm{a}_0,\;\bm{\tau}_{\mathrm{app}},\;\bm{c}(\bm{q},\bm{v})$</td>
+          <td>广义加速度（<code>qacc</code>）、无约束加速度、施加力矩与偏置力</td>
+          <td>MuJoCo / MJWarp 前向动力学核心张量</td>
+          <td>$\bm{a}_0$ 是无任何接触和限位时的“自然加速度基准”</td>
+        </tr>
+        <tr>
+          <td>$\bm{f}^*,\;\bm{J},\;\bm{A}=\bm{J}\bm{M}^{-1}\bm{J}^\top,\;\bm{R},\;s(\cdot)$</td>
+          <td>对偶最优接触力、约束雅可比、Delassus 矩阵、对角柔顺正则阵与原始约束罚函数</td>
+          <td>$R_{ii}=\frac{1-d_i}{d_i}A_{ii}$；<code>solimp</code> 典型 $d\in[0.9,0.95]$</td>
+          <td>$d\to 1$ 对应 $R\to 0$ 刚性接触；适当调小 $d$ 可平滑撞击尖峰与梯度</td>
+        </tr>
+        <tr>
+          <td>$\bm{a}_{\mathrm{ref}},\;k_i,\;b_i,\;r_i,\;v_{c,i}$</td>
+          <td>约束参考加速度、等效刚度/阻尼系数、穿透量与接触速度</td>
+          <td>由 <code>solref</code> $(t_c,\zeta)$ 导出（默认 $t_c=0.02\,\mathrm{s},\zeta=1.0$）</td>
+          <td>临界阻尼 $\zeta=1$ 消除落地反弹震荡，过小 $t_c$ 在大步长下会发散</td>
+        </tr>
+        <tr>
+          <td>$\mathcal{K},\;\mathcal{K}_\mu,\;\Pi_{\mathcal{K}_\mu}$</td>
+          <td>棱锥/椭圆摩擦锥可行集及向摩擦锥的欧氏正交投影算子</td>
+          <td>MuJoCo 支持棱锥/椭圆锥；Kamino P-ADMM 采用精确二阶摩擦锥</td>
+          <td>椭圆/二阶锥消除棱锥各向异性打滑偏差，对双足旋转步态更真实</td>
+        </tr>
+        <tr>
+          <td>$\bm{D},\;\bm{v}_{\mathrm{free}},\;\bm{\lambda},\;\bm{z},\;\bm{y},\;\rho_{\mathrm{p}}$</td>
+          <td>Kamino 最大坐标 Delassus 阵、自由速度、冲量/辅助/对偶变量与近端罚参数</td>
+          <td><code>SolverKamino</code> 内置 P-ADMM 迭代参数（支持自调 $\rho_{\mathrm{p}}$）</td>
+          <td>$\bm{D}+\rho_{\mathrm{p}}\bm{I}$ 恒严格正定，可高效处理奇异与过约束闭链机构</td>
+        </tr>
+        <tr>
+          <td>$C_j(\bm{q}),\;\alpha_j,\;\tilde{\alpha}_j,\;\Delta\lambda_j$</td>
+          <td>XPBD 第 $j$ 个位置约束残差、物理柔度（刚度倒数）、步长缩放柔度与乘子增量</td>
+          <td>$\tilde{\alpha}_j = \alpha_j/\Delta t^2$（$\alpha_j=0$ 为绝对刚性约束）</td>
+          <td>引入 $\tilde{\alpha}_j$ 使约束刚度物理量纲独立于步长 $\Delta t$ 和子步数</td>
+        </tr>
+        <tr>
+          <td>$\bm{f}_\theta(\bm{x}_t,\bm{u}_t),\;\bm{\lambda}_t,\;\ell_t$</td>
+          <td>参数化单步物理转移算子、伴随向量（协态）与单步任务代价</td>
+          <td>由 NVIDIA Warp <code>wp.Tape</code> 在 GPU 显存自动录制反向核函数</td>
+          <td>反向模式 AD 计算 $\mathrm{d}J/\mathrm{d}\bm{\theta}$ 的开销与参数维数无关，仅正比于步数 $T$</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-example-box">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+    <h3>数值实例推演：2 kg 刚体下落接触（MuJoCo 对偶 vs XPBD）与 <code>wp.Tape</code> 摩擦系数可微辨识</h3>
+  </div>
+  <p><strong>物理场景设定</strong>：一个质量 $m = 2.0\,\mathrm{kg}$ 的刚体箱块在平地仿真中运动（重力加速度 $g = 9.81\,\mathrm{m/s^2}$）。前半段在物理步长 $\Delta t = 0.002\,\mathrm{s}$（500 Hz）下考察其撞地瞬间（穿透 $r = z = -0.005\,\mathrm{m}$、下落法向速度 $v_z = -1.50\,\mathrm{m/s}$）的 MuJoCo Warp 对偶求解与 XPBD 位置修正；后半段以 50 Hz 滑动展开 $T = 10$ 步（$\Delta t_s = 0.02\,\mathrm{s}$，共 $0.20\,\mathrm{s}$），演示 <code>wp.Tape</code> 对未知摩擦系数 $\mu$ 的伴随梯度 SysID 反传（以下仿真超参为教学算例示例值）。</p>
+
+  <div class="rl-example-step">
+    <strong>步骤 1｜MuJoCo Warp 接触对偶 QP 求解与原始-对偶强对偶校验</strong><br>
+    1D 法向接触雅可比 $J = 1$，Delassus 标量 $A = J M^{-1} J^\top = 1/2.0 = 0.5000\,\mathrm{kg^{-1}}$，无约束加速度 $a_0 = -9.81\,\mathrm{m/s^2}$。取 <code>solimp</code> 阻抗 $d = 0.90$、临界阻尼 <code>solref</code> 参数 $(t_c = 0.02\,\mathrm{s},\zeta = 1.0)$（即 $k = 1/t_c^2 = 2500\,\mathrm{s^{-2}},\; b = 2\zeta/t_c = 100\,\mathrm{s^{-1}}$）：
+    <ul>
+      <li>柔顺正则项与参考加速度：$R = \frac{1-0.90}{0.90}\times 0.5000 = 0.05556\,\mathrm{kg^{-1}}$，故 $A + R = 0.55556\,\mathrm{kg^{-1}}$；
+        $a_{\mathrm{ref}} = -b v_z - k r = -100(-1.50) - 2500(-0.005) = 150.0 + 12.5 = 162.50\,\mathrm{m/s^2}$。</li>
+      <li>对偶最优接触力：$f^* = \frac{a_{\mathrm{ref}} - a_0}{A + R} = \frac{162.50 - (-9.81)}{5/9} = 172.31 \times 1.8 = \mathbf{310.158\,\mathrm{N}} &gt; 0$（位于法向锥内）。</li>
+      <li>回代最优加速度：$\ddot{z}^* = a_0 + f^*/m = -9.81 + 155.079 = \mathbf{145.269\,\mathrm{m/s^2}}$（精确满足阻抗混合律 $(1-d)a_0 + d\,a_{\mathrm{ref}} = -0.981 + 146.250 = 145.269$）。</li>
+      <li>强对偶核验：对偶目标值 $D^* = \frac{1}{2}(A+R)(f^*)^2 + f^*(a_0 - a_{\mathrm{ref}}) = \mathbf{-26721.662}$，原始目标值 $P^* = \frac{1}{2}m(\ddot{z}^*-a_0)^2 + \frac{1}{2R}(\ddot{z}^*-a_{\mathrm{ref}})^2 = \mathbf{+26721.662}$，精确满足 $P^* + D^* = 0$。</li>
+    </ul>
+  </div>
+
+  <div class="rl-example-step">
+    <strong>步骤 2｜同穿透状态下的 XPBD 单次迭代位置修正对比</strong><br>
+    对相同穿透约束 $C(z) = z = -0.005\,\mathrm{m}$，取合规度 $\alpha = 10^{-7}\,\mathrm{m/N}$（对应有效刚度 $10^7\,\mathrm{N/m}$）、初值 $\lambda = 0$：
+    <ul>
+      <li>步长缩放柔度：$\tilde{\alpha} = \alpha/\Delta t^2 = 10^{-7}/(0.002)^2 = 0.0250\,\mathrm{kg^{-1}}$；</li>
+      <li>乘子增量与位移修正：$\Delta\lambda = \frac{-(-0.005)}{0.5000 + 0.0250} = 0.009524\,\mathrm{N\cdot s^2}$，$\Delta z = m^{-1}\Delta\lambda = \mathbf{0.004762\,\mathrm{m}}$，单次迭代即消除 <strong>95.24%</strong> 的几何穿透。</li>
+    </ul>
+  </div>
+
+  <div class="rl-example-step">
+    <strong>步骤 3｜基于 <code>wp.Tape</code> 的可微滑动摩擦 SysID 与黏滞零梯度对比</strong><br>
+    箱块以水平初速 $v_0 = 2.00\,\mathrm{m/s}$ 滑行 $T = 10$ 步（$\Delta t_s = 0.02\,\mathrm{s}$），半隐式欧拉步进为 $v_{t+1} = \max(0, v_t - \mu g \Delta t_s),\; x_{t+1} = x_t + v_{t+1}\Delta t_s$。真实摩擦 $\mu_{\mathrm{true}} = 0.40$ 产生实测终点 $x_{10}^{\mathrm{real}} = 0.313672\,\mathrm{m}$（末速 $1.2152\,\mathrm{m/s} &gt; 0$，全程处于滑动模态）；初猜 $\mu_0 = 0.25$ 产生仿真终点 $x_{10}(\mu_0) = 0.346045\,\mathrm{m}$（末速 $1.5095\,\mathrm{m/s}$）。
+    <ul>
+      <li>SysID 终端损失：$J(\mu_0) = \frac{1}{2}\big(x_{10}(\mu_0) - x_{10}^{\mathrm{real}}\big)^2 = \frac{1}{2}(0.032373)^2 = \mathbf{5.2401\times 10^{-4}}\,\mathrm{m^2}$。</li>
+      <li><code>wp.Tape</code> 伴随反向传播：全程滑动区间内解析灵敏度 $\frac{\partial x_{10}}{\partial \mu} = -g\Delta t_s^2\frac{T(T+1)}{2} = -9.81\times 0.0004\times 55 = \mathbf{-0.215820}\,\mathrm{m}$，故伴随梯度 $\frac{\mathrm{d}J}{\mathrm{d}\mu} = (0.032373)\times(-0.215820) = \mathbf{-0.00698674}$（与中心有限差分在 8 位有效数字上完全一致）。</li>
+      <li>一步梯度下降（学习率 $\eta = 20$）：$\mu_1 = 0.25 - 20\times(-0.00698674) = \mathbf{0.3897}$，单步即向真值 $0.40$ 逼近 <strong>93.2%</strong>。</li>
+      <li><strong>反例对比（黏滞/停转非光滑区）</strong>：若初速降至 $v_0 = 0.03\,\mathrm{m/s}$，在第 1 步 $\mu_0 g\Delta t_s = 0.04905 &gt; 0.03$ 即被 <code>max(0, ·)</code> 截断刹停，$x_{10}(\mu) \equiv 0$，伴随梯度严格退化为 $\frac{\mathrm{d}J}{\mathrm{d}\mu} = \mathbf{0}$，无法辨识任何摩擦信息。</li>
+    </ul>
+  </div>
+
+  <p class="rl-example-takeaway"><strong>工程启示</strong>：MuJoCo Warp 用阻抗 $d$ 换取严格凸强对偶与光滑接触力，XPBD 用合规度 $\tilde{\alpha}$ 在位置层高速消穿透，而 <code>wp.Tape</code> 可在持续滑动模态下仅用数步一阶梯度完成精准 SysID——但一旦进入静摩擦黏滞停转区，接触梯度会瞬间归零，因此在可微物理优化中必须设计能充分激励滑动的测试轨迹并做有限差分审计。</p>
+</div>
+
         </section>
 
         <section class="article-section">
@@ -334,7 +533,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

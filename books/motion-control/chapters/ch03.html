@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -219,24 +218,223 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p>阶段一最令人惊艳的贡献在于<strong>全动作库通用的极简奖励结构</strong>——仅由 4 个刚体高斯核跟踪项与 3 个通用正则项构成：</p>
-          <div class="math-block">
-            $$r(\bar{e}_s, \sigma_s) = \exp\!\left(-\frac{\bar{e}_s}{\sigma_s^2}\right), \qquad r = \sum_{s\in\{p,R,v,\omega\}} r(\bar{e}_s, \sigma_s) - 10\,r_{\mathrm{limit}} - 0.1\,r_{\mathrm{smooth}} - 0.1\,r_{\mathrm{contact}}$$
-          </div>
-          <ul>
-            <li><strong>四项核尺度 $\sigma_s$</strong>：刚体位置 <strong>0.3 m</strong>、旋转 <strong>0.4 rad</strong>、线速度 <strong>1.0 m/s</strong>、角速度 <strong>3.14 rad/s</strong>。</li>
-            <li><strong>早停条件（源码核验）</strong>：锚点高度偏差 $|z_{\text{ref}}-z_{\text{rob}}| > 0.25\,\mathrm{m}$ 或锚点投影重力姿态偏差超阈（$&gt;0.8$）时立即终止。</li>
-            <li><strong>阶段二测试时可微引导代价 $G(\hat{\tau}_t)$</strong>：
-              <ul>
-                <li>摇杆速度：$G_{\mathrm{js}} = \frac{1}{2}\sum_{i=0}^H \|V_{xy,i}(\hat{\tau}_t) - g_v\|^2$；</li>
-                <li>路点导航：$G_{\mathrm{wp}} = \sum_i (1-e^{-2d_i})\|P_{xy,i}-g_p\|^2 + e^{-2d_i}\|V_{xy,i}\|^2$；</li>
-                <li>SDF 避障：$G_{\mathrm{sdf}} = \sum_i \sum_b B(\mathrm{SDF}(P_{b,i})-r_b, \delta)$（碰撞球 Relaxed Barrier，可直接与 $G_{\mathrm{wp}}$ 相加实现导航+避障零样本组合）。</li>
-              </ul>
-            </li>
-          </ul>
-        
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+    <h3>阶段一零调参统一高斯核奖励与阶段二测试时可微引导代价</h3>
+  </div>
+  <p><strong>1. 阶段一：运动跟踪 PPO 极简统一奖励（<code>arXiv:2508.08241</code> 与 <code>HybridRobotics/whole_body_tracking</code> 源码核验）</strong>。BeyondMimic 论文将其跟踪奖励归纳为四类物理量的高斯核之和加三项通用正则；在官方训练仓库 <code>tracking_env_cfg.py</code> 中，位置与旋转进一步拆分为<strong>全局锚点（Anchor Global）</strong>与<strong>锚点相对刚体（Relative Body）</strong>共 6 个指数跟踪核，使策略在保持局部身体协调的同时允许无害的水平与偏航缓漂：</p>
+  <div class="math-block">
+    $$r_t = \underbrace{w_{ap}\exp\!\left(-\frac{\bar{e}_{ap}}{\sigma_p^2}\right) + w_{aR}\exp\!\left(-\frac{\bar{e}_{aR}}{\sigma_R^2}\right) + w_{p}\exp\!\left(-\frac{\bar{e}_{p}}{\sigma_p^2}\right) + w_{R}\exp\!\left(-\frac{\bar{e}_{R}}{\sigma_R^2}\right) + w_{v}\exp\!\left(-\frac{\bar{e}_{v}}{\sigma_v^2}\right) + w_{\omega}\exp\!\left(-\frac{\bar{e}_{\omega}}{\sigma_\omega^2}\right)}_{r_{\mathrm{task}}} - \lambda_l r_{\mathrm{limit}} - \lambda_s r_{\mathrm{smooth}} - \lambda_c r_{\mathrm{contact}}$$
+  </div>
+  <p>其中各均方误差定义在目标关键刚体集合 $\mathcal{B}_{\mathrm{target}}$（非锚点连杆位姿先经锚点变换 $\bm{T}_b^{\mathrm{des}} = \mathcal{A}(\bm{T}_b^{\mathrm{ref}}, \bm{T}_{\mathrm{anchor}})$ 对齐至当前锚点水平中心与偏航、保留真实高度）及三项物理安全正则分别为：</p>
+  <div class="math-block">
+    $$\bar{e}_p = \frac{1}{|\mathcal{B}|}\sum_{b\in\mathcal{B}}\|\bm{p}_b^{\mathrm{des}} - \bm{p}_b\|_2^2,\qquad \bar{e}_R = \frac{1}{|\mathcal{B}|}\sum_{b\in\mathcal{B}}\big\|\operatorname{Log}(\bm{R}_b^{\mathrm{des}\top}\bm{R}_b)\big\|_2^2$$
+  </div>
+  <div class="math-block">
+    $$r_{\mathrm{limit}} = \sum_{j=1}^{29}\Big(\max(0, q_j - q_j^{\mathrm{soft,max}}) + \max(0, q_j^{\mathrm{soft,min}} - q_j)\Big),\qquad r_{\mathrm{smooth}} = \|\bm{a}_t - \bm{a}_{t-1}\|_2^2,\qquad r_{\mathrm{contact}} = \sum_{b\notin\mathcal{B}_{\mathrm{feet}}}\mathbf{1}\big(\|\bm{f}_{c,b}\|_2 &gt; f_{\mathrm{th}}\big)$$
+  </div>
+  <p>此外，官方源码定义了明确的早停条件（Termination）：锚点高度偏差 $|z_{\mathrm{ref}} - z_{\mathrm{rob}}| &gt; 0.25\,\mathrm{m}$ 或锚点投影重力姿态误差超阈（$&gt; 0.8$）时立即截断回合并反馈至失败率自适应采样器。</p>
+  <p><strong>2. 阶段二：测试时可微任务引导代价 $G(\hat{\bm{\tau}}_t)$（无需重训策略）</strong>。由于扩散模型先验已将轨迹约束在自然、动力学可执行的流形内，下游任务仅需极简几何代价即可零样本组合——涵盖摇杆速度 $G_{\mathrm{js}}$、平滑减速路点导航 $G_{\mathrm{wp}}$ 与基于 $C^2$ 松弛势垒 $B(d,\delta)$ 的 SDF 避障 $G_{\mathrm{sdf}}$：</p>
+  <div class="math-block">
+    $$G_{\mathrm{js}}(\hat{\bm{\tau}}_t) = \frac{1}{2}\sum_{i=0}^{H}\|\bm{V}_{xy,i}(\hat{\bm{\tau}}_t) - \bm{g}_v\|_2^2, \qquad G_{\mathrm{wp}}(\hat{\bm{\tau}}_t) = \sum_{i=0}^{H}\!\left[(1 - e^{-2d_i})\|\bm{P}_{xy,i} - \bm{g}_p\|_2^2 + e^{-2d_i}\|\bm{V}_{xy,i}\|_2^2\right]$$
+  </div>
+  <div class="math-block">
+    $$G_{\mathrm{sdf}}(\hat{\bm{\tau}}_t) = \sum_{i=0}^{H}\sum_{b\in\mathcal{B}_{\mathrm{col}}} B\!\big(\mathrm{SDF}(\bm{P}_{b,i}) - r_b,\;\delta\big), \qquad B(x,\delta) = \begin{cases} -\ln(x), & x \ge \delta \\ \dfrac{1}{2}\!\left[\left(\dfrac{x - 2\delta}{\delta}\right)^2 - 1\right] - \ln(\delta), & x &lt; \delta \end{cases}$$
+  </div>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$w_{ap},\;w_{aR}$</td>
+          <td>全局锚点位置与姿态跟踪权重（<code>motion_global_anchor_pos/ori</code>）</td>
+          <td><strong>0.5 / 0.5</strong>（官方 <code>tracking_env_cfg.py</code> 核验）</td>
+          <td>权重低于相对刚体项，防止轻微水平漂移迫使身体扭曲硬追世界坐标</td>
+        </tr>
+        <tr>
+          <td>$w_p,\;w_R,\;w_v,\;w_\omega$</td>
+          <td>相对刚体位置、姿态及全局刚体线速度、角速度权重</td>
+          <td><strong>1.0 / 1.0 / 1.0 / 1.0</strong>（官方代码核验）</td>
+          <td>全目标刚体统一等权，彻底告别“按动作手调各肢体权重”的碎片化工程</td>
+        </tr>
+        <tr>
+          <td>$\sigma_p,\;\sigma_R,\;\sigma_v,\;\sigma_\omega$</td>
+          <td>位置、旋转、线速度与角速度高斯核容忍尺度</td>
+          <td><strong>0.3 m / 0.4 rad / 1.0 m/s / 3.14 rad/s</strong>（论文与代码核验）</td>
+          <td>决定梯度有效盆地宽度；$\sigma_\omega=\pi$ 为空翻/旋风踢等高转速动作留出平滑梯度</td>
+        </tr>
+        <tr>
+          <td>$\bar{e}_{ap},\bar{e}_{aR},\bar{e}_p,\bar{e}_R,\bar{e}_v,\bar{e}_\omega$</td>
+          <td>锚点及目标刚体集合 $\mathcal{B}_{\mathrm{target}}$ 上的均方跟踪误差</td>
+          <td>$\bar{e}_R$ 取 $SO(3)$ 测地角平方；$\mathcal{B}_{\mathrm{target}}$ 选稀疏关键连杆</td>
+          <td>稀疏关键连杆避免相邻父子连杆冗余重复计分，提升梯度信噪比</td>
+        </tr>
+        <tr>
+          <td>$\lambda_l,\;\lambda_s,\;\lambda_c$</td>
+          <td>关节软限位、动作变化率平方与非期望自接触罚系数</td>
+          <td><strong>10.0 / 0.1 / 0.1</strong>（即 <code>-10 / -0.1 / -0.1</code>，论文与代码核验）</td>
+          <td>$-10$ 强保护硬件限位；$-0.1$ 轻量平滑动作且不压制爆发力动作响应</td>
+        </tr>
+        <tr>
+          <td>$q_j^{\mathrm{soft,min/max}},\;f_{\mathrm{th}},\;\mathcal{B}_{\mathrm{feet}}$</td>
+          <td>关节软限位边界、非期望接触力阈值与允许触地的足部集合</td>
+          <td>软限位取硬件机械限位内缩比例；$f_{\mathrm{th}}$ 典型 $1.0\,\mathrm{N}$（代码可配）</td>
+          <td>膝盖、骨盆或肘部意外撞地立即扣分，引导干净腾空与落地</td>
+        </tr>
+        <tr>
+          <td>$H,\;\bm{V}_{xy,i},\;\bm{P}_{xy,i},\;\bm{g}_v,\;\bm{g}_p,\;d_i$</td>
+          <td>扩散前瞻步数、未来平面速度/位置、目标速度/路点及当前距路点距离 $d_i=\|\bm{P}_{xy,i}-\bm{g}_p\|_2$</td>
+          <td>$H=16$（25 Hz 下前瞻 <strong>0.64 s</strong>，论文核验）</td>
+          <td>$G_{\mathrm{wp}}$ 中的 $(1-e^{-2d_i})$ 与 $e^{-2d_i}$ 自动在远场拉近位置、近场切为制动减速</td>
+        </tr>
+        <tr>
+          <td>$\mathrm{SDF}(\bm{P}_{b,i}),\;r_b,\;\delta,\;\mathcal{B}_{\mathrm{col}}$</td>
+          <td>碰撞球心 $b$ 的环境有符号距离、球半径、松弛阈值与碰撞球集合</td>
+          <td>论文给出 $B(x,\delta)$ 解析形式；具体 $\delta$ 与引导系数未全部公开标量</td>
+          <td>将几何障碍转化为处处可微的连续排斥梯度，可直接与 $G_{\mathrm{wp}}$ 相加实现组合任务</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+    <h3>阶段一 PPO 代理损失与阶段二条件 VAE + 状态-潜动作扩散引导优化</h3>
+  </div>
+  <p>BeyondMimic 两阶段分别采用无模型强化学习（PPO）与生成式潜空间扩散，各组件损失函数与梯度流完全解耦：</p>
+  <p><strong>1. 阶段一：PPO 裁剪代理目标、GAE 优势估计与值函数/熵损失</strong>。所有动作共享完全一致的 <code>rsl_rl</code> PPO 优化器（ELU MLP <code>[512, 256, 128]</code>，50 Hz，每环境 rollout 24 步，最大 30,000 迭代）：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{PPO}}(\theta,\phi) = -\mathbb{E}_t\!\left[\min\!\Big(\rho_t(\theta)\hat{A}_t,\;\operatorname{clip}\big(\rho_t(\theta),\,1-\epsilon,\,1+\epsilon\big)\hat{A}_t\Big)\right] + c_v\,\mathbb{E}_t\!\left[\big(V_\phi(s_t) - \hat{R}_t\big)^2\right] - c_{\mathrm{ent}}\,\mathbb{E}_t\!\left[\mathcal{H}\big(\pi_\theta(\cdot\mid o_t)\big)\right]$$
+  </div>
+  <div class="math-block">
+    $$\rho_t(\theta) = \frac{\pi_\theta(\bm{a}_t \mid \bm{o}_t)}{\pi_{\theta_{\mathrm{old}}}(\bm{a}_t \mid \bm{o}_t)}, \qquad \delta_t = r_t + \gamma V_\phi(\bm{s}_{t+1}) - V_\phi(\bm{s}_t), \qquad \hat{A}_t = \sum_{l=0}^{T-t-1}(\gamma\lambda_{\mathrm{GAE}})^l \delta_{t+l}$$
+  </div>
+  <p><strong>2. 阶段二 A：条件 VAE 专家蒸馏损失（消除原始 PD 目标尖峰）</strong>。由于接触冲击处的原始关节位置目标 $\bm{a}_t$ 存在高频尖峰、不利于扩散建模，系统先将参考信息压缩至 <strong>32 维连续潜动作</strong> $\bm{z}_t \in \mathbb{R}^{32}$，解码器 $D(\bm{z}_t, \bm{o}_t)$ 结合最新本体观测模仿阶段一专家输出 $\bm{a}_t^{\mathrm{exp}}$：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{VAE}}(E, D) = \mathbb{E}_{q_E(\bm{z}\mid\bm{x},\bm{o})}\!\left[\big\|\bm{a}^{\mathrm{exp}} - D(\bm{z},\bm{o})\big\|_2^2\right] + \beta\,D_{\mathrm{KL}}\!\Big(q_E(\bm{z}\mid\bm{x},\bm{o})\,\big\|\,\mathcal{N}(\bm{0},\bm{I}_{32})\Big)$$
+  </div>
+  <p><strong>3. 阶段二 B：状态-潜动作 $x_0$-预测扩散去噪损失</strong>。仅收集稳定运行 $\ge 5\,\mathrm{s}$ 的闭环 rollout 轨迹 $\bm{\tau} = [\bm{s}_{t-N},\bm{z}_{t-N},\dots,\bm{s}_{t+H},\bm{z}_{t+H}]$（配矢状面左右镜像数据增强），对状态与潜动作独立采样噪声等级向量 $\mathbf{k}$，19.8M Transformer 骨干直接回归干净轨迹 $\bm{\tau}$：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{diff}}(\psi) = \mathbb{E}_{\bm{\tau},\,\mathbf{k},\,\bm{\varepsilon}}\!\left[\big\|\bm{\tau}_\psi(\bm{\tau}^{\mathbf{k}}, \mathbf{k}) - \bm{\tau}\big\|_2^2\right]$$
+  </div>
+  <p><strong>4. 阶段二 C：测试时 Classifier-Guided 反向去噪梯度注入</strong>。部署期冻结全部扩散与 VAE 权重，按贝叶斯后验分数分解，令任务似然 $p(\bm{\tau}^*\mid\bm{\tau}) \propto \exp\big(-\eta_g G(\bm{\tau})\big)$，在 20 步去噪的每一步中叠加负任务代价梯度（仅解码执行首步 $\bm{z}_t$，每 25 Hz 滚动重规划）：</p>
+  <div class="math-block">
+    $$\nabla_{\bm{\tau}}\log p(\bm{\tau}\mid\bm{\tau}^*) = \nabla_{\bm{\tau}}\log p(\bm{\tau}) + \nabla_{\bm{\tau}}\log p(\bm{\tau}^*\mid\bm{\tau}) \approx \nabla_{\bm{\tau}}\log p_\psi(\bm{\tau}) - \eta_g \nabla_{\bm{\tau}} G\!\big(\hat{\bm{\tau}}_0(\bm{\tau}^{\mathbf{k}})\big)$$
+  </div>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$\rho_t(\theta),\;\epsilon$</td>
+          <td>新旧策略重要性采样比与 PPO 裁剪半宽</td>
+          <td>$\epsilon = \mathbf{0.2}$（论文与 <code>rsl_rl</code> 核验）</td>
+          <td>限制单次梯度步偏离信任域过远，防止高动态动作训练崩塌</td>
+        </tr>
+        <tr>
+          <td>$\gamma,\;\lambda_{\mathrm{GAE}},\;\delta_t,\;\hat{A}_t$</td>
+          <td>折扣因子、GAE 衰减参数、单步 TD 残差与广义优势估计</td>
+          <td>$\gamma = \mathbf{0.99},\;\lambda_{\mathrm{GAE}} = \mathbf{0.95}$（核验）</td>
+          <td>0.99 覆盖约 2 s（100 步）长程落脚因果，0.95 折中方差与偏差</td>
+        </tr>
+        <tr>
+          <td>$V_\phi,\;\hat{R}_t,\;c_v,\;c_{\mathrm{ent}},\;\mathcal{H}$</td>
+          <td>Critic 状态价值、GAE 回报目标、价值/熵损失系数与策略分布熵</td>
+          <td>$c_{\mathrm{ent}} = \mathbf{0.005}$、LR $= \mathbf{10^{-3}}$（核验）；$c_v = 1.0$（<code>rsl_rl</code> 默认）</td>
+          <td>适度熵奖励维持探索，防止起跳相位过早坍缩到保守步态</td>
+        </tr>
+        <tr>
+          <td>$q_E,\;D,\;\bm{z},\;\bm{a}^{\mathrm{exp}},\;\beta$</td>
+          <td>条件 VAE 编码后验、高频解码器、32D 潜动作、专家动作与 KL 权重</td>
+          <td>$\dim(\bm{z})=\mathbf{32},\;\beta=\mathbf{0.01}$, LR $=\mathbf{5\times 10^{-4}}$, MLP <code>[2048,1024,512]</code>（论文核验）</td>
+          <td>小 $\beta=0.01$ 优先保动作精度同时把潜空间正则化为平滑高斯先验；轻量 $D$ 用最新本体抑延迟</td>
+        </tr>
+        <tr>
+          <td>$\bm{\tau},\;\bm{\tau}^{\mathbf{k}},\;\mathbf{k},\;\bm{\tau}_\psi,\;\bm{\varepsilon}$</td>
+          <td>干净/加噪状态-潜动作轨迹、独立噪声等级向量、去噪 Transformer 与高斯噪声</td>
+          <td>$N=\mathbf{4}$ 历史 + $H=\mathbf{16}$ 未来；19.8M (6L/8H/512d)，20 步去噪，batch 512，LR $10^{-4}$（论文核验）</td>
+          <td>直接 $x_0$-prediction 在少步数（20 步）下比噪声预测更易直接计算清晰任务代价 $G(\hat{\bm{\tau}}_0)$</td>
+        </tr>
+        <tr>
+          <td>$\eta_g,\;\hat{\bm{\tau}}_0(\bm{\tau}^{\mathbf{k}})$</td>
+          <td>测试时 Classifier Guidance 引导步长系数与单步估计干净轨迹</td>
+          <td>任务相关需在线微调（论文未给全任务统一标量）</td>
+          <td>$\eta_g$ 过小不响应任务指令，过大将轨迹拖离自然动作先验流形引发步态切换摔倒</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-example-box">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+    <h3>数值实例推演：Unitree G1 29-DoF 腾空落地单步奖励、PPO 裁剪与阶段二 SDF 避障引导</h3>
+  </div>
+  <p><strong>物理场景设定</strong>：Unitree G1（29-DoF，50 Hz，10 Hz 低刚度 PD）执行高动态落地动作。全部阶段一奖励权重与核尺度严格取自官方 <code>tracking_env_cfg.py</code> 核验值（$w_{ap}=w_{aR}=0.5,\; w_p=w_R=w_v=w_\omega=1.0$；$\sigma_p=0.3,\;\sigma_R=0.4,\;\sigma_v=1.0,\;\sigma_\omega=3.14$；$\lambda_l=10,\;\lambda_s=0.1,\;\lambda_c=0.1$）。</p>
+
+  <div class="rl-example-step">
+    <strong>步骤 1｜情形 A（正常落地跟踪帧）逐项奖励计算</strong><br>
+    锚点均方误差 $\bar{e}_{ap} = 0.0081\,\mathrm{m}^2$（RMS $9\,\mathrm{cm}$）、$\bar{e}_{aR} = 0.0144\,\mathrm{rad}^2$（RMS $0.12\,\mathrm{rad}$）；目标刚体均方误差 $\bar{e}_p = 0.0036\,\mathrm{m}^2$（RMS $6\,\mathrm{cm}$）、$\bar{e}_R = 0.0100\,\mathrm{rad}^2$（RMS $0.10\,\mathrm{rad}$）、$\bar{e}_v = 0.0900\,\mathrm{m^2/s^2}$、$\bar{e}_\omega = 0.2500\,\mathrm{rad^2/s^2}$。29 关节均在软限位内（$r_{\mathrm{limit}} = 0$），相邻动作差 $r_{\mathrm{smooth}} = 0.40\,\mathrm{rad}^2$，仅双脚触地（$r_{\mathrm{contact}} = 0$）：
+    <ul>
+      <li>锚点与刚体 6 项高斯核：
+        $r_{ap} = 0.5 e^{-0.0081/0.09} = 0.5 e^{-0.09} = 0.4570$；
+        $r_{aR} = 0.5 e^{-0.0144/0.16} = 0.5 e^{-0.09} = 0.4570$；
+        $r_p = e^{-0.0036/0.09} = e^{-0.04} = 0.9608$；
+        $r_R = e^{-0.0100/0.16} = e^{-0.0625} = 0.9394$；
+        $r_v = e^{-0.09/1.00} = 0.9139$；
+        $r_\omega = e^{-0.25/3.14^2} = e^{-0.02536} = 0.9750$；
+        跟踪总分 $r_{\mathrm{task},A} = \mathbf{4.7030}$（满分 $5.0$，达 94.1%）。</li>
+      <li>正则与单步净奖励：仅动作平滑扣分 $-0.1\times 0.40 = -0.0400$，总奖励 $r_A = 4.7030 - 0.0400 = \mathbf{4.6630}$。</li>
+    </ul>
+  </div>
+
+  <div class="rl-example-step">
+    <strong>步骤 2｜情形 B（失衡过冲 + 膝撞限位 + 单膝触地）对比与 PPO 裁剪损失</strong><br>
+    若落地失衡导致误差暴增为 $\bar{e}_{ap}=0.0625,\;\bar{e}_{aR}=0.1600,\;\bar{e}_p=0.0400,\;\bar{e}_R=0.1600,\;\bar{e}_v=0.8100,\;\bar{e}_\omega=2.2500$，且右膝突破软限位 $0.12\,\mathrm{rad}$（$r_{\mathrm{limit}}=0.12$）、动作剧烈跳变（$r_{\mathrm{smooth}}=3.50$）、单膝磕地（$r_{\mathrm{contact}}=1$）：
+    <ul>
+      <li>6 项跟踪核跌至：$0.2497 + 0.1839 + 0.6412 + 0.3679 + 0.4449 + 0.7960 = \mathbf{2.6835}$；</li>
+      <li>正则重罚：$-10\times 0.12 - 0.1\times 3.50 - 0.1\times 1 = -1.2000 - 0.3500 - 0.1000 = \mathbf{-1.6500}$；</li>
+      <li>净奖励坍缩至 $r_B = 2.6835 - 1.6500 = \mathbf{1.0335}$（较情形 A 骤降 <strong>77.8%</strong>）。</li>
+      <li><strong>单步 PPO 损失演算</strong>：设某优质更新样本 $\hat{A}_t = +0.80$、新旧策略比 $\rho_t = 1.35 &gt; 1+\epsilon = 1.20$，Critic 预测 $V_\phi = 24.5$ vs 回报目标 $\hat{R}_t = 26.0$（$c_v=1.0$），策略熵 $\mathcal{H} = 18.0$（$c_{\mathrm{ent}} = 0.005$）：
+        $\mathcal{L}_{\mathrm{clip}} = -\min(1.35\times 0.80,\; 1.20\times 0.80) = -\min(1.08, 0.96) = \mathbf{-0.9600}$（触发上界裁剪，策略梯度立即置零防过冲）；
+        $\mathcal{L}_{\mathrm{val}} = (24.5 - 26.0)^2 = \mathbf{2.2500}$；
+        熵项 $-0.005\times 18.0 = \mathbf{-0.0900}$；
+        总损失 $\mathcal{L}_{\mathrm{PPO}} = -0.9600 + 2.2500 - 0.0900 = \mathbf{1.2000}$。</li>
+    </ul>
+  </div>
+
+  <div class="rl-example-step">
+    <strong>步骤 3｜阶段二测试时 SDF Relaxed Barrier 避障引导梯度对比</strong><br>
+    设躯干碰撞球半径 $r_b = 0.15\,\mathrm{m}$，松弛阈值 $\delta = 0.10\,\mathrm{m}$（示例值）：
+    <ul>
+      <li><strong>安全余量态</strong>（$\mathrm{SDF} = 0.35\,\mathrm{m} \implies d = 0.20\,\mathrm{m} \ge \delta$）：$B(0.20, 0.10) = -\ln(0.20) = \mathbf{1.6094}$，沿法向推离梯度幅值 $|B'| = 1/0.20 = \mathbf{5.00\,\mathrm{m^{-1}}}$；</li>
+      <li><strong>贴障险撞态</strong>（$\mathrm{SDF} = 0.18\,\mathrm{m} \implies d = 0.03\,\mathrm{m} &lt; \delta$）：无缝切入二次分支 $B(0.03, 0.10) = \frac{1}{2}\big[((0.03-0.20)/0.10)^2 - 1\big] - \ln(0.10) = 0.9450 + 2.3026 = \mathbf{3.2476}$，推离梯度跃升至 $|B'| = |0.03 - 0.20|/0.10^2 = \mathbf{17.00\,\mathrm{m^{-1}}}$（增强 <strong>3.4 倍</strong> 且保持有限光滑，不会像纯对数势垒那样在 $d \le 0$ 时发散破坏去噪轨迹）。</li>
+    </ul>
+  </div>
+
+  <p class="rl-example-takeaway"><strong>工程启示</strong>：BeyondMimic 的核心威力在于“量纲校准”——6 项高斯核让不同物理量纲（米、弧度、m/s、rad/s）天然落在 $(0,1]$ 无量纲区间，使 $-10$ 软限位罚项在机械越界 $0.12\,\mathrm{rad}$ 时就能直接抵消超过 1 整个跟踪核，强迫策略绝不以硬撞限位换取微弱姿态收益；而在阶段二，松弛势垒 $B(d,\delta)$ 则保证了扩散去噪在极近障碍时既能强劲绕行又不会因梯度爆炸崩坏步态先验。</p>
+</div>
+
         </section>
 
         <section class="article-section">
@@ -339,7 +537,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

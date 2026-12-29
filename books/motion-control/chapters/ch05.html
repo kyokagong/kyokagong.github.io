@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -218,16 +217,130 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <ul>
-            <li><strong>阶段一（分簇专家 PPO）</strong>：采用标准全身运动跟踪奖励（根部、关节、末端位姿与速度及接触跟踪）叠加动作平滑、能耗、关节限位与跌倒惩罚（论文摘要未逐项公布具体标量权重）。</li>
-            <li><strong>阶段二（闭环 DAgger 监督损失）</strong>：冻结专家权重，采用 <strong>Smooth L1（Huber）损失</strong>反向传播更新 12 层 RoPE Transformer：</li>
-          </ul>
-          <div class="math-block">
-            $$\mathcal{L} = \operatorname{SmoothL1}\!\Big(\pi_\theta(o_{t-31:t}, r_{t:t+H}),\; a_t^{\mathrm{expert}}\Big)$$
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+              <h3>阶段一分簇 PPO 专家的物理关键点跟踪奖励与正则代价</h3>
+            </div>
+            <p>Humanoid-GPT 将 20 亿帧异构人体动作按动力学周期特征划分为约 <strong>300–384 个技能簇</strong>，每簇在 32,768 个并行 MuJoCo-MJX 环境中训练专属的 <code>[512, 256, 128]</code> MLP PPO 专家。根据论文 <code>arXiv:2606.03985</code> Table 6（<em>Reward weights of different terms</em>），专家强化学习阶段采用<strong>以身体关键点为核心的 $L_1$ 指数核跟踪奖励</strong>，并叠加底层硬件安全与平滑惩罚：</p>
+            <div class="math-block">
+              $$r_t = r_{\mathrm{pos}}(t) + r_{\mathrm{ori}}(t) + r_{\mathrm{vel}}(t) - r_{\mathrm{penal}}(t)$$
+            </div>
+            <div class="math-block">
+              $$r_{\mathrm{pos}}(t) = \sum_{k \in \mathcal{K}} w_k \exp\!\Big(-\alpha_{\mathrm{pos}}\,\|\bm{e}_{k,t}^{\mathrm{pos}}\|_1\Big), \qquad r_{\mathrm{ori}}(t) = \sum_{k \in \mathcal{K}} w_k \exp\!\Big(-\alpha_{\mathrm{ori}}\,\|\bm{e}_{k,t}^{\mathrm{ori}}\|_1\Big), \qquad r_{\mathrm{vel}}(t) = \sum_{k \in \mathcal{K}} w_k \exp\!\Big(-\alpha_{\mathrm{vel}}\,\|\bm{e}_{k,t}^{\mathrm{vel}}\|_1\Big)$$
+            </div>
+            <div class="math-block">
+              $$r_{\mathrm{penal}}(t) = c_{\mathrm{rate}}\|\bm{a}_t - \bm{a}_{t-1}\|_2^2 + c_{\tau}\|\bm{\tau}_t\|_2^2 + c_{\mathrm{lim}}\,p_{\mathrm{limit}}(\bm{q}_t) + c_{\mathrm{con}}\,p_{\mathrm{self\text{-}contact}}(t)$$
+            </div>
+            <ul>
+              <li><strong>下肢 $2\times$ 优先权重（$w_{\mathrm{lower}} = 1.5$ vs. $w_{\mathrm{upper}} = 0.75$）</strong>：人形双足在高速奔跑、武术与舞蹈中的稳定域高度依赖骨盆、髋、膝与双足关键点的精确落位。将下肢关键点权重设为上肢的 <strong>2 倍</strong>，可防止策略为追赶剧烈摆臂而牺牲支撑脚平衡。</li>
+              <li><strong>$L_1$ 指数核的梯度特性</strong>：相比平方误差高斯核在极小误差处斜率趋近于零，指数-$L_1$ 核 $\exp(-\alpha\|\bm{e}\|_1)$ 在零点附近保持非零常斜率 $-\alpha$，有助于专家持续压低厘米级残余跟踪偏差；而在大幅误差时有界衰减至 $0$，避免单个失误关键点产生负无穷梯度。</li>
+              <li><strong>物理可行性惩罚 $r_{\mathrm{penal}}(t)$</strong>：联合约束动作变化率（抑制 50 Hz 电机抖动）、关节力矩能耗、关节软限位越界以及非期望自碰撞/跌倒早停，确保专家轨迹经得起后续真机 PD 环检验。</li>
+            </ul>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+                <tbody>
+                  <tr><td>$\mathcal{K} = \mathcal{K}_{\mathrm{lower}} \cup \mathcal{K}_{\mathrm{upper}}$</td><td>全身跟踪关键刚体/关键点集合（骨盆、髋、膝、足、躯干、肩、肘、腕）</td><td>论文 <code>arXiv:2606.03985</code> 核验（Unitree G1 29-DoF）</td><td>锚定全身几何骨架，兼顾下肢支撑与上肢表现力</td></tr>
+                  <tr><td>$w_k$（下肢关键点）</td><td>下肢关键点（骨盆/髋/足等）跟踪权重</td><td><strong>1.5</strong>（论文 Table 6 核验）</td><td>两倍于上肢权重，优先保住质心与双足支撑多边形</td></tr>
+                  <tr><td>$w_k$（上肢关键点）</td><td>上肢关键点（躯干/臂/腕等）跟踪权重</td><td><strong>0.75</strong>（论文 Table 6 核验）</td><td>保持手部表现力，但允许在抗扰瞬间为平衡让步</td></tr>
+                  <tr><td>$\alpha_{\mathrm{pos}}$</td><td>关键点 3D 位置 $L_1$ 误差衰减系数</td><td><strong>1.0</strong>（论文 Table 6 核验）</td><td>控制位置误差敏感度；过大则早期探索信号过窄</td></tr>
+                  <tr><td>$\alpha_{\mathrm{ori}},\; \alpha_{\mathrm{vel}}$</td><td>关键点姿态旋转与速度 $L_1$ 误差衰减系数</td><td>论文 Table 6 含对应项，完整训练脚本待开源未公开全部标量</td><td>分别约束躯干/末端朝向与动作节奏速度一致性</td></tr>
+                  <tr><td>$\bm{e}_{k,t}^{\mathrm{pos}}, \bm{e}_{k,t}^{\mathrm{ori}}, \bm{e}_{k,t}^{\mathrm{vel}}$</td><td>第 $k$ 个关键点相对参考动作的位置、姿态与速度跟踪误差</td><td>局部对齐系下逐帧计算</td><td>剥离无害全局平移漂移，聚焦相对运动动力学</td></tr>
+                  <tr><td>$c_{\mathrm{rate}}, c_{\tau}, c_{\mathrm{lim}}, c_{\mathrm{con}}$</td><td>动作平滑、力矩能耗、关节限位与自碰撞惩罚权重</td><td>官方训练代码尚未公开具体标量（README 标为 TODO）</td><td>抑制高频电机颤振、过载与自穿模，弥合 Sim-to-Real 鸿沟</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
-          <p>相比纯 MSE，Smooth L1 在小误差区间保持二次精度，在大误差异常处退化为线性梯度，防止少数剧烈过渡帧的极端专家动作把统一学生策略拉偏。</p>
+
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+              <h3>三阶段联合优化目标：HME 周期聚类 + 分簇专家 PPO + 闭环 DAgger Smooth L1</h3>
+            </div>
+            <p>Humanoid-GPT 将“十亿帧级多技能探索”与“统一序列策略建模”彻底拆解为三个顺序优化目标，分别作用于 HME 周期编码器、分簇 MLP 专家以及最终部署的 12 层 RoPE 因果 Transformer（S 5.7M / B 22.1M / L 80.4M）：</p>
+            <p><strong>（1）数据组织层：HME 周期自编码器（PAE）重建与 K-Means 动力学聚类损失</strong></p>
+            <div class="math-block">
+              $$\hat{x}_c(t) = \mu_c + \sum_{k=1}^{K} A_{c,k}\sin\!\big(2\pi f_{c,k} t + \phi_{c,k}\big), \qquad \mathcal{L}_{\mathrm{HME}} = \frac{1}{T}\sum_{t=1}^{T}\big\|\hat{\bm{x}}(t) - \bm{x}(t)\big\|_2^2, \qquad \min_{\{\bm{\mu}_m\}_{m=1}^{M}}\sum_{i}\min_{m}\big\|\bm{e}_{\mathrm{HME}}^{(i)} - \bm{\mu}_m\big\|_2^2$$
+            </div>
+            <p>HME 将运动片段分解为均值 $\mu_c$、振幅 $A_{c,k}$、频率 $f_{c,k}$ 与相位 $\phi_{c,k}$ 的谐波潜向量 $\bm{e}_{\mathrm{HME}}^{(i)}$，再以 K-Means 聚为 $M \approx 300$（消融峰值 <strong>384</strong>）簇，确保同一专家内的所有动作具有一致的频域节奏与奖励尺度。</p>
+            <p><strong>（2）阶段一：第 $m$ 簇特权专家的非对称 PPO 损失（$m = 1, \dots, M$）</strong></p>
+            <div class="math-block">
+              $$\mathcal{L}_{\mathrm{PPO}}^{(m)}(\phi_m, \psi_m) = -\mathbb{E}_t\!\left[\min\!\Big(\rho_t(\phi_m)\hat{A}_t,\; \operatorname{clip}\big(\rho_t(\phi_m),\, 1-\epsilon,\, 1+\epsilon\big)\hat{A}_t\Big)\right] + c_v\,\mathbb{E}_t\!\left[\frac{1}{2}\big(V_{\psi_m}(s_t^{\mathrm{priv}}) - \hat{R}_t\big)^2\right] - c_H\,\mathbb{E}_t\!\left[\mathcal{H}\big(\pi_{\phi_m}(\cdot \mid s_t^{\mathrm{priv}})\big)\right]$$
+            </div>
+            <p>其中重要性采样比 $\rho_t(\phi_m) = \frac{\pi_{\phi_m}(\bm{a}_t \mid s_t^{\mathrm{priv}})}{\pi_{\phi_m,\mathrm{old}}(\bm{a}_t \mid s_t^{\mathrm{priv}})}$，$\hat{A}_t$ 为 GAE 广义优势估计。阶段一专家允许读取仿真全状态与相位索引等特权信息 $s_t^{\mathrm{priv}}$，从而在约 30 亿仿真步交互下高效收敛至高敏捷性教师策略。</p>
+            <p><strong>（3）阶段二：并行闭环 DAgger 蒸馏至因果 Transformer（Smooth L1 / Huber 损失）</strong></p>
+            <div class="math-block">
+              $$\mathcal{L}_{\mathrm{DAgger}}(\theta) = \mathbb{E}_{(o_{t-31:t},\, r_{t:t+H},\, m)\,\sim\,d_{\pi_\theta}}\!\left[\frac{1}{29}\sum_{j=1}^{29}\operatorname{SmoothL1}_\delta\!\Big(\pi_\theta\big(o_{t-31:t}, r_{t:t+H}\big)_j - \mathrm{sg}\!\big(\mu_{\phi_m}^{\mathrm{expert}}(s_t^{\mathrm{priv}}, r_{t:t+H})_j\big)\Big)\right]$$
+            </div>
+            <div class="math-block">
+              $$\operatorname{SmoothL1}_\delta(e) = \begin{cases} \dfrac{e^2}{2\delta}, & |e| \lt \delta \\[8pt] |e| - \dfrac{\delta}{2}, & |e| \ge \delta \end{cases}, \qquad \frac{\partial\,\operatorname{SmoothL1}_\delta(e)}{\partial e} = \begin{cases} \dfrac{e}{\delta}, & |e| \lt \delta \\[8pt] \operatorname{sign}(e), & |e| \ge \delta \end{cases}$$
+            </div>
+            <ul>
+              <li><strong>梯度流与闭环分布 $d_{\pi_\theta}$</strong>：所有 300+ 专家在蒸馏期完全冻结（<code>stop-gradient</code>），仅提供当前状态下的<strong>确定性均值动作 $\mu_{\phi_m}^{\mathrm{expert}}$</strong> 作为回归标签；而仿真环境由<strong>当前学生 $\pi_\theta$ 亲自闭环执行</strong>（共 200k 步、batch size 32,768、约 3,000 H100 GPU-h），使训练样本覆盖学生真实偏离后的状态分布，根除纯离线行为克隆（BC）的协变量偏移。同时学生观测彻底剥离特权状态（对应开源权重 <code>pns_wo_priv264.onnx</code>），迫使 32 帧 RoPE 注意力从本体历史隐式反演速度与接触相位。</li>
+              <li><strong>为什么用 Smooth L1 替代纯 MSE</strong>：跨 300+ 动作簇蒸馏时，落地冲击或剧烈起跳过渡帧中偶尔会出现极大动作偏差 $|e| \gg \delta$。纯 MSE 梯度 $2e$ 随误差线性暴涨、损失按 $e^2$ 平方爆炸，会劫持共享 Transformer 的参数更新；Smooth L1 在 $|e| \lt \delta$ 区间维持二次平滑收敛，而在 $|e| \ge \delta$ 区间将梯度严格封顶在 $\pm 1$，显著提升多技能大模型蒸馏稳定性。</li>
+            </ul>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+                <tbody>
+                  <tr><td>$M$</td><td>HME 特征空间 K-Means 聚类专家总数</td><td>约 <strong>300</strong> 簇（消融 <strong>384</strong> 簇综合最优）</td><td>过少则簇内动力学冲突，过多则单簇数据稀释、总算力激增</td></tr>
+                  <tr><td>$o_{t-31:t}$</td><td>学生策略的局部本体观测滑动窗口</td><td><strong>32 帧</strong>（50 Hz 下 <strong>0.64 s</strong> RingBuffer）</td><td>经 RoPE 因果注意力隐式推断线速度、足底接触与动作相位</td></tr>
+                  <tr><td>$\pi_\theta$</td><td>12 层 RoPE 因果 Transformer 统一学生</td><td>S 5.7M / B 22.1M / <strong>L 80.4M</strong></td><td>部署期零路由单模型，彻底消除多专家切换抖动</td></tr>
+                  <tr><td>$\mu_{\phi_m}^{\mathrm{expert}}$</td><td>第 $m$ 簇冻结 PPO 专家的确定性均值动作</td><td>29-DoF 关节目标，施加 <code>stop-gradient</code></td><td>剥离探索高斯噪声，向学生提供干净稳定的监督目标</td></tr>
+                  <tr><td>$d_{\pi_\theta}$</td><td>当前学生策略在仿真中闭环滚出的状态分布</td><td>200k 步，Batch <strong>32,768</strong>（~3,000 H100-h）</td><td>实时纠正偏离轨迹，是 DAgger 胜过离线 BC 的核心所在</td></tr>
+                  <tr><td>$\delta$（Smooth L1 阈值）</td><td>二次误差区与线性 Huber 区的切换阈值</td><td>论文未单列自定义 $\delta$（PyTorch 默认 1.0；下节算例取示例值 $0.20\,\mathrm{rad}$）</td><td>越小越抗极端异常值，过大则退化为标准 MSE 损失</td></tr>
+                  <tr><td>$\epsilon, c_v, c_H$</td><td>阶段一 PPO 截断比率、Critic 系数与熵系数</td><td>论文未逐项公开标量（典型 PPO 取 $0.2 / 0.5\text{–}1.0 / 0.005$）</td><td>控制单步策略更新信任域、价值拟合速度与探索强度</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="rl-example-box">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+              <h3>数值实例推演：下肢 $2\times$ 权重敏感度与 Smooth L1 抗过渡尖峰机制</h3>
+            </div>
+            <p>考虑 Unitree G1 执行高速转身停步的 50 Hz 控制步，对比<strong>阶段一专家奖励的下肢-上肢失衡惩罚</strong>（采用论文 Table 6 核验权重 $w_{\mathrm{lower}}=1.5,\; w_{\mathrm{upper}}=0.75,\; \alpha_{\mathrm{pos}}=1.0$），以及<strong>阶段二 DAgger 蒸馏在正常帧与冲击尖峰帧下的 Smooth L1 vs. MSE 梯度响应</strong>（阈值取示例值 $\delta = 0.20\,\mathrm{rad}$，注：论文未单独披露 $\delta$ 标量）。</p>
+            <div class="rl-example-step">
+              <strong>Step 1 — 阶段一关键点位置奖励对比（左脚踝下肢点 vs. 右手腕上肢点）</strong><br>
+              设基线高精度帧中双点 $L_1$ 位置误差均为 $0.05\,\mathrm{m}$，则两关键点位置奖励贡献之和为：
+              <div class="math-block">
+                $$r_{\mathrm{pos}}^{\mathrm{base}} = 1.5\,e^{-1.0 \times 0.05} + 0.75\,e^{-1.0 \times 0.05} = 1.4268 + 0.7134 = 2.1403$$
+              </div>
+              现在施加完全相同的 $+0.25\,\mathrm{m}$ 跟踪失配（误差升至 $0.30\,\mathrm{m}$），分别发生在<strong>场景 A（支撑脚踝打滑）</strong>与<strong>场景 B（摆动腕部滞后）</strong>：
+              <div class="math-block">
+                $$r_{\mathrm{pos}}^{\mathrm{foot\text{-}slip}} = 1.5\,e^{-0.30} + 0.75\,e^{-0.05} = 1.1112 + 0.7134 = 1.8246 \quad (\Delta r = -0.3156)$$
+              </div>
+              <div class="math-block">
+                $$r_{\mathrm{pos}}^{\mathrm{wrist\text{-}lag}} = 1.5\,e^{-0.05} + 0.75\,e^{-0.30} = 1.4268 + 0.5556 = 1.9825 \quad (\Delta r = -0.1578)$$
+              </div>
+              相同 $25\,\mathrm{cm}$ 误差发生在脚踝时的奖励扣减恰好是手腕的 <strong>$2.00\times$</strong>（$-0.3156$ vs. $-0.1578$），驱动 PPO 专家优先锁定下盘与落脚点。
+            </div>
+            <div class="rl-example-step">
+              <strong>Step 2 — 阶段二 DAgger 蒸馏：正常帧（$e_1 = 0.05\,\mathrm{rad}$）vs. 落地尖峰帧（$e_2 = 0.60\,\mathrm{rad}$）</strong><br>
+              在示例阈值 $\delta = 0.20\,\mathrm{rad}$ 下，对比 <code>SmoothL1</code> 与标准平方损失 $\mathrm{MSE}(e)=e^2$（梯度 $2e$）：
+              <ul>
+                <li><strong>正常跟踪帧（$|e_1| = 0.05 \lt 0.20$，处于二次区）</strong>：
+                  $\operatorname{SmoothL1}(0.05) = \frac{0.05^2}{2 \times 0.20} = 0.006250$，梯度 $\frac{\partial \mathcal{L}}{\partial e} = \frac{0.05}{0.20} = 0.2500$；对应 $\mathrm{MSE}(0.05) = 0.002500$，梯度 $2 \times 0.05 = 0.1000$。</li>
+                <li><strong>落地冲击过渡尖峰帧（$|e_2| = 0.60 \ge 0.20$，进入线性限幅区）</strong>：
+                  $\operatorname{SmoothL1}(0.60) = 0.60 - \frac{0.20}{2} = 0.500000$，梯度被截顶为 <strong>$1.0000$</strong>；对应 $\mathrm{MSE}(0.60) = 0.360000$，梯度飙升至 <strong>$1.2000$</strong>。</li>
+              </ul>
+            </div>
+            <div class="rl-example-step">
+              <strong>Step 3 — 极端帧权重放大倍数对比（MSE vs. Smooth L1）</strong><br>
+              当关节误差放大 $12\times$（从 $0.05$ 到 $0.60\,\mathrm{rad}$）时：
+              <div class="math-block">
+                $$\text{MSE 损失暴涨 } \frac{0.360000}{0.002500} = 144.0\times,\quad \text{梯度暴涨 } \frac{1.2000}{0.1000} = 12.0\times$$
+              </div>
+              <div class="math-block">
+                $$\text{Smooth L1 损失增幅 } \frac{0.500000}{0.006250} = 80.0\times,\quad \text{梯度增幅封顶于 } \frac{1.0000}{0.2500} = 4.00\times$$
+              </div>
+            </div>
+            <p class="rl-example-takeaway"><strong>工程洞察：</strong>Table 6 的 $1.5 / 0.75$ 权重配比让阶段一专家天然把“保平衡”置于“凹手势”之上；而在将 300+ 专家压缩进 80.4M 因果 Transformer 时，Smooth L1 将极端异常帧的梯度放大倍数压低至 MSE 的 $1/3$，既保住正常步态的毫米级拟合精度，又避免少数高冲击过渡帧把全局注意力权重拉崩。</p>
+          </div>
         
         </section>
 
@@ -323,7 +436,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

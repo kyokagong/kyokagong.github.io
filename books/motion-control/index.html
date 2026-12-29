@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../assets/css/profile.css">
-  <link rel="stylesheet" href="motion-control.css?v=4">
+  <link rel="stylesheet" href="motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../index.html#projects">我的“高达”梦</a>
-        <a href="../../datasets/index.html">开源数据整理</a>
         <a href="../index.html" class="active">个人电子书</a>
         <a href="../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -124,7 +123,7 @@
                 <th>模型结构（主干 / DoF / 频率）</th>
                 <th>输入设计（张量 / 前瞻 / 坐标系 / 外感知）</th>
                 <th>训练 / 求解方法</th>
-                <th>Reward / Loss 设计</th>
+                <th>Reward / Loss 核心公式</th>
                 <th>核心亮点与量化指标</th>
                 <th>开源仓库与最新状态</th>
               </tr>
@@ -140,7 +139,11 @@
               <td>分层闭环：步态调度 (10–50 Hz) → 质心/全身 MPC (20–500 Hz) → 逆动力学 WBC QP (200–1000 Hz) → 电机环 (1–10 kHz)。</td>
               <td>当前状态估计 $\hat{x}_t$（浮动基位姿/速度、质心动量 $h_{\text{com}}$、关节角）+ 未来 $N$ 步参考与接触模式时序；全局/里程计系。</td>
               <td>无离线大数据训练；每周期在线求解凸 QP 或 NLP（SQP-RTI / iLQR / DDP / IPM）+ Warm Start + 多重射击 + C 代码生成。</td>
-              <td>有限时域二次阶段代价 $\ell(x_k,u_k,r_k)$ + 终端代价 $V_f(x_N)$；硬约束覆盖力矩限幅、线性化摩擦锥与 CoP，软约束配 $\ell_1$ 松弛。</td>
+              <td>
+<div class="matrix-eq"><strong>OCP 代价：</strong>$J = \sum_{k=0}^{N-1}\!\big(\frac{1}{2}\|\Delta\bm{x}_k\|_{\bm{Q}}^2 + \frac{1}{2}\|\Delta\bm{u}_k\|_{\bm{R}}^2 + \rho\|\bm{s}_k\|_1\big)$<br>$+ \sum_{k,m}\mu_B B(c_m) + \frac{1}{2}\|\Delta\bm{x}_N\|_{\bm{Q}_f}^2$</div>
+<div class="matrix-eq"><strong>WBC QP：</strong>$\min_{\ddot{\bm{q}},\bm{f}_c,\bm{\tau}}\;\frac{1}{2}\sum_j w_j\|\bm{A}_j\ddot{\bm{q}}-\bm{b}_j\|_2^2 + \frac{1}{2}w_f\|\bm{f}_c-\bm{f}_c^{\mathrm{MPC}}\|_2^2$<br>$\text{s.t.}\;\bm{M}\ddot{\bm{q}}+\bm{h}=\bm{S}^\top\bm{\tau}+\bm{J}_c^\top\bm{f}_c,\;|f_{x,y}|\le\mu f_z$</div>
+<p class="matrix-rl-note">无离线奖励训练；上层质心 OCP 以二次跟踪代价配线性化摩擦锥 / CoP 约束与 $C^2$ Relaxed Barrier 或 $\ell_1$ 软松弛，经 SQP-RTI / SLQ 在线求解后由 200–1000 Hz 逆动力学 WBC QP 落实全关节力矩。</p>
+</td>
               <td><code>acados</code> 简化模型单次求解 <strong>&lt; 1 ms (100–500 Hz)</strong>；<code>OCS2</code> 在 ANYmal / 人形平台稳定运行 20–200 Hz；约束严格可解释。</td>
               <td><span class="oss-badge oss-full">● 完整开源（成熟工程栈）</span><div class="repo-links-inline"><a href="https://github.com/leggedrobotics/ocs2" target="_blank" rel="noopener">开源框架: leggedrobotics/ocs2 ↗</a><a href="https://github.com/acados/acados" target="_blank" rel="noopener">开源求解器: acados/acados ↗</a><a href="https://underactuated.mit.edu/trajopt.html" target="_blank" rel="noopener">经典教程: MIT Underactuated ↗</a></div></td>
             </tr>
@@ -154,7 +157,11 @@
               <td><code>ModelBuilder → Model / State / Control / Contacts → Solver.step</code>；统一封装 MuJoCo Warp、Kamino、Steel、Featherstone、XPBD、VBD、Implicit MPM 等多求解器。</td>
               <td>静态资产（OpenUSD / MJCF / URDF）+ GPU <code>Control</code> 张量（目标角/力矩/肌腱/电气执行器）；输出零拷贝 GPU <code>State</code> 与 <code>Contacts</code>；支持 Warp-Optix 光追。</td>
               <td>本身为仿真底座；支持 NVIDIA Warp 内核自动微分求 $\partial J/\partial u$ 与 $\partial J/\partial \theta$（SysID/轨优），并作为 Isaac Lab 3.0 与 MuJoCo Playground 底层并行引擎。</td>
-              <td>不绑定单一奖励；由上层框架直接读取驻留 GPU 的 <code>State</code> 与 <code>Contacts</code> 张量批量计算奖励与张量级域随机化。</td>
+              <td>
+<div class="matrix-eq"><strong>接触求解：</strong>$\bm{f}^* = \arg\min_{\bm{f}\in\mathcal{K}}[\frac{1}{2}\bm{f}^\top(\bm{A}+\bm{R})\bm{f} + \bm{f}^\top(\bm{J}\bm{a}_0-\bm{a}_{\mathrm{ref}})]$<br>XPBD: $\Delta\lambda_j = \frac{-C_j(\bm{q})-\tilde{\alpha}_j\lambda_j}{\nabla C_j \bm{M}^{-1}\nabla C_j^\top + \tilde{\alpha}_j}$</div>
+<div class="matrix-eq"><strong>伴随梯度：</strong>$\bm{\lambda}_t = \big(\frac{\partial \ell_t}{\partial \bm{x}_t}\big)^\top + \big(\frac{\partial \bm{f}_\theta}{\partial \bm{x}_t}\big)^\top \bm{\lambda}_{t+1}$<br>$\frac{\mathrm{d}J}{\mathrm{d}\bm{\theta}} = \sum_{t=0}^{T-1}\big(\frac{\partial \bm{f}_\theta}{\partial \bm{\theta}}\big)^\top \bm{\lambda}_{t+1}$</div>
+<p class="matrix-rl-note">物理底座本身不绑定 RL 奖励，而是按求解器内生最小化接触凸二次目标（MuJoCo Warp / Kamino P-ADMM）、位置约束合规能（XPBD）或增量势能（VBD），并经 NVIDIA Warp <code>wp.Tape</code> 反传伴随梯度支撑 SysID 与可微轨优。</p>
+</td>
               <td>Linux Foundation Apache-2.0 治理；Isaac Lab + <code>mujoco_warp</code> 吞吐达 <strong>224k–440k+ env steps/s</strong>；支持刚体与柔体/颗粒双向耦合。</td>
               <td><span class="oss-badge oss-full">● Apache-2.0 完整开源</span><div class="repo-links-inline"><a href="https://github.com/newton-physics/newton" target="_blank" rel="noopener">官方代码仓库: newton-physics/newton ↗</a><a href="https://newton-physics.github.io/newton/latest/guide/overview.html" target="_blank" rel="noopener">官方文档: Newton Docs ↗</a></div></td>
             </tr>
@@ -168,7 +175,11 @@
               <td>阶段一：PPO MLP <code>[512,256,128]</code> (50 Hz, 29-DoF)；阶段二：条件 VAE (32D 连续潜空间) + <strong>19.8M Transformer 扩散</strong>（6层8头512维，20 步去噪，25 Hz）。</td>
               <td>阶段一 <strong>160D</strong> 单帧观测（58D 参考关节角/速 + 9D 锚点误差 + 6D 基座速度 + 87D 本体/上步动作，锚点相对系）；阶段二 4 步历史 + 16 步未来（0.64 s）轨迹窗口。</td>
               <td>阶段一：Isaac Lab 2.1 PPO（30k it, 自适应失败率采样 + 适度域随机化）；阶段二：仅取稳定 ≥5 s 专家 rollout 训 VAE 与 $x_0$-预测扩散，测试时 Classifier Guidance。</td>
-              <td>4 项高斯跟踪核（位置 0.3m/旋转 0.4rad/线速 1.0/角速 3.14）+ 仅 3 项正则（限位 -10、平滑 -0.1、自接触 -0.1）；扩散测试时可微代价 $G_{\text{js}}/G_{\text{wp}}/G_{\text{sdf}}$。</td>
+              <td>
+<div class="matrix-eq"><strong>Reward：</strong>$r = \sum_{s} w_s e^{-\bar{e}_s/\sigma_s^2} - 10\,r_{\mathrm{limit}} - 0.1\,r_{\mathrm{smooth}} - 0.1\,r_{\mathrm{contact}}$</div>
+<div class="matrix-eq"><strong>Diffusion：</strong>$\mathcal{L}_{\mathrm{diff}} = \mathbb{E}\|\bm{\tau}_\psi(\bm{\tau}^{\mathbf{k}},\mathbf{k}) - \bm{\tau}\|_2^2$<br>引导: $\nabla_{\bm{\tau}}\log p(\bm{\tau}|\bm{\tau}^*) = \nabla_{\bm{\tau}}\log p(\bm{\tau}) - \eta_g\nabla_{\bm{\tau}} G(\hat{\bm{\tau}}_0)$</div>
+<p class="matrix-rl-note">阶段一极简 6 项高斯核（锚点 0.5 / 相对刚体 1.0；$\sigma$: 0.3m/0.4rad/1.0/3.14）+ 3 正则配 PPO；阶段二以条件 VAE（32D, $\beta=0.01$）+ 19.8M $x_0$-扩散做测试时 Relaxed Barrier 避障与路点引导。</p>
+</td>
               <td>单一零调参配方真机 G1 完成侧手翻/旋风踢/冲刺；阶段一 ONNX CPU <strong>&lt; 1 ms</strong>；held-out AMASS 94.3% / 39.1 mm；扩散免重训组合路点与 SDF 避障。</td>
               <td><span class="oss-badge oss-partial">◐ 阶段一训练与真机部署开源（扩散未开源）</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2508.08241" target="_blank" rel="noopener">论文: arXiv:2508.08241 ↗</a><a href="https://github.com/HybridRobotics/whole_body_tracking" target="_blank" rel="noopener">训练代码: whole_body_tracking ↗</a><a href="https://github.com/HybridRobotics/motion_tracking_controller" target="_blank" rel="noopener">部署代码: motion_tracking_controller ↗</a></div></td>
             </tr>
@@ -182,7 +193,11 @@
               <td>最大 <strong>42M</strong> 单一模型：三模态编码器（机器人/SMPL/混合）→ <strong>64D FSQ 离散 Token</strong> → 控制解码器 <code>[4096×2,2048×2,1024×2,512×2]</code> (29-DoF, 50 Hz) + 辅助参考解码器。</td>
               <td><strong>930D</strong> 本体历史（10 帧 × 93D：29 $q$/29 $\dot{q}$/3 $\omega$/3 $g$/29 $a_{t-1}$，<strong>免基座线速估计</strong>）+ 未来 10 帧参考（机器人 1.0 s / SMPL 0.2 s）；严格 <strong>Position-Free 局部系</strong>。</td>
               <td>单阶段 128 GPU × 4,096 envs 端到端非对称 PPO（<strong>~21,000 GPU-h</strong>），611 h（317k 片段 / 8,447 类）动捕 + 目标命令随机化 + 自适应失败率采样。</td>
-              <td>PPO 跟踪核（末端头/腕/踝高权重，$\sigma=0.3\text{ m}$）+ 5 类物理正则；联合损失 $\mathcal{L}_{\text{ppo}} + \mathcal{L}_{\text{recon}} + \mathcal{L}_{\text{token}} + \mathcal{L}_{\text{cycle}}$。</td>
+              <td>
+<div class="matrix-eq"><strong>Reward：</strong>$r_t = \mathcal{R}(\bm{s}_t^p,\bm{s}_t^g) + \mathcal{P}(\bm{s}_t^p,\bm{a}_t)$<br>$r_{\mathrm{pos}} = \exp\!\big(-\frac{1}{|\mathcal{B}|}\sum_b \|\bm{p}_{t,b}^{p,\mathrm{rel}}-\bm{p}_{t,b}^{g,\mathrm{rel}}\|_2^2 / 0.3^2\big)$</div>
+<div class="matrix-eq"><strong>Loss：</strong>$\mathcal{L}_{\mathrm{SONIC}} = \mathcal{L}_{\mathrm{PPO}} + \mathcal{L}_{\mathrm{recon}} + \mathcal{L}_{\mathrm{token}} + \mathcal{L}_{\mathrm{cycle}}$<br>FSQ-32-32 STE（零 VQ Commitment Loss）</div>
+<p class="matrix-rl-note">单阶段 128-GPU 非对称 PPO + 三模态编码器联合对齐至 64D FSQ 离散 Token 空间（末端头/腕/踝权重 +2.0，限位 -10.0，动作平滑 -0.1），无需两阶段 Teacher-Student DAgger 蒸馏，上层规划器在冻结 Token 上做掩码交叉熵预测。</p>
+</td>
               <td>held-out AMASS 成功率 <strong>99.6%</strong>、MPJPE-L <strong>23.2 mm</strong>（较 BeyondMimic 降 41%）；Jetson Orin TRT 推理 <strong>1–2 ms</strong>；开源代码、权重与 288 h BONES-SEED。</td>
               <td><span class="oss-badge oss-full">● 训练/部署/权重/288h数据开源</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2511.07820" target="_blank" rel="noopener">论文: arXiv:2511.07820 ↗</a><a href="https://github.com/NVlabs/GR00T-WholeBodyControl" target="_blank" rel="noopener">官方代码仓库: GR00T-WholeBodyControl ↗</a><a href="https://huggingface.co/datasets/bones-studio/seed" target="_blank" rel="noopener">开源数据集: BONES-SEED (288h) ↗</a></div></td>
             </tr>
@@ -196,7 +211,11 @@
               <td>训练期：HME 周期编码器 + ~300–384 簇 MLP PPO 专家；部署期无路由统一学生：<strong>12 层 RoPE 因果 Transformer</strong>（S 5.7M / B 22.1M / <strong>L 80.4M</strong>，29-DoF，50 Hz）。</td>
               <td>最近 <strong>32 帧</strong>本体历史 $o_{t-31:t}$（0.64 s RingBuffer：$q,\dot{q},\omega,g,a_{t-1}$）+ 当前/未来参考动作 $r_{t:t+H}$；局部 Position-Free 系；无外感知。</td>
               <td>MuJoCo-MJX 两阶段（合计 <strong>~15,000 GPU-h</strong>）：① ~300 簇各 32,768 envs 训 PPO（12k 4090-h）；② 学生闭环采样并行 DAgger 蒸馏（200k 步, batch 32k, 3k H100-h），数据 <strong>20 亿帧</strong>。</td>
-              <td>阶段一标准全身跟踪+正则 PPO 奖励；阶段二 DAgger 监督采用 <strong>Smooth L1（Huber）损失</strong>对齐对应簇专家确定性动作，抗极端异常值主导梯度。</td>
+              <td>
+          <div class="matrix-eq"><strong>专家奖励：</strong>$r_t = \sum_{k} w_k\big(e^{-\alpha_p\|\bm{e}_k^p\|_1} + e^{-\alpha_o\|\bm{e}_k^o\|_1} + e^{-\alpha_v\|\bm{e}_k^v\|_1}\big) - r_{\mathrm{penal}}$<br>下身 $w_k=1.5$，上身 $0.75$，$\alpha_p=1.0$</div>
+          <div class="matrix-eq"><strong>DAgger 蒸馏：</strong>$\mathcal{L}_{\mathrm{DAgger}} = \mathbb{E}_{d_\pi}\big[\operatorname{SmoothL1}_\delta(\pi_\theta(o,r) - \mu_{\phi_m}^{\mathrm{exp}})\big]$</div>
+          <p class="matrix-rl-note">先由 HME 周期自编码分簇为 ~300–384 个 PPO 专家分治解决探索尺度冲突，再以闭环 DAgger + Smooth L1 蒸馏至 12 层 RoPE 因果 Transformer（5.7M–80.4M），抑制过渡异常帧梯度。</p>
+        </td>
               <td>打破 MLP 在百万帧级的数据饱和，验证 5.7M→80.4M Transformer 幂律泛化；单学生免专家切换抖动；4090 单步推理 <strong>&lt; 1.5 ms</strong>；已开源 ONNX 权重与 G1 部署。</td>
               <td><span class="oss-badge oss-partial">◐ 推理、MuJoCo-MJX 评估与真机部署/ONNX 权重开源（训练代码待放）</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2606.03985" target="_blank" rel="noopener">论文: arXiv:2606.03985 ↗</a><a href="https://github.com/GalaxyGeneralRobotics/Humanoid-GPT" target="_blank" rel="noopener">官方代码仓库: GalaxyGeneralRobotics/Humanoid-GPT ↗</a></div></td>
             </tr>
@@ -210,7 +229,11 @@
               <td>四模块闭环：纯净运动编码器 $E$ → 量化器 $Q$ (Token $\bm{z}_t$) → <strong>在线近端重建头 $D_{\text{recon}}$</strong> → 控制解码器 $D_{\text{ctrl}}(\bm{z}_t, \bm{s}_t^p, \bm{e}_{\text{track}})$；29-DoF，50 Hz（手部 12D 并行旁路）。</td>
               <td>校准五点参考 $H_5'$（骨盆+双腕+双踝，单帧 45D × <strong>4 帧 = 180D，仅 0.06 s 前瞻</strong>）+ 本体历史 + <strong>FK 显式跟踪误差直通解码器</strong>；支持 Global / Re-locate 双模式。</td>
               <td>单阶段 MuJoCo 非对称 PPO，<strong>1,081 小时（406,222 段，77% 自采操作动捕）</strong>离线配对全关节轨迹 $R$ 塑形 Critic/Reward；PPO 梯度穿透误差公式回传优化 $D_{\text{recon}}$。</td>
-              <td>$\mathcal{L} = \mathcal{L}_{\text{PPO}} + \lambda_{\text{near}}\|\hat{H}_5'-H_5'\|^2 + \lambda_{\text{future}}\mathcal{L}_{\text{future}} + \lambda_{\text{cycle}}\|E(\hat{H}_5')-\mathrm{sg}(E(H_5'))\|^2$。</td>
+              <td>
+          <div class="matrix-eq"><strong>非对称分布塑形奖励：</strong>Actor 仅见校准五点 $H_5'$，Reward/Critic 用离线精选全关节 $R$（29 关节 + 14 刚体）塑形</div>
+          <div class="matrix-eq"><strong>四项联合目标：</strong>$\mathcal{L} = \mathcal{L}_{\mathrm{PPO}} + \lambda_{\mathrm{near}}\|\hat{H}_5'-H_5'\|_2^2$<br>$+ \lambda_{\mathrm{fut}}\mathcal{L}_{\mathrm{fut}} + \lambda_{\mathrm{cyc}}\|E(\hat{H}_5')-\mathrm{sg}(E(H_5'))\|_2^2$</div>
+          <p class="matrix-rl-note">显式双腕/双踝误差 $\bm{e}_t$ 绕过量化器直通解码器，且 PPO 策略梯度穿透 $\bm{e}_t^{\mathrm{recon}}$ 反传优化近端重建头 $D_{\mathrm{recon}}$，解决高层 Token 控制 0% 成功率死结。</p>
+        </td>
               <td>真机全局手腕误差 <strong>44.58 mm</strong>、脚踝 <strong>35.70 mm</strong>（较 SONIC-SMPL 降 <strong>73%</strong>）；遥操数采效率 <strong>4.8×（成功率 98.03%）</strong>；VLA Token 自主踢箱 <strong>0% → 90%</strong>。</td>
               <td><span class="oss-badge oss-partial">◐ 推理/部署/遥操开源 + v0 权重（训练未开源）</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2611.00193" target="_blank" rel="noopener">论文: arXiv:2611.00193 ↗</a><a href="https://github.com/ArchonRobotics/anchor" target="_blank" rel="noopener">官方代码仓库: ArchonRobotics/anchor ↗</a><a href="https://huggingface.co/ArchonRobotics/anchor" target="_blank" rel="noopener">预训练权重: HF: ArchonRobotics/anchor ↗</a></div></td>
             </tr>
@@ -224,7 +247,11 @@
               <td>训练全系统 <strong>440.5M</strong>（后向 $B(s')\in\mathbb{R}^{256}$ + 前向 $F(s,a,z)\in\mathbb{R}^{256}$ + 风格判别器 + 安全 Critic）；真机部署仅 Actor <strong>31.9M</strong>（29-DoF，50 Hz）。</td>
               <td>部署仅 <strong>4 帧本体历史</strong>（单帧 ~64D 局部关节/IMU）+ 256D 任务潜变量 $z$；纯本体系（无世界 $x,y,\psi$，无外感知）；训练期 Critic 享 463D 特权状态。</td>
               <td>IsaacGym（HumanoidVerse）1,024 envs 离策略 FB-CPR：LAFAN1 40 类动作先验，Buffer 5M，Batch 1,024，<strong>UTD=16</strong>，3M 更新（<strong>192M env steps</strong>，$\gamma=0.98$）。</td>
-              <td>后继测度低秩分解 $M_z^\pi \approx F(s,a,z)^\top B(s')\rho$ + 人类风格对抗判别器 + 安全 Critic 风险惩罚；零样本奖励投影 $z_r = \frac{1}{N}\sum r(s_i)B(s_i)$。</td>
+              <td>
+          <div class="matrix-eq"><strong>零样本奖励投影与预训练先验：</strong>$z_R = \mathcal{P}\big(\frac{1}{N}\sum r(s_i)B(s_i)\big)$；预训练仅用风格判别 $r_D$ 与安全惩罚 $r_{\mathrm{aux}}$</div>
+          <div class="matrix-eq"><strong>FB-CPR 损失：</strong>$\mathcal{L}_{\mathrm{FB}} + 100\,\mathcal{L}_{\mathrm{ortho}}$；$\mathcal{L}(\pi) = -\mathbb{E}[F^\top z + \lambda_D Q_D + \lambda_R Q_R]$</div>
+          <p class="matrix-rl-note">无任务标签离策略学习后继测度低秩分解 $M_z^\pi \approx F^\top B \rho$（$d=256, \gamma=0.98$），配合特权风格/安全双 Critic，单 31.9M Actor 免微调统一 Reward/Goal/Tracking。</p>
+        </td>
               <td>首个在真机 G1 落地的可提示 BFM；单一 31.9M 策略统一 Tracking / Goal / Reward 三接口，支持潜空间 CEM / DIAL-MPC 少样本在线规划；代码与权重全开源。</td>
               <td><span class="oss-badge oss-full">● 训练/推理/ONNX/权重完整开源</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2511.04131" target="_blank" rel="noopener">论文: arXiv:2511.04131 ↗</a><a href="https://github.com/LeCAR-Lab/BFM-Zero" target="_blank" rel="noopener">官方代码仓库: LeCAR-Lab/BFM-Zero ↗</a><a href="https://huggingface.co/LeCAR-Lab/BFM-Zero" target="_blank" rel="noopener">预训练权重: HF: LeCAR-Lab/BFM-Zero ↗</a></div></td>
             </tr>
@@ -238,7 +265,11 @@
               <td>交互耦合 $B_\psi(s), F_\phi(s,a,z) \in \mathbb{S}_{16}^{255}$（$d=256, r=16$）+ <strong>LOGO 黎曼切空间算子</strong> + 共享 50 Hz Actor $\pi_\vartheta$ + 风格判别器 $Q_D$ &amp; 物理稳定 $Q_{\text{aux}}$；29-DoF。</td>
               <td>耦合四元状态 $s_t = (s^{\text{hum}}, s^{\text{obj}}, s^{\text{con}}, s^{\text{id}})$（含物体 6D/速度/存在二值标志、双手-物相对向量与共享任务 ID）+ 历史 $h_t$ + LOGO 切空间向量 $m_t(z_\star)$。</td>
               <td>离策略 URL 混训纯人体动捕（物体标志 0）+ 仿真箱体全状态探索（标志 1，含倒地/脱手）；8× H200 分布式，166.56M 环境步，$\gamma=0.98$；LOGO 对 $B_\psi$ 施加 <code>sg</code>。</td>
-              <td>三元损失 $\mathcal{L}_{\text{FB}}+\lambda_D\mathcal{L}_D+\lambda_{\text{aux}}\mathcal{L}_{\text{aux}}$；动态量纲平衡 $w=|Q_F|$；LOGO 损失 $\mathcal{L}_{\text{base}} + 0.005(\frac{4}{7}\mathcal{L}_{\text{local}} + \frac{3}{7}\mathcal{L}_{\text{goal}})$。</td>
+              <td>
+          <div class="matrix-eq"><strong>零样本交互推断：</strong>$z_r = \mathcal{P}\big(\frac{1}{N}\sum B_\psi(s_i)r(s_i)\big)$（支持 Carry / Push / Kick 分阶段奖励与风格混合）</div>
+          <div class="matrix-eq"><strong>三元表征 + LOGO 损失：</strong>$\mathcal{L}_{\mathrm{FB}}+\lambda_D\mathcal{L}_D+\lambda_{\mathrm{aux}}\mathcal{L}_{\mathrm{aux}}$<br>$\mathcal{L}_{\mathrm{LOGO}} = \mathcal{L}_{\mathrm{base}} + 0.005\big(\frac{4}{7}\mathcal{L}_{\mathrm{local}} + \frac{3}{7}\mathcal{L}_{\mathrm{goal}}\big)$</div>
+          <p class="matrix-rl-note">在半径 $r=16$ 超球面上引入球面对数映射 LOGO 算子解耦单步触碰与 8 步长程目标，并用 $w=\operatorname{detach}(\operatorname{mean}(|Q_F|))$ 动态平衡评论家量纲。</p>
+        </td>
               <td>Carry Box <strong>94.3%</strong>、2000 N 猛击摔倒后复抓 <strong>SR-R 89.3%</strong>（OmniContact 仅 <strong>1.3%</strong>）；去 LOGO 暴跌 -43.3 pp；一模型免微调执行 Carry/Push/Kick 与技能串联。</td>
               <td><span class="oss-badge oss-full">● 完整训练代码 + 166.56M 步权重开源</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2610.06129" target="_blank" rel="noopener">论文: arXiv:2610.06129 ↗</a><a href="https://github.com/Roboparty/I-BFM-Code" target="_blank" rel="noopener">官方代码仓库: Roboparty/I-BFM-Code ↗</a></div></td>
             </tr>
@@ -252,7 +283,9 @@
               <td>极简盲视 $B_\phi(x)\in\mathbb{S}_{16}^{255}$ + 共享 <strong>CNN+GRU 深度编码器</strong> (256D) + 可部署速度估计器 $E_\eta$ (3D) + 6 残差块 2048 宽感知 Actor + <strong>5 类双集成特权评论家</strong> ($F, Q_D, Q_A, Q_H, Q_V$)。</td>
               <td>部署 <strong>985D</strong>：473D（64D 本体 + 29D $a_{t-1}$ + 372D 4 步历史 + 5D ERI 航向/速度 + 3D $\text{sg}(\hat{v})$）+ 256D 意图 $z_t$ + 256D <strong>8 帧 $18\times 32$ 深度图</strong>（跨越 0.7 s）；训练期 Critic 含 273D 地形高程。</td>
               <td>MJLab（MuJoCo 3.8）<strong>8× H200 约 10 h</strong>（1,024 envs，1.92 亿步，$\gamma=0.98$）；仅 <strong>40 条平地 LaFAN1</strong> 先验 + 7 大地形族 × 10 难度在线探索，零地形示教。</td>
-              <td>保守双集成 Actor 目标 $-\langle Q_{\text{FB}}^-\rangle - \alpha(0.01 Q_D^- + 0.02 Q_A^- + 0.002 Q_H^- + 0.002 Q_V^-) + \mathcal{L}_{\text{est}}$；$Q_A$ 含 6 维物理惩罚（含足端绊倒 $c_{\text{stumble}}$）。</td>
+              <td><div class="matrix-eq"><strong>Reward / Intent：</strong>$Q_{\mathrm{FB}} = F_\psi^\top z$，$z_r=\mathcal{P}(\frac{1}{N}\sum r_i B_\phi(x_i))$<br>ERI $r_H, r_V$；$r_A^{\mathrm{raw}}=-0.1 c_{\mathrm{rate}}-10 c_{\mathrm{lim}}-c_{\mathrm{imp}}-4 c_{\mathrm{slip}}-c_{\mathrm{ank}}-2 c_{\mathrm{stmb}}$</div>
+<div class="matrix-eq"><strong>Loss：</strong>$\mathcal{L}_{\mathrm{FB}} + 100\,\mathcal{L}_{\mathrm{ortho}}$；$\mathcal{L}_{\mathrm{actor}}=-\langle Q_{\mathrm{FB}}^-\rangle$<br>$-\alpha[0.01 Q_D^-+0.02 Q_A^-+0.002 Q_H^-+0.002 Q_V^-]+\mathcal{L}_{\mathrm{est}}$</div>
+<p class="matrix-rl-note">盲视后向网 $B_\phi(x)$ 仅看 527D 纯身体状态锁死“地形无关意图”，五类保守双集成特权评论家叠加足端绊倒罚 $c_{\mathrm{stumble}}$ 与水平 ERI 约束，借深度特征端到端涌现 7 类地形自适应。</p></td>
               <td>未见 SOMA 跨 7 类地形 5 秒抗扰恢复率 <strong>RR@5s 61.4%</strong>（UFO 16.6% / PMT <strong>0.5%</strong>）；航向误差仅 <strong>$6.7^\circ$</strong>（UFO $28.9^\circ$）；G1 + D435i 板载 CPU 50 Hz 零样本跨楼梯。</td>
               <td><span class="oss-badge oss-full">● 8-GPU DDP 训练/推理/ONNX 开源（权重需自训）</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2610.15833" target="_blank" rel="noopener">论文: arXiv:2610.15833 ↗</a><a href="https://github.com/Roboparty/P-BFM" target="_blank" rel="noopener">官方代码仓库: Roboparty/P-BFM ↗</a></div></td>
             </tr>
@@ -266,7 +299,9 @@
               <td>训练 394.41M / <strong>纯策略部署 33.08M</strong>（ResMLP）：共享球面编码器 $E_\phi\in\mathbb{S}_{16}^{255}$ + 观测蒸馏 $E_\eta^{\text{obs}}$ (1.44M) + 2 集成<strong>目标无关 $D_\nu(z,a)$</strong> + 2 集成<strong>动作无关 $S_\xi(z,z_g)$</strong> + $\pi_\theta$ (31.64M) + 腕/根读出头。</td>
               <td>无奇异世界根位姿 $\rho_t = (x,y,\sin\psi,\cos\psi)$ 融入共享潜空间；部署输入机载本体 + <strong>LiDAR FAST-LIO $\hat{\rho}_t$</strong> + 历史 $h_t$ + 孤立目标 $z_g$ 或轨迹序列；MPC 前瞻 3–24 步。</td>
               <td>Isaac Sim 4,096 envs 离策略 <strong>300M 步</strong>（UTD=16, Buffer 5.12M, Batch 4,096），4.78 h G1 动捕先验 + 30% 倒地初态 + 多源目标重标记；沿 $\pi_\theta\to D_\nu\to S_\xi$ 复合解析梯度更新。</td>
-              <td>世界损失 $\lambda_D\mathcal{L}_D + \mathcal{L}_S + 10^{-4}\mathcal{L}_{\text{orth}} + 0.05\mathcal{L}_{\text{wrist}}$（$\lambda_D$ 余弦退火 $0.1\to 0.001$）；策略最大化悲观集成 $q^- + w(0.005 C^- + 0.005 A^-)$。</td>
+              <td><div class="matrix-eq"><strong>Reward / MPC：</strong>$r_g=\langle E_\phi(s), z_g\rangle = d-\frac{1}{2}\|z-z_g\|_2^2$<br>MPC: $\mathcal{J}_t=\sum\gamma^k(c_k+\lambda_a\|a_k-\bar{a}_k\|_2^2+\lambda_\Delta\|\Delta a_k\|_2^2)$</div>
+<div class="matrix-eq"><strong>Loss：</strong>$\mathcal{L}_{\mathrm{world}}=\lambda_D\mathcal{L}_D+\mathcal{L}_S+10^{-4}\mathcal{L}_{\mathrm{orth}}+0.05\mathcal{L}_{\mathrm{wrist}}$<br>$\mathcal{L}_\pi=-\frac{1}{d}\mathbb{E}[q^-+w(0.005C^-+0.005A^-)]$</div>
+<p class="matrix-rl-note">球面 JEPA 内积严格等价负欧氏距离平方；Dynamic–Successor 解耦仅凭 1 步物理预测 + 1 次后继查询反传长程解析梯度，部署期零重训复用于 BeJEPA-MPC 将滞后压至 21.2 ms。</p></td>
               <td>20 s AMASS 全局误差 <strong>219.5 mm</strong>（较 BFM-Zero 降 <strong>61.7%</strong>、较 SONIC 降 <strong>58.7%</strong>）；滞后 94.8→<strong>21.2 ms</strong>；G1 真机无轨迹自主倒地爬起与遭猛踢后精确踩回原点金环。</td>
               <td><span class="oss-badge oss-paper">○ 论文与项目主页公开（训练/部署代码未开源）</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2610.23127" target="_blank" rel="noopener">论文: arXiv:2610.23127 ↗</a><a href="https://ylyem9x.github.io/BeJEPA-project/" target="_blank" rel="noopener">官方主页: BeJEPA Project Page ↗</a></div></td>
             </tr>
@@ -280,7 +315,9 @@
               <td>确定性世界模型 $f_\omega$ <code>MLP (2048×3)</code> + 软终止头 $d_\omega$；解耦编解码确定性策略：动作编码器 (→32D tanh) + 速度编码器 (→32D) + 共享解码器 <code>[2048,1024,512,256]→29D</code>；接口专属 Critic。</td>
               <td><strong>930D</strong> 本体历史（10 帧 × 93D，噪声独立外注）+ 未来 <strong>10 帧（0.20 s）</strong>参考动作或速度命令；特权 WM 享全物理状态 + <strong>33D 仿真上下文 $\bm{\xi}$</strong>（摩擦/零偏/CoM）；锚点对齐局部系。</td>
               <td>MuJoCo Warp 4,096 envs 单循环：采数据 → $k=8$ 步自回归拟合 $f_\omega$ → 冻结 WM 展开 <strong>$H=32$ 步（0.64 s）</strong>闭环 BPTT + Critic 自举；Adam 双重梯度裁剪；129,514 条 BONES-SEED（264.6 h）。</td>
-              <td>BeyondMimic 跟踪高斯核（位置 0.3 / 姿态 0.4）+ 平滑 -0.1 + 软限位 -2.0（<strong>去自碰撞罚</strong>）；软存活 $\hat{c}_{t+1}=\hat{c}_t(1-\hat{d}_{t+1})$；下游速度接口直接走 WM BPTT RL + 0.1 潜对齐。</td>
+              <td><div class="matrix-eq"><strong>Reward：</strong>$r_t = \Delta t\big[\sum w_m e^{-E_m/\sigma_m^2} - 0.1\|\Delta\mathbf{a}_t\|_2^2 - 2.0 c_{\mathrm{limit}}\big]$<br>锚点 $0.5$、去自碰罚；软存活 $\hat{c}_{t+1}=\hat{c}_t(1-\hat{d}_{t+1})$</div>
+<div class="matrix-eq"><strong>Loss：</strong>$\mathcal{L}_{\mathrm{WM}}$（$k=8$ + BCE）；$\mathcal{L}_V$（软终止 GAE）<br>$\mathcal{L}_\pi=-\mathbb{E}[\sum_{t=0}^{31}\gamma^t\hat{c}_t\hat{r}_{t+1}+\gamma^{32}\hat{c}_{32}V_\psi]$（BPTT）</div>
+<p class="matrix-rl-note">全动作库共享单一可微世界模型，沿 $H=32$ 步确定性闭环想象反传一阶解析梯度，省 $64\times$ 想象步数并消除了随机策略的自碰撞刷分漏洞。</p></td>
               <td><strong>1× H100 3 h</strong> 超越 128 卡 7 天 SONIC（省 <strong>&gt;1000× 算力</strong>）；<strong>2× H100 9.8 h</strong> 129,514 条动作 <strong>0 失败</strong>；吞吐快仿真 <strong>11×–62×</strong>、省 <strong>64×</strong> 样本；真机原地 360° 空翻。</td>
               <td><span class="oss-badge oss-full">● Apache-2.0 官方仓库完整开源</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2610.28480" target="_blank" rel="noopener">论文: arXiv:2610.28480 ↗</a><a href="https://github.com/HybridRobotics/supermimic" target="_blank" rel="noopener">官方代码仓库: HybridRobotics/supermimic ↗</a></div></td>
             </tr>
@@ -294,7 +331,9 @@
               <td>跨三机 100% 共享权重：局部骨盆系<strong>零初始化残差 WM</strong> <code>(2048×3)</code> + <strong>单调风险终止头</strong>；构型无关 $E, E_{\text{kp}}$ (→32D) + <strong>逐层 FiLM 调制解码器 $D$</strong> (→29D)；共享双 Critic。</td>
               <td><strong>125D 静态构型描述符 $\bm{m}_b$</strong>（116D 执行器对数参数 + 9D 几何质量）；部署 930D 本体（原生 IMU 系）+ <strong>Position-Free</strong> 670D 全动作或 <strong>465D 五点关键点</strong>（未来 10 帧，0.20 s）。</td>
               <td>3× H100 同步训练 40k it（<strong>16.3 GPU-h</strong>），每机 4,096 envs 跨构型等权梯度平均；128,786 条三机共有 BONES-SEED；$H_m=8$ 残差拟合 + $H_\pi=32$ BPTT + 0–40 ms 延迟与五点抖动。</td>
-              <td>沿用 SuperMimic 14 标准刚体跟踪核（$r_{\max}=0.1$）；全动作加跨机均值潜对齐 $0.05\|\bm{z}_i^b-\mathrm{sg}(\bar{\bm{z}}_i)\|^2$；五点冻结 $D$ 加 $0.1\|\bm{z}^{b,\text{kp}}-\mathrm{sg}(\bm{z}^{b,\text{motion}})\|^2$。</td>
+              <td><div class="matrix-eq"><strong>Reward / Scaling：</strong>沿用 14 标准刚体跟踪核（$r_{\max}=0.1$）；力矩比例动作映射 $\alpha_{b,j}=\frac{0.25\,\tau_{b,j}^{\max}}{k_{p,b,j}}$；单调风险软终止 $\hat{d}=1-(1-p_z)(1-p_u)$</div>
+<div class="matrix-eq"><strong>Loss：</strong>$\mathcal{L}_{\mathrm{wm}}^b=\mathcal{L}_{\mathrm{state}}^b+\mathcal{L}_{\mathrm{term}}^b$（局部 $F_t$ 残差）<br>$\mathcal{L}_{\mathrm{motion}}^b=-\hat{J}_b+0.05\mathcal{L}_{\mathrm{align}}^b$；$\mathcal{L}_{\mathrm{kp}}^b=-\hat{J}_b^{\mathrm{kp}}+0.1\mathcal{A}_b$</div>
+<p class="matrix-rl-note">25% 力矩比例缩放统一异构硬件动作量纲，零初始化局部残差世界模型与 FiLM 解码器搭配跨机潜指令均值对齐，以 16.3 GPU-h 令单一权重追平反超 G1/X2/T2 三套单机专家。</p></td>
               <td>单一权重在 128,786 条全量动作上<strong>追平甚至反超三套单机专家</strong>（G1 99.75% / X2 <strong>99.89%</strong> / T2 <strong>99.89%</strong>，全部 6 组合回报差 $\le 0.018$）；G1 真机零样本舞蹈 + PICO 五点 VR 遥操。</td>
               <td><span class="oss-badge oss-full">● Apache-2.0 开源 + 多机统一 ONNX 权重与 VR 遥操</span><div class="repo-links-inline"><a href="https://lzyang2000.github.io/morphmimic/static/morphmimic.pdf" target="_blank" rel="noopener">论文 PDF: morphmimic.pdf ↗</a><a href="https://github.com/lzyang2000/morphmimic" target="_blank" rel="noopener">官方代码仓库: lzyang2000/morphmimic ↗</a></div></td>
             </tr>
@@ -308,7 +347,15 @@
               <td>瘦身<strong>半隐式 WM</strong> <code>3×1024</code>（梯形漂移权 $w_{\text{drift}}=0.625$）；双编码器 <code>mlp</code>(32D) / <code>xattn</code>(128D) + <strong>参考动作残差直连</strong>（<code>pi_ref_skip</code> / 冻结 <code>kp2q</code>）+ <strong>27D <code>kp_err</code> 直通解码器</strong>。</td>
               <td>10 帧基础本体（G1 990D / RP1 960D，含关键 <strong>6D 相对参考根姿态 <code>rel</code></strong>）+ 27D 最新帧 <code>kp_err</code> + 未来 10 帧（0.20 s）全关节（730/710D）或跨形态 <strong>6 点 <code>sparse5</code>（510D）</strong>；盲视部署，WM 享 55 点地形扫描与隐形 2 kg 负载。</td>
               <td>单张 <strong>RTX 4090 仅 28 min</strong>（41 h 精选库，8.2 it/s，单 CUDA Graph，bf16 乘+fp32 积分）；<strong>Muon (wd=0.1)</strong> + <code>FlatAdam</code>；320k 四重护栏（<code>v_clip_raw</code>/<code>guard 5</code>/<strong>去收集噪声 <code>action_noise=0</code></strong>）+ <code>act_lag 1,4</code> + 自动地形反推。</td>
-              <td><strong>窄高斯核 <code>std_scale=0.35</code></strong> + 手腕极窄核 5.25 cm + 接触防滑 0.25 + 优势加权自模仿 SIL + <strong>Critic 价值梯度一致性 <code>v_gcons=0.5</code></strong> + <code>sparse5</code> 关节辅助监督 <code>kp_aux=1.0</code>。</td>
+              <td>
+          <div class="matrix-eq">
+            <strong>Reward：</strong>$r_t = \Delta t\big[\sum_k w_k e^{-e_k/\sigma_k^2} + w_{\text{wrist}} e^{-e_{\text{wrist}}/0.0525^2}$<br>$+ 0.25\,r_{\text{contact}} - 0.1\|\Delta\bm{a}_t\|_2^2 - 2.0\sum_j \ell_j\big]$（$\sigma_p=0.105\,\mathrm{m}$）
+          </div>
+          <div class="matrix-eq">
+            <strong>Loss：</strong>$\mathcal{L}_\pi = -\hat{J}_{32}^{\text{BPTT}} + 1.0\,\mathcal{L}_{\text{SIL}} + 1.0\,\mathcal{L}_{\text{kp_aux}}$<br>$\mathcal{L}_V = \mathcal{L}_{\text{TD}}^{\text{raw}} + 0.5\,\mathcal{L}_{\text{gcons}}$；$w_{\text{drift}} = 0.625$
+          </div>
+          <p class="matrix-rl-note">窄高斯核（<code>std_scale=0.35</code>）与 5.25 cm 手腕极窄核恢复厘米级 BPTT 解析梯度；配防滑接触奖励、优势加权 SIL、价值梯度一致性 <code>v_gcons</code> 及 320k 四重防崩护栏。</p>
+        </td>
               <td>5 集零样本均值 <strong>37.4 mm (G1) / 38.7 mm (RP1)</strong>（操作集 <strong>16.3–21.4 mm</strong>，超 SONIC 55.1 / SuperMimic 57.5 降 <strong>~30%</strong>）；<code>sparse5</code> (41.3 mm) 凭 6 点碾压全部全关节基线；13 min 全量 BONES-SEED <strong>99.05%</strong>（170k 达 <strong>99.80%</strong>）。</td>
               <td><span class="oss-badge oss-full">● MIT 全量开源 + G1 &amp; RP1 预训练权重</span><div class="repo-links-inline"><a href="https://github.com/Roboparty/PartyMimic" target="_blank" rel="noopener">官方代码仓库: Roboparty/PartyMimic ↗</a><a href="https://roboparty.github.io/PartyMimic/" target="_blank" rel="noopener">技术主页: PartyMimic Report ↗</a></div></td>
             </tr>
@@ -322,7 +369,15 @@
               <td>局部 <code>SE(2)</code> 不变 WM <code>3×1024</code>（升级 <strong><code>ImpulseWorldModel</code></strong>：硬编码摩擦锥+CoP+精确接触雅可比 $J_c^\top W$）+ 零参数可微地形查询；部署策略 ELU MLP <code>[512,256,128]</code> (<code>hist=1</code>) + FPM 或 3 层体素 CNN (64D)。</td>
               <td><strong>零参考动作</strong>；单帧本体（G1 99D / ANYmal 50D，<strong>显式含 3D 基座线速 <code>v_b</code></strong>）+ 速度/局部目标 + FPM 高程图块（102/108D）或 10 Hz 前后双 LiDAR <strong>$32\times 32\times 40$ 占据体素</strong>；WM 享局部地形特征。</td>
               <td>Isaac Lab 3 + Newton (4,096–8,192 envs, UTD=0.4, 推力跳变自动屏蔽)；$W=8$ 步 WM + $H=32$ 步<strong>低支撑触地事件梯度截断</strong> + 0.1× 似然比 + Muon + SGS 课程；<strong>16 GB 5080 12.1 h 训完 3D G1</strong>。</td>
-              <td>混合目标 $-\mathbb{E}[G_0] - 0.1\mathcal{L}_{\text{LR}} + 2.0\mathcal{L}_{\text{mirror}}$；~20 项手工步态/落脚点/边缘惩罚 + <strong>可微接触冲击惩罚</strong>（G1 450 N / ANYmal 600 N，靠 <code>ImpulseWorldModel</code> 想象中直算）。</td>
+              <td>
+          <div class="matrix-eq">
+            <strong>Reward：</strong>$r_t = r_{\text{vel/goal}} + 0.25\,r_{\text{gait}} - 3.0\,c_{\text{foothold}}^{\text{STE}} - 300\,c_{\text{flat}}$<br>$- 0.5\,c_{\text{edge}} - 20\,c_{\text{roll}} - 1.0\,c_{\text{impact}}(\hat{\bm{F}})$
+          </div>
+          <div class="matrix-eq">
+            <strong>Loss：</strong>$G_t = r_t + \gamma(1-\rho_t)[e_t V_\psi(\hat{s}_{t+1}) + (1-e_t)G_{t+1}]$<br>$\mathcal{L}_\pi = -\mathbb{E}[G_0] - 0.1\,\mathcal{L}_{\text{LR}} + 2.0\,\mathcal{L}_{\text{mirror}}$
+          </div>
+          <p class="matrix-rl-note">零动捕先验，借静态地形精确可微查询与 <code>ImpulseWorldModel</code> 在想象期直算 450 N / 600 N 接触冲击罚；低支撑触地事件 $e_t=1$ 定点截断 BPTT 并配 $0.1\times$ 似然比补齐梯度。</p>
+        </td>
               <td>快 PPO <strong>4.9×–6.1×</strong>、省 <strong>10× 仿真步数</strong>；G1 2.5D 成功率 <strong>91.8%</strong>（PPO 84.9%，真机跨钢梯/双层床垫）、ANYmal 3D 攀爬 <strong>91.0%</strong>（PPO 81.2%）、G1 3D 钻低杆 <strong>99.7%</strong>；截断使梯度余弦 <strong>0.48→0.91</strong>。</td>
               <td><span class="oss-badge oss-full">● MIT 完整开源（四大子包 + MuJoCo Sim2Sim + ONNX）</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2611.41771" target="_blank" rel="noopener">论文: arXiv:2611.41771 ↗</a><a href="https://github.com/leggedrobotics/terrain-grounded-imagination" target="_blank" rel="noopener">官方代码仓库: terrain-grounded-imagination ↗</a></div></td>
             </tr>
@@ -336,7 +391,15 @@
               <td>48 探针地形 WM <code>3×2048</code> (LN+GELU)；双编码器共享解码器：部署保留 <strong>3 层深度 CNN (16-32-64 → 128D) + 视觉 MLP (→32D)</strong> 与共享解码器 (→29D)；仅训练期保留特权跟踪器 $E^m$ 与 Critic。</td>
               <td><strong>部署零参考、零 <code>v_b</code>、零里程计</strong>：单视角 <strong>$58\times 87$ 延迟深度图</strong>（3–4 步延迟 + 自身胶囊遮挡）+ 15D 离散方向指令 + 930D 本体历史（10 帧）；特权 WM 享 <strong>192D 48 刚体探针 $\phi(s)$</strong>。</td>
               <td>MuJoCo Warp 4,096 envs <strong>50/50 联合</strong>（2,048 特权跟踪 + 2,048 视觉）；$K=8$ 步 WM 重算探针 + $H=32$ 步 BPTT + <strong><code>sg[R]</code> 渲染梯度截断（提速 2.2×）</strong> + Muon（CNN 用 Adam）；单卡 <strong>1.3–7.6 h</strong>。</td>
-              <td>沿用 SuperMimic 全身参考跟踪核 + 软存活 + 终端特权 Critic（<strong>零显式速度奖励</strong>）；视觉轨迹叠加单向潜对齐 $\mathcal{L}_{\text{align}} = \frac{0.1}{32}\|z_t^v - \mathrm{sg}(z_t^m)\|_2^2$ 防后期解码器坍塌。</td>
+              <td>
+          <div class="matrix-eq">
+            <strong>Reward：</strong>$r_t = \Delta t\big[\sum w_k e^{-e_k/\sigma_k^2} - 0.1\|\Delta\bm{a}_t\|_2^2 - 2.0\sum_j\ell_j\big]$<br><strong>零显式速度奖励</strong>；软存活 $\hat{c}_{t+1}=\hat{c}_t(1-\hat{p}_{t+1})$
+          </div>
+          <div class="matrix-eq">
+            <strong>Loss：</strong>$\max_\theta\,\hat{J}_{32}^{\text{50/50}}(\theta;\mathrm{sg}[R]) - \frac{0.1}{32}\|\bm{z}_t^v - \mathrm{sg}(\bm{z}_t^m)\|_2^2$<br>探针 $\bm{f}_p = [c_p,\;\mathrm{clip}(1-c_p,0,1)R^\top\bm{n}_p]$
+          </div>
+          <p class="matrix-rl-note">48 刚体探针（保留梯度）精准刻画三维撑箱/翻墙接触；50/50 联合单阶段 BPTT 仅截断渲染器梯度 <code>sg[R]</code> 提速 $2.2\times$，单向潜对齐守住后期共享解码器流形。</p>
+        </td>
               <td>PHP5 <strong>1.3–1.6 GPU-h 达 40/40</strong>（吊打 40.8 h PHP）；Parkour16 <strong>7.6 h 达 166.7/185（最高 173）</strong>（PPO ≤2）；未见障碍组合整条通关 <strong>82.0%</strong>；跨 MuJoCo/Genesis/Isaac Sim 零样本导出。</td>
               <td><span class="oss-badge oss-full">● Apache-2.0 全量开源 + 浏览器实时演示（真机结果待发布）</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2612.23596" target="_blank" rel="noopener">论文: arXiv:2612.23596 ↗</a><a href="https://github.com/SuperVisualMimic/SuperVisualMimic" target="_blank" rel="noopener">官方代码仓库: SuperVisualMimic ↗</a></div></td>
             </tr>
@@ -350,7 +413,15 @@
               <td>半隐式 WM $f_\phi$ <code>3×2048</code> (8.82M, $w=0.625$)；<strong>严格左右反射等变策略</strong> $\pi_\theta$ (9.12M, 含速度前馈参考残差先验 + EMA)；双特权 Critic (535k)；离线冻结距离网 <code>LegGapNet</code>+<code>BodyGapNet</code> (1.05M, 占时 1.1%)。</td>
               <td><strong>990D</strong> 本体历史（10 帧 × 99D，含 <strong>6D 相对参考根姿态</strong>）+ <strong>730D</strong> 未来 10 帧全关节目标（0.20 s, Position-Free + 初始 Yaw 锚定）；特权 Critic 914D；无外感知。</td>
               <td>1× <strong>RTX 5090 15 min (0.25 GPU-h)</strong>（Newton 后端 4,320 envs, 50/50 噪/净采集 + 256 局部搜索）；每 ≥60 s 跑 <strong>28.9 s WM 筛查</strong> → Thompson 采样 + <strong>Carried-State 缓存</strong> → SOAP 32 步 BPTT + 势垒。</td>
-              <td>SuperMimic 6 跟踪核 + 平滑/软限位（无自碰罚）+ <strong>仅注 Actor 的前置可靠区域势垒 $c_{\mathcal{V}}(\hat{q})$</strong>（双腿 <strong>5 cm × 10×</strong> + 其余 287 对 <strong>1 cm × 1×</strong>，截断 3，不进 Critic）；无事后接触罚。</td>
+              <td>
+          <div class="matrix-eq">
+            <strong>Reward：</strong>$r_t^{\text{actor}} = r_t^{\text{track}} - c_{\mathcal{V}}(\hat{q}_t)$<br>$c_{\mathcal{V}} = 0.1\min(h_{0.05}(d_{\text{leg}}),3) + 0.01\min(\sum_{287} h_{0.01}(d_{ij}),3)$
+          </div>
+          <div class="matrix-eq">
+            <strong>Loss：</strong>筛查 $\psi_w = \min(\max_t\hat{\mu}_t,1) + \max\hat{e}_t^{\text{body}}/0.25 \gt 0.6$<br>$\mathcal{L}_V = \mathcal{L}_{\text{TD}(\lambda)}^{\text{no-}c_{\mathcal{V}}} + 10^{-3}\|\nabla_{\bm{x}} V_\psi\|_2^2$（势垒不进 Critic）
+          </div>
+          <p class="matrix-rl-note">前置可靠区域势垒 $c_{\mathcal{V}}$ 仅注 Actor BPTT（不进 Critic），在距自碰 5 cm 梯度可信带提前拨腿使自碰降 <strong>57×</strong>；配 28.9 s 全库筛查与 Thompson 采样 15 min 稳拿 10/10 零失败。</p>
+        </td>
               <td><strong>10/10 独立种子在 129,514 条 BONES-SEED (开启自碰撞) 全部 0 失败</strong>（较 2×H100 9.8 h SuperMimic 省 <strong>78.4× 算力</strong>），回报 <strong>0.954</strong>（最差 0.01% 拉升 +0.287）；自碰撞步数暴降 <strong>57×</strong>（13.75%→0.24%）；G1 真机零样本空翻/交叉步/起身。</td>
               <td><span class="oss-badge oss-full">● Apache-2.0 完整开源 + 10 种子零失败 Checkpoints</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2612.39768" target="_blank" rel="noopener">论文: arXiv:2612.39768 ↗</a><a href="https://github.com/wangyenjen/MimicNow" target="_blank" rel="noopener">官方代码与权重: wangyenjen/MimicNow ↗</a></div></td>
             </tr>
@@ -364,7 +435,11 @@
               <td>机载神经高程建图（3 cm + 视线启发式 + CNN 修复）→ <strong>注意力接触规划器</strong>（双路地形编码 + 9 部位 FiLM Query + 32 头交叉注意力 + <strong>Top-1 表面点对齐</strong>）→ 轻量 MLP Tracker（23-DoF，50 Hz）。</td>
               <td><strong>部署零参考轨迹</strong>：重力对齐基座航向系；规划器看 375D 本体历史（5 步）+ 3D 目标 + $17\times 11$ (187 点) 3D 地形预测未来 <strong>1.5 s</strong> 的 $9\times 3$ 接触计划；Tracker 严格输入 <strong>468D</strong>（含 63D 近身高程 + 27D 接触计划）。</td>
               <td>Isaac Lab 三阶段（单台 4090 工作站 &lt;5 天 / ~123 h）：① 13.2 min 动捕真值接触预训 Tracker → ② DAgger 协同预热规划器 → ③ 程序化复杂地形无参考 PPO + <strong>事后回放自举（Hindsight Bootstrapping）</strong>在线升级规划器。</td>
-              <td>规划器：3D 软高斯目标掩码交叉熵 + 二元占据 BCE；Tracker Stage 3 <strong>彻底屏蔽参考关节模仿项</strong>，仅靠目标推进 + 终点站定 + 9 部位接触跟踪 $R_C$ + 风格/物理正则。</td>
+              <td>
+<div class="matrix-eq"><strong>Reward:</strong> $R_t = \Delta t\sum_i w_i r_{i,t} = R_{\text{task}} + R_{\text{reg}} + R_{\text{style}}$（Stage 3 屏蔽 $R_{\text{kin}}$，仅留 $R_{\text{progress}} + R_{\text{stand}} + R_C$）</div>
+<div class="matrix-eq"><strong>Loss:</strong> $\mathcal{L}_{\text{planner}} = -\frac{1}{N}\sum_{n,b} c_{n,b}^*\sum_{i=1}^{187} p_{n,b,i}^*\log\alpha_{n,b,i}$<br>$+ \mathcal{L}_{\text{BCE}}(\hat{c}, c^*)$；Tracker 用非对称 PPO 截断目标</div>
+<p class="matrix-rl-note">3D 软高斯空间交叉熵配 Top-1 真实表面点对齐杜绝悬空落点；Stage 3 将成功过障的真实 9 部位接触（$f_z \gt 1\,\mathrm{N}$ 持续 $\ge 0.2\,\mathrm{s}$）事后回写自举升级规划器。</p>
+</td>
               <td>8 条复合障碍赛道平均成功率 <strong>92.5%</strong>（碾压扩散基线 MGMT <strong>58.8%</strong>，净胜 +33.7 pp）；Stage 3 稀疏全身地形涨 <strong>+54.8 pp</strong>；G1（Mid-360+Orin NX）单一冻结策略自主爬直梯/翻墙/钻洞/跌倒自起。</td>
               <td><span class="oss-badge oss-paper">○ 论文与主页公开（官方完整代码未开源；有第三方模块复现）</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2610.31608" target="_blank" rel="noopener">论文: arXiv:2610.31608 ↗</a><a href="https://github.com/leggedrobotics/ame2_minimal" target="_blank" rel="noopener">相关官方建图底座: leggedrobotics/ame2_minimal ↗</a><a href="https://github.com/lucidrains/attention-contact-planning" target="_blank" rel="noopener">社区模块复现: lucidrains/attention-contact-planning ↗</a></div></td>
             </tr>
@@ -378,7 +453,11 @@
               <td><strong>System 2 (Claude Opus 5.5) ↔ Agentic Harness (Fast + Slow) ↔ 冻结 System 0 (ScaleBFM/Anchor 1/SONIC 等 6 款)</strong>；机载 Orin NX 50 Hz 跑编辑/Fast Actor(<code>2×64</code>)/力控/S0，外置 PC 异步跑 SAM 3/MBRL/Slow。</td>
               <td><strong>1 段人类视频 + 1 句提示词 + 头戴 RealSense RGB-D</strong>；Fast 动力学吃 <strong>52D</strong>（相位 + 肩相对 $h_t, \Delta h_t$ + 9 历史/6 前瞻命令），Fast Actor 吃 62/67D（含显式前瞻误差）；Attempt Frame + 肩相对系。</td>
               <td><strong>0 离线任务训练</strong>；Fast 每会话 5 次 warm-up 后，每尝试拟合 5 集成 $2\times 64$ WM（多步自由滚动损失）+ <strong>精确事后目标增强</strong> + BPTT 更新 Actor；Slow 离线回放历史帧经 <strong>Exact McNemar/Holm</strong> 检验门控改写短语/判据。</td>
-              <td>Fast 仅在接触前悬停 Hold 阶段计分：$-\|n_t-\hat{c}_t\|^2/(2\text{cm})^2 - 0.1\|\Delta u_t/r_{\max}\|^2$；表面任务叠加<strong>无力传感器 7 关节 PD 力矩反推法向力环</strong>（目标 2 N，RMS 0.5 N）。</td>
+              <td>
+<div class="matrix-eq"><strong>Reward:</strong> $r_t = -\frac{\|n_t - \hat{c}_t\|_2^2}{(2\,\mathrm{cm})^2} - 0.1\left\|\frac{\Delta u_t}{r_{\max}}\right\|_2^2$（仅 Hold 悬停段计分）；表面力控叠加 50 Hz 无传感器导纳环</div>
+<div class="matrix-eq"><strong>Loss:</strong> Fast 5 集成多步开环 $\mathcal{L}_{\text{dyn}}$ + 精确事后增强 BPTT $\mathcal{L}_{\text{actor}}$；Slow 离线留出帧 Exact McNemar（Holm $p \lt 0.05$）门控</div>
+<p class="matrix-rl-note">无需物体真值与成功标签：Fast 用 3D 肩相对可微 MBRL 在真机 5 次预热后逐次消去 2.4–9.5 cm 末端误差，Slow 用统计防火墙抑制 VLM 改写幻觉。</p>
+</td>
               <td>SIMPLE 单人视频 <strong>87/90 (96.7%)</strong> 打平反超百示教 VLA（GR00T N1.6 56/90, $\pi_{0.5}$ 41/90）；真机地面抓 25%→<strong>63.3%（5 次重试 100%）</strong>；白板连续写 6 遍 <code>"atlas"</code> 误差 <strong>2.5 mm</strong>；配 Anchor 1 柜门误差 <strong>1.8 mm</strong>。</td>
               <td><span class="oss-badge oss-paper">○ 论文与主页公开（核心源码未开源；默认底层 ScaleBFM 已开源）</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2611.39194" target="_blank" rel="noopener">论文: arXiv:2611.39194 ↗</a><a href="https://github.com/zengweishuai/ScaleBFM" target="_blank" rel="noopener">默认开源底层底座: zengweishuai/ScaleBFM ↗</a></div></td>
             </tr>
@@ -392,7 +471,11 @@
               <td>三层仿真生成栈：<strong>Frontier Agent</strong>（Claude Opus 5.5 / Gemini 4 Neon / LongCat 2.5）输出构型无关 <code>PlanSpec</code> → <strong>四级确定性 FK/$C^2$ 李群编译器</strong> → 冻结 50 Hz <strong><code>DeploySparse5</code></strong> (28–29 DoF) + 独立五指手 (22–40 DoF)。</td>
               <td>跨 4 机统一 <strong>51D × 11 步前瞻 = 561D</strong>（$k\in\{-1\dots 9\}$，0.18 s 前瞻）；<strong>Eq. (2) 锁定 $k=0$ 不破坏接触几何，仅对 $k\ge 1$ 叠加限幅水平防漂移反馈</strong>；规划侧依赖仿真精准 3D OBB/铰链。</td>
               <td>离线继承 PartyMimic/SuperMimic 可微 WM+BPTT，用 MoCap + 6-DoF 随机扰动 + 静姿/深蹲/单腿悬停按机后训练冻结 <code>DeploySparse5</code>；生成期<strong>零梯度</strong>：内层阻尼 PD-ILC ($N_{\text{in}}\le 4$) + 外层 Agent 诊断重写 <code>PlanSpec</code>。</td>
-              <td>离线五项重配：放宽全关节与水平骨盆、收紧腕踝核、增支撑脚防滑与跟踪门控静止阻尼；在线以<strong>可执行物理验收谓词 $\psi_k$</strong>（直立 &gt;0.99、滑移 &lt;0.01、无穿透）从 $t=0$ 无重置全剧集检验。</td>
+              <td>
+<div class="matrix-eq"><strong>Offline / Online Cost:</strong> <code>DeploySparse5</code> 五项后训练重配（紧腕踝 + 宽水平骨盆 + 防滑 + 门控静止阻尼）；在线以可执行物理谓词 $\psi_k$ 验收</div>
+<div class="matrix-eq"><strong>Repair / Opt:</strong> Eq. (2) $k=0$ 锁死 / $k\ge 1$ 限幅防漂移；Eq. (4) $\mathrm{SO}(3)$ 累积 B 样条；Eq. (5) 零梯度滤波 PD-ILC + 外层重编译</div>
+<p class="matrix-rl-note">底层离线可微 WM + 32 步 BPTT 训完即冻结；生成期全程零梯度、零臂/腿 IK、零粘滞抓取，靠两级修复实现四款异构五指人形 52/52 与 12 机 699-DoF 零摔倒。</p>
+</td>
               <td>MuJoCo 4.0（500 Hz, 固定库仑摩擦 $\mu=[1.0,0.005,0.0001]$）6 阶 22 任务全 <strong>0 摔倒</strong>：单机跨 4 机 <strong>52/52</strong>（踩踏板/弹琴/高尔夫/66-DoF 空中魔方）、4 机 233-DoF（91.9 s / 31,282 接触 / +94° 推门）、<strong>12 机 699-DoF</strong> 圣诞派对。</td>
               <td><span class="oss-badge oss-paper">○ 论文与交互主页公开（GitHub Harness 与 HF 权重 Coming soon）</span><div class="repo-links-inline"><a href="https://arxiv.org/abs/2612.09664" target="_blank" rel="noopener">论文: arXiv:2612.09664 ↗</a><a href="https://chongyang-99.github.io/SparseToBody/" target="_blank" rel="noopener">官方交互主页: SparseToBody Studio ↗</a></div></td>
             </tr>
@@ -406,7 +489,11 @@
               <td>三层闭环：<strong>S2</strong> (GPT-6 Astra/Skydive + 3D 地图/iPhone VIO) → <strong>S1</strong> (<strong>GR00T 2 Lightning 2B 流匹配</strong> 或 <strong>Qwen3.5-9B 分组并行自回归</strong>，&lt;100 ms 吐 80 步×98D) → <strong>S0</strong> (<strong>47M</strong> TRT 50 Hz 29-DoF) + 独立夹爪/3 轴主动颈部。</td>
               <td>S0 吃 <strong>1026D</strong>（64D $z$ + <strong>32D 意图 $c$</strong> + 930D 10 帧本体，无输入归一化）；S1 仅用<strong>纯 RGB + 75 mm 同步灰度双目 + 双腕 RGB（零深度图、零 LiDAR）</strong>+ 语言/十字准星（TAPNext++）+ 3 帧本体。</td>
               <td>① S0：<strong>256 GPU (524k envs)</strong> 7 任务多 Critic PPO（3,328 h 交互数据）；② <strong>10,466 h</strong>（1,467.5 h 遥操 + 8,827.9 h 解耦合成 + <strong>运动重分词</strong>）；③ S1 预训练 + <strong>207.36 万次 Isaac Lab Flow-GRPO</strong> 闭环后训练。</td>
-              <td>S0：单向对齐删循环损失 + 静态手部核收窄至 <strong>1 cm</strong> + 8 电机 &gt;85°C 热惩罚；Motion Retokenization 拟合名义力矩 + 32 方向刚度；Flow-GRPO 配 <strong>11 项严苛楼梯鞋底力学规则</strong> + 符号感知软信用分配。</td>
+              <td>
+<div class="matrix-eq"><strong>Reward:</strong> S0 静态手部窄核 $\sigma_{\text{pos}}\to 1\,\mathrm{cm}$ + 8 电机 $\gt 85^\circ\mathrm{C}$ 热罚；Flow-GRPO 组归一化优势 $A_i = \frac{R_i - \bar{R}}{\sigma_R + \varepsilon}$ + 11 项楼梯鞋底规则</div>
+<div class="matrix-eq"><strong>Loss:</strong> S0 单向对齐 $\mathcal{L}_{\text{ppo}}+\lambda\mathcal{L}_{\text{recon/align/int}}$；重分词刚度匹配 $\mathcal{L}_{\text{retok}}$；S1 流匹配 $\mathcal{L}_{\text{FM}}$ + 末步掩码 $\mathcal{L}_{\text{Flow-GRPO}}$</div>
+<p class="matrix-rl-note">三层一贯的物理与强化学习协同：S0 用 32D 意图 Token 补齐空间锚定，重分词零仿真挽救 90% 历史遥操，207 万次 Flow-GRPO 把真机严苛楼梯从 88% 推至 98%。</p>
+</td>
               <td>单一策略机载真机大满贯：桌面抓 <strong>94%</strong>、地面抓 <strong>78%</strong>、开关门柜 <strong>78%</strong>、<strong>野外真实未知楼梯 97.2% (171/176)</strong>、未见房间导航 <strong>97%</strong>、倒地爬起 <strong>40/40</strong>；S2 跨房 7.5 min 连续 5 项递送。</td>
               <td><span class="oss-badge oss-paper">○ 123 页技术报告与主页发布（SuperSONIC 代码/权重 Coming soon；前代 SONIC 已开源）</span><div class="repo-links-inline"><a href="https://nvlabs.github.io/SuperSONIC/SuperSONIC_v0.pdf" target="_blank" rel="noopener">123 页技术报告: SuperSONIC_v0.pdf ↗</a><a href="https://github.com/NVlabs/GR00T-WholeBodyControl" target="_blank" rel="noopener">前代开源部署栈: NVlabs/GR00T-WholeBodyControl ↗</a></div></td>
             </tr>

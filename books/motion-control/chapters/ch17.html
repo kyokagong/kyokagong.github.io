@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -218,17 +217,145 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p><strong>1. 注意力接触规划器解码与三维软高斯监督损失</strong>（$\sigma_a$ 消除离散网格量化误差，掩码空间交叉熵 + 二元占据 BCE）：</p>
-          <div class="math-block">
-            $$\alpha_{b,i} = \frac{\exp(s_{b,i}/\tau)}{\sum_j \exp(s_{b,j}/\tau)},\qquad p_{b,i}^* = \frac{\exp(-\|\mathbf{h}_i-\mathbf{p}_b^*\|_2^2 / 2\sigma_a^2)}{\sum_j \exp(-\|\mathbf{h}_j-\mathbf{p}_b^*\|_2^2 / 2\sigma_a^2)}$$
-          </div>
-          <div class="math-block">
-            $$\mathcal{L}_{\text{planner}} = -\frac{1}{N}\sum_{n,b} c_{n,b}^*\sum_{i=1}^{187} p_{n,b,i}^*\log\alpha_{n,b,i} - \frac{1}{9N}\sum_{n,b}\Big[c_{n,b}^*\log\hat{c}_{n,b} + (1-c_{n,b}^*)\log(1-\hat{c}_{n,b})\Big]$$
-          </div>
-          <p><strong>2. Tracker PPO 奖励</strong>：$R = R_{\text{task}} + R_{\text{regularization}} + R_{\text{style}}$。Stage 1/2 含运动学先验与多部位接触跟踪 $R_C$（严惩非计划接触/拖步）；Stage 3 程序化地形探索期彻底移除全部参考模仿项，仅保留目标推进、终点站定、$R_C$ 与物理风格正则。</p>
-        
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+    <h3>9 部位接触条件化全身跟踪器奖励与事后回放接触筛选准则</h3>
+  </div>
+  <p>ACP 底层 50 Hz 全身跟踪器 $\pi_{\text{trk}}$（23 受控 DoF，仅吃 468D 部署观测）采用统一加权奖励框架，但按训练阶段严格切换任务项，实现从“13.2 分钟人类动捕先验”向“程序化未知复杂地形零参考自主攀爬”的无痛过渡（核验自 <code>arXiv:2610.31608</code> Eq. 7 与 Section III）：</p>
+  <div class="math-block">
+    $$R_t = \Delta t \sum_{i} w_i r_{i,t} = R_{\text{task},t} + R_{\text{regularization},t} + R_{\text{style},t}$$
+  </div>
+  <p><strong>（1）分阶段任务奖励切换（Stage 1/2 参考锚定 vs. Stage 3 程序化无参考探索）：</strong></p>
+  <div class="math-block">
+    $$R_{\text{task},t}^{\text{ref}} = \underbrace{\big(R_p + R_r + R_v + R_\omega + R_{j,p} + R_{j,v}\big)}_{R_{\text{kin}}\text{（Stage 1/2 运动学先验，Stage 3 彻底屏蔽为 }0\text{）}} + R_C\!\Big(\mathbf{C}_t^{\text{mix}}(\eta_{\text{rew}})\Big)$$
+  </div>
+  <div class="math-block">
+    $$R_{\text{task},t}^{\text{goal}} = R_{\text{progress},t} + R_{\text{stand},t} + R_C\!\big(\mathbf{C}_t^{\text{plan}}\big) \qquad (\text{Stage 3 程序化复杂地形，零参考模仿项})$$
+  </div>
+  <p><strong>（2）9 部位显式接触解码与 Top-$k$ 物理表面对齐门控（Eq. 3–4）：</strong>规划器在 187 个真实地形表面点 $\{\mathbf{h}_i\}_{i=1}^{187}$ 上选出权重最高的 Top-$k$ 集合 $\mathcal{I}_k(b)$（评估与真机部署严格取 $k=1$），并由占据概率 $\hat{c}_b$ 决定是否激活接触目标：</p>
+  <div class="math-block">
+    $$\hat{\mathbf{p}}_b = \sum_{i \in \mathcal{I}_k(b)} \tilde{\alpha}_{b,i}\,\mathbf{h}_i,\qquad \tilde{\alpha}_{b,i} = \frac{\alpha_{b,i}}{\sum_{j \in \mathcal{I}_k(b)} \alpha_{b,j}},\qquad \mathbf{c}_{t,b}^{\text{plan}} = \begin{cases}\hat{\mathbf{p}}_b, & \hat{c}_b \ge 0.5 \\ \mathbf{0}, & \hat{c}_b \lt 0.5\end{cases}$$
+  </div>
+  <p><strong>（3）事后接触自举滤波准则（Hindsight Bootstrapping Filter）：</strong>无论在 Stage 1 重定向动捕提取真值接触 $\mathbf{C}_t^*$，还是在 Stage 3 从 RL 探索出的全新过障轨迹回写 $\mathcal{B}_{\text{finetune}}$，均采用严格的物理接触持续性滤波剔除瞬态擦碰噪声：</p>
+  <div class="math-block">
+    $$\mathbb{I}_{\text{valid}}(b,t) = \mathbb{I}\!\Big[\forall \delta \in \{0,1,\dots,9\},\; f_{z,b}(t+\delta) \gt 1\,\mathrm{N}\Big] \land \mathbb{I}\big[\text{Episode Goal Reached}\big]$$
+  </div>
+  <ul>
+    <li><strong>多部位接触跟踪奖励 $R_C$</strong>：覆盖双手、双肘、双膝、双脚与骨盆共 $B=9$ 个部位；当 $\mathbf{c}_{t,b}^{\text{plan}} \neq \mathbf{0}$ 时激励该部位在未来 $T_c=1.5\,\mathrm{s}$ 窗口内精准贴合规划表面点 $\hat{\mathbf{p}}_b$，当门控置零时严惩非计划磕碰、脚底拖步与悬空虚踩。</li>
+    <li><strong>物理正则与风格项 $R_{\text{regularization}} + R_{\text{style}}$</strong>：包含关节位置/速度/力矩软限位、动作平滑率、自碰撞抑制与无参考自然姿态正则，防止 Stage 3 解除关节模仿约束后肢体乱甩或产生不可部署高频冲击。</li>
+    <li><strong>Stage 2 过渡调度 $\eta_{\text{rew}}$</strong>：随课程逐步把 $R_C$ 的目标从动捕真值接触 $\mathbf{C}_t^*$ 移交至规划器在线预测接触 $\mathbf{C}_t^{\text{plan}}$，消除 DAgger 切换时的分布跳变。</li>
+  </ul>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+      <tbody>
+        <tr><td>$\Delta t$</td><td>底层控制与奖励离散积分步长</td><td>$0.02\,\mathrm{s}$ ($50\,\mathrm{Hz}$，论文核验)</td><td>与机载 Jetson Orin NX 闭环频率一致，保证各阶段奖励量纲按秒对齐</td></tr>
+        <tr><td>$w_i,\, r_{i,t}$</td><td>第 $i$ 项子奖励权重与瞬时无量纲核值</td><td>论文未公开完整标量表（依阶段启用/屏蔽）</td><td>调参核心在于保证 $R_C$ 与 $R_{\text{progress}}$ 主导过障，正则项总幅值不压死攀爬发力</td></tr>
+        <tr><td>$R_p, R_r, R_v, R_\omega, R_{j,p}, R_{j,v}$</td><td>参考位姿、旋转、线/角速度与关节角/速度模仿项</td><td>Stage 1/2 启用；Stage 3 <strong>置 $0$ 屏蔽</strong>（核验）</td><td>仅把 13.2 min 人类动捕当作破冰先验，Stage 3 彻底解绑释放 23-DoF 冗余自由度</td></tr>
+        <tr><td>$R_C,\, \mathbf{C}_t^*,\, \mathbf{C}_t^{\text{plan}},\, \mathbf{C}_t^{\text{mix}}$</td><td>9 部位接触跟踪奖励；真值、规划与 Stage 2 混合接触矩阵 $\in\mathbb{R}^{9\times 3}$</td><td>$B=9$ 部位；前瞻 $T_c=1.5\,\mathrm{s}$ ($75$ 步，核验)</td><td>用极稀疏物理接触支点替代稠密“姿势磁带”，实测 Stage 1 仅靠接触达 $\ge 98.5\%$ 成功率</td></tr>
+        <tr><td>$\eta_{\text{rew}}$</td><td>Stage 2 接触奖励由真值向规划器过渡的课程系数</td><td>$[0 \to 1]$ 渐进调度（论文核验机制，曲线未披露）</td><td>防止规划器预热初期的噪声接触落点冲垮已训好的 Tracker 平衡能力</td></tr>
+        <tr><td>$R_{\text{progress}},\, R_{\text{stand}}$</td><td>Stage 3 目标推进进度奖励与抵达终点站定奖励</td><td>Stage 3 程序化目标环境专属激活（核验）</td><td>驱动策略在未见薄墙/窄桩/散落干扰物与倒地初态下自发探索新接触序列</td></tr>
+        <tr><td>$R_{\text{regularization}},\, R_{\text{style}}$</td><td>力矩/限位/动作平滑物理正则与无参考类人风格项</td><td>全三阶段常驻（具体标量权重未公开）</td><td>屏蔽 $R_{\text{kin}}$ 后维持硬件安全边界与自然肢体协调，确保 Sim-to-Real 可部署</td></tr>
+        <tr><td>$\hat{\mathbf{p}}_b,\, \mathbf{h}_i,\, \mathcal{I}_k(b),\, \tilde{\alpha}_{b,i}$</td><td>部位 $b$ 解码接触点、第 $i$ 个 3D 地形点、Top-$k$ 索引与重归一权重</td><td>$LW=17\times 11=187$ 点 ($0.1\,\mathrm{m}$ 距)；部署 $k=1$（核验）</td><td>$k=1$ 强制落点精确钉在真实激光雷达表面点上，杜绝软平均落入梯级间隙空气</td></tr>
+        <tr><td>$\hat{c}_b,\, \mathbf{c}_{t,b}^{\text{plan}}$</td><td>部位 $b$ 接触占据预测概率与零门控后输出坐标</td><td>阈值 $0.5$；$\hat{c}_b \lt 0.5$ 严格置 $\mathbf{0}$（核验）</td><td>平地行走时自动置零双手/肘/膝/骨盆，仅在爬梯/翻墙/钻洞时按需唤醒上肢接触</td></tr>
+        <tr><td>$f_{z,b},\, \delta,\, \mathbb{I}_{\text{valid}}$</td><td>部位 $b$ 竖直接触力、连续步偏移与有效接触准入指示</td><td>$f_{z,b} \gt 1\,\mathrm{N}$ 且连续 $\ge 10$ 步 ($0.2\,\mathrm{s}$，核验)</td><td>滤除瞬态擦碰假标签，确保回写进 $\mathcal{B}_{\text{finetune}}$ 的事后接触皆为真实承力支撑</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+    <h3>神经建图 CNN、注意力接触规划器软高斯 CE 与非对称 PPO 联合优化</h3>
+  </div>
+  <p>ACP 包含三个彼此解耦又通过回放池闭环进化的学习模块——<strong>前端不确定性高程修复 CNN</strong>、<strong>中层注意力接触规划器（ACP Planner）</strong>与<strong>底层接触条件化跟踪器（Tracker $\pi_{\text{trk}}$）</strong>：</p>
+  <p><strong>（1）前端机载神经高程建图 CNN 损失：</strong>在头戴 Livox Mid-360 点云投影至 $3\,\mathrm{cm}$ 栅格并施加视线几何启发式（防止窄梯档被地面擦除）后，轻量 CNN 对每个栅格预测三种修复模式（① 保留原始测量、② 邻域均值填充、③ 判空剔除）及高程不确定度 $\hat{\sigma}_z$，由模式交叉熵与不确定度加权高程重建损失监督（机制核验自 <code>arXiv:2610.31608</code>，具体标量权 $\lambda_u$ 论文未公开）：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\text{map}} = \mathcal{L}_{\text{mode-CE}}\big(\hat{\mathbf{m}}, \mathbf{m}^*\big) + \lambda_u\,\mathcal{L}_{\text{elev}}\big(\hat{z}, \hat{\sigma}_z, z^*\big)$$
+  </div>
+  <p><strong>（2）注意力接触规划器（FiLM Query + 32 头交叉注意力 + 3D 软高斯监督损失，Eq. 1–2, 5–6）：</strong>9 个可学习部位嵌入 $\mathbf{e}_b$ 经 FiLM 调制全局状态-地形-目标上下文 $\mathbf{z}_{\text{ctx}}$ 生成部位专属 Query $\mathbf{q}_b$，对 187 个地形点键 $\mathbf{k}_i$ 做温度缩放交叉注意力；将连续真值接触坐标 $\mathbf{p}_b^*$ 通过各向同性 3D 高斯核平滑为软目标分布 $p_{b,i}^*$（消除离散 $0.1\,\mathrm{m}$ 网格量化噪声），以掩码空间交叉熵与 9 部位二元占据 BCE 联合优化：</p>
+  <div class="math-block">
+    $$\mathbf{q}_b = \operatorname{Proj}\!\Big(\bm{\gamma}_b(\mathbf{e}_b) \odot \mathbf{z}_{\text{ctx}} + \bm{\beta}_b(\mathbf{e}_b)\Big),\qquad \alpha_{b,i} = \frac{\exp(s_{b,i}/\tau)}{\sum_{j=1}^{187}\exp(s_{b,j}/\tau)},\qquad s_{b,i} = \frac{\mathbf{q}_b^\top \mathbf{k}_i}{\sqrt{d_h}}$$
+  </div>
+  <div class="math-block">
+    $$p_{b,i}^* = \frac{\exp\!\left(-\|\mathbf{h}_i - \mathbf{p}_b^*\|_2^2 / (2\sigma_a^2)\right)}{\sum_{j=1}^{187}\exp\!\left(-\|\mathbf{h}_j - \mathbf{p}_b^*\|_2^2 / (2\sigma_a^2)\right)}$$
+  </div>
+  <div class="math-block">
+    $$\mathcal{L}_{\text{planner}} = \underbrace{-\frac{1}{N}\sum_{n=1}^{N}\sum_{b=1}^{9} c_{n,b}^* \sum_{i=1}^{187} p_{n,b,i}^*\log\alpha_{n,b,i}}_{\text{掩码空间接触可供性交叉熵 (Masked Spatial CE)}} \;\underbrace{-\;\frac{1}{9N}\sum_{n=1}^{N}\sum_{b=1}^{9}\Big[c_{n,b}^*\log\hat{c}_{n,b} + (1 - c_{n,b}^*)\log(1 - \hat{c}_{n,b})\Big]}_{\text{9 部位接触/无接触占据分类损失 (Occupancy BCE)}}$$
+  </div>
+  <p><strong>（3）底层 Tracker 非对称 PPO 截断损失与 Stage 3 事后自举耦合：</strong>Tracker 在 Stage 1/2/3 均以标准非对称 Actor-Critic PPO 更新，Actor 严格吃 468D 部署观测 $o_t^{\text{468D}}$，Critic 吃含真值基座线速、接触力、无噪高程与 DR 参数的特权状态 $s_t^{\text{priv}}$：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\text{PPO}}(\theta,\phi) = -\mathbb{E}_t\!\left[\min\!\Big(\rho_t(\theta)\hat{A}_t,\;\mathrm{clip}\big(\rho_t(\theta), 1-\epsilon, 1+\epsilon\big)\hat{A}_t\Big)\right] + c_v\,\mathbb{E}_t\!\left[\big(V_\phi(s_t^{\text{priv}}) - \hat{R}_t\big)^2\right] - c_e\,\mathbb{E}_t\!\left[\mathcal{H}\big(\pi_\theta(\cdot\mid o_t^{\text{468D}})\big)\right]$$
+  </div>
+  <div class="math-block">
+    $$\mathcal{B}_{\text{finetune}} \leftarrow \mathcal{B}_{\text{finetune}} \cup \Big\{\big(o_t^{\text{plan}},\, \mathbf{p}_{1:9}^*,\, c_{1:9}^*\big)\;\Big|\;\mathbb{I}_{\text{valid}} = 1\Big\} \;\xrightarrow{\;\text{在线自监督最小化 }\mathcal{L}_{\text{planner}}\;}\; \text{ACP Planner 升级}$$
+  </div>
+  <p><strong>梯度流与多阶段耦合精髓：</strong>PPO 策略梯度<strong>绝不反向穿透</strong>规划器的离散 Top-1 $\arg\max$ 选点操作（避免不可微与双网互噪震荡）；两者的协同靠 <strong>Stage 2 DAgger 混合输入</strong>与 <strong>Stage 3 事后回放自举</strong>闭环完成——每当 Tracker 在新奇障碍上探索出人类 13.2 min 动捕从未见过的过障接触方式，该真实物理接触立即成为合法自监督标签写回 $\mathcal{B}_{\text{finetune}}$，驱动 $\mathcal{L}_{\text{planner}}$ 在线升级，使稀疏全身多接触地形成功率暴涨 <strong>+54.8 pp</strong>。</p>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+      <tbody>
+        <tr><td>$\hat{\mathbf{m}},\, \mathbf{m}^*,\, \hat{z},\, \hat{\sigma}_z,\, z^*$</td><td>3 cm 栅格三模式修复预测/真值、修复高程、不确定度与真值高程</td><td>栅格分辨率 $3\,\mathrm{cm}$；三修复模式（核验）</td><td>配合视线启发式保护窄梯档并剔除鬼影噪点，为下游提供干净 2.5D 高程图</td></tr>
+        <tr><td>$\lambda_u$</td><td>高程不确定度重建损失相对模式分类 CE 的权重</td><td>论文未公开标量（架构核验）</td><td>平衡几何高度精度与异常点剔除保守度</td></tr>
+        <tr><td>$\mathbf{e}_b,\, \bm{\gamma}_b,\, \bm{\beta}_b,\, \mathbf{z}_{\text{ctx}}$</td><td>部位 $b$ 可学习嵌入、FiLM 缩放/偏置与共享状态-地形-目标上下文</td><td>$B=9$ 部位；375D 本体 + 3D 目标 + 187 点地形（核验）</td><td>用同一主干为手/肘/膝/脚/骨盆并行生成语义截然不同的空间检索 Query</td></tr>
+        <tr><td>$h,\, d,\, d_h,\, \mathbf{q}_b,\, \mathbf{k}_i$</td><td>多头注意力头数、总维、单头维及部位 Query / 地形点 Key</td><td>$h=32$ 头，$d=96$，$d_h = d/h = 3$（核验）</td><td>高头数支持同一步内并行检索多个潜在支撑面（如手找横档、脚找下级踏面）</td></tr>
+        <tr><td>$s_{b,i},\, \tau,\, \alpha_{b,i}$</td><td>缩放点积得分、温度系数与部位 $b$ 在 187 地形点上的可供性概率</td><td>$\sum_{i=1}^{187}\alpha_{b,i}=1$（$\tau$ 具体标量未公开）</td><td>调低 $\tau$ 锐化注意力峰、抑制多模态平摊；推理配合 $k=1$ 锁定单表面点</td></tr>
+        <tr><td>$\mathbf{p}_b^*,\, \sigma_a,\, p_{b,i}^*$</td><td>连续真值接触坐标、3D 软高斯核带宽与 187 点软目标分布</td><td>$LW=187$ 点，间距 $0.1\,\mathrm{m}$（$\sigma_a$ 标量未公开）</td><td>$\sigma_a$ 设为约半格至一格间距可平滑吸收网格离散化量化误差，提供稳定空间梯度</td></tr>
+        <tr><td>$c_{n,b}^*,\, \hat{c}_{n,b},\, N$</td><td>样本 $n$ 部位 $b$ 真值占据标签、预测占据概率与批次大小</td><td>$c_{n,b}^*\in\{0,1\}$；BCE 除以 $9N$（核验 Eq. 6）</td><td>$c_{n,b}^*=0$ 时精确屏蔽空间 CE，避免无接触肢体产生噪声梯度破坏表面可供性</td></tr>
+        <tr><td>$\rho_t(\theta),\, \hat{A}_t,\, \epsilon$</td><td>PPO 新旧策略概率比、GAE 优势估计与信任域截断阈值</td><td>标准 PPO（典型 $\epsilon=0.2$；论文未另印改值）</td><td>约束 23-DoF 全身策略单轮更新幅度，防止在窄梯/高墙边缘策略突变崩溃</td></tr>
+        <tr><td>$V_\phi(s_t^{\text{priv}}),\, \hat{R}_t,\, c_v,\, c_e,\, \mathcal{H}$</td><td>特权价值网络、目标回报、价值/熵系数与策略熵</td><td>特权 Critic 仅训练期存在，部署剥离（核验）</td><td>提供低方差价值基线，同时保持 Stage 3 程序化地形上的适度探索熵</td></tr>
+        <tr><td>$\mathcal{B}_{\text{init}},\, \mathcal{B}_{\text{finetune}}$</td><td>Stage 1 动捕初始回放池与 Stage 3 事后自举微调回放池</td><td>Stage 1/2/3 总算力 &lt;5 天（~123 h，RTX 4090，核验）</td><td>构成“RL 探索新接触 → 回写标签升级规划器”的自进化飞轮核心存储载体</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-example-box">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+    <h3>数值实例推演：Unitree G1 爬窄直梯时的 Top-1 物理对齐、软高斯 CE 损失与事后滤波判定</h3>
+  </div>
+  <p><strong>物理场景设定：</strong>Unitree G1 正攀爬一架竖直窄横档梯，关注 <strong>右手（$b=\text{RH}$，真值需抓握 $c_{\text{RH}}^*=1$）</strong> 与 <strong>骨盆（$b=\text{Pel}$，悬空无接触 $c_{\text{Pel}}^*=0$）</strong>。为便于手算验证，取 $0.10\,\mathrm{m}$ 高程网格中的 3 个局部候选表面点（完整网络为 187 点）：下梯级 $\mathbf{h}_1 = (0.40, -0.15, 0.90)\,\mathrm{m}$、上梯级 $\mathbf{h}_2 = (0.40, -0.15, 1.20)\,\mathrm{m}$、下梯级旁缘 $\mathbf{h}_3 = (0.50, -0.15, 0.90)\,\mathrm{m}$（两梯级之间 $z=1.05\,\mathrm{m}$ 处为纯空气间隙）。右手事后真值抓握点落在上梯级边缘 $\mathbf{p}_{\text{RH}}^* = (0.40, -0.15, 1.18)\,\mathrm{m}$（距格心 $\mathbf{h}_2$ 仅偏 $2\,\mathrm{cm}$）；取与网格间距匹配的示意带宽 $\sigma_a = 0.10\,\mathrm{m}$（<em>注：$\sigma_a$ 为示意取值，论文未公开确切标量</em>）。</p>
+  <div class="rl-example-step">
+    <strong>步骤 1 · 对比“软平均解码”与 ACP “Top-1 对齐解码（$k=1$）”的物理落点安全性：</strong>
+    设早期模糊规划器（<strong>方案 B</strong>）在上下梯级间犹豫，输出注意力分布 $\alpha_B = [0.45,\; 0.50,\; 0.05]$：
+    <ul>
+      <li>若采用传统软加权平均（或连续 MLP 回归）：$\hat{\mathbf{p}}_{\text{soft}} = 0.45\mathbf{h}_1 + 0.50\mathbf{h}_2 + 0.05\mathbf{h}_3 = (0.405, -0.150, 1.050)\,\mathrm{m}$，距下梯级 $\mathbf{h}_1$ 与上梯级 $\mathbf{h}_2$ 均高达 <strong>$15.01\,\mathrm{cm}$</strong>——指令直接悬空在空气正中央，必导致抓空坠落！</li>
+      <li>采用 ACP <strong>Top-1 表面点对齐（$k=1$）</strong>：直接锁定 $\arg\max_i \alpha_{B,i} = 2$，输出 $\hat{\mathbf{p}}_{\text{Top-1}} = \mathbf{h}_2 = (0.400, -0.150, 1.200)\,\mathrm{m}$，<strong>$0.0\,\mathrm{cm}$ 表面悬空误差</strong>，牢牢落在真实上梯级实体上！</li>
+    </ul>
+  </div>
+  <div class="rl-example-step">
+    <strong>步骤 2 · 构造 3D 软高斯目标分布 $p_{\text{RH},i}^*$（公式 Eq. 5）：</strong>
+    计算各候选点到真值 $\mathbf{p}_{\text{RH}}^* = (0.40, -0.15, 1.18)\,\mathrm{m}$ 的平方欧氏距离（$2\sigma_a^2 = 0.02\,\mathrm{m}^2$）：
+    <div class="math-block">
+      $$d_1^2 = 0.28^2 = 0.0784,\quad d_2^2 = 0.02^2 = 0.0004,\quad d_3^2 = 0.10^2 + 0.28^2 = 0.0884$$
+      $$u_1 = e^{-3.92} = 0.01984,\quad u_2 = e^{-0.02} = 0.98020,\quad u_3 = e^{-4.42} = 0.01203,\quad Z = 1.01207$$
+      $$\mathbf{p}_{\text{RH}}^* = \left[\frac{u_1}{Z},\,\frac{u_2}{Z},\,\frac{u_3}{Z}\right] = [0.0196,\; 0.9685,\; 0.0119]$$
+    </div>
+    即使连续真值偏离格心 $2\,\mathrm{cm}$，软高斯核仍将 $96.85\%$ 概率质量平滑集中于真实上梯级 $\mathbf{h}_2$，同时保留近邻微弱梯度。
+  </div>
+  <div class="rl-example-step">
+    <strong>步骤 3 · 对比精训规划器 A vs. 模糊规划器 B 的 $\mathcal{L}_{\text{planner}}$ 损失（公式 Eq. 6）：</strong>
+    <ul>
+      <li><strong>规划器 A（训练收敛，锐利准确）</strong>：$\alpha_A = [0.04,\; 0.94,\; 0.02]$，占据预测 $\hat{c}_{\text{RH}} = 0.95$，$\hat{c}_{\text{Pel}} = 0.05$（部署门控 $\hat{c}_{\text{Pel}} \lt 0.5 \Rightarrow \mathbf{c}_{\text{Pel}}^{\text{plan}}=\mathbf{0}$）：
+        <br>右手空间 CE $= -(0.0196\ln 0.04 + 0.9685\ln 0.94 + 0.0119\ln 0.02) = \mathbf{0.1695}$；骨盆因 $c_{\text{Pel}}^*=0$ 空间 CE <strong>精确掩码为 $0$</strong>；
+        <br>两部位占据 BCE 贡献 $= \frac{1}{9}\big(-\ln 0.95 - \ln(1-0.05)\big) = \frac{1}{9}(0.0513 + 0.0513) = \mathbf{0.0114}$；两部位合计损失 $= \mathbf{0.1809}$。</li>
+      <li><strong>规划器 B（未收敛，分布模糊且误报骨盆接触）</strong>：$\alpha_B = [0.45,\; 0.50,\; 0.05]$，$\hat{c}_{\text{RH}} = 0.60$，$\hat{c}_{\text{Pel}} = 0.45$：
+        <br>右手空间 CE $= -(0.0196\ln 0.45 + 0.9685\ln 0.50 + 0.0119\ln 0.05) = \mathbf{0.7226}$；
+        <br>两部位占据 BCE 贡献 $= \frac{1}{9}\big(-\ln 0.60 - \ln 0.55\big) = \frac{1}{9}(0.5108 + 0.5978) = \mathbf{0.1232}$；两部位合计损失 $= \mathbf{0.8458}$（<strong>为规划器 A 的 $4.68\times$</strong>！）。</li>
+    </ul>
+  </div>
+  <div class="rl-example-step">
+    <strong>步骤 4 · Stage 3 事后回放自举准入滤波核验：</strong>
+    该回合成功爬至目标平台，右手实测竖直抓握力 $f_{z,\text{RH}} = 12.5\,\mathrm{N} \gt 1\,\mathrm{N}$ 且连续持续 $14$ 步（$0.28\,\mathrm{s} \ge 0.20\,\mathrm{s}$）$\implies$ 判定 $\mathbb{I}_{\text{valid}}=1$，自动写入 $\mathcal{B}_{\text{finetune}}$；反之，若右肘在起身瞬间轻擦梯框（$f_{z,\text{RE}} = 3.2\,\mathrm{N}$ 仅持续 $4$ 步 $= 0.08\,\mathrm{s} \lt 0.20\,\mathrm{s}$），则 $\mathbb{I}_{\text{valid}}=0$ 被彻底过滤，避免将偶发擦碰学成错误支撑计划。
+  </div>
+  <p class="rl-example-takeaway"><strong>工程直觉总结：</strong>ACP 用 <strong>Top-1 表面对齐</strong>从结构上根除“悬空插值落点”，用 <strong>$c_{n,b}^*$ 掩码软高斯 CE</strong>让 9 部位各司其职、互不干扰，再靠 <strong>$1\,\mathrm{N} \times 0.2\,\mathrm{s}$ 事后物理滤波</strong>将 Stage 3 RL 探索出的新过障姿态无噪反哺给规划器，从而在 8 条复合赛道上以 92.5% 大幅击败扩散轨迹基线 MGMT（58.8%）。</p>
+</div>
+
         </section>
 
         <section class="article-section">
@@ -331,7 +458,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

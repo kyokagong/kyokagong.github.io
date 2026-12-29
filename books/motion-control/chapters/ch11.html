@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -213,17 +212,226 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p><strong>1. $k=8$ 步世界模型自回归损失与 $H=32$ 步可微软存活 BPTT 目标</strong>：</p>
-          <div class="math-block">
-            $$\mathcal{L}_{\text{WM}}(\omega) = \mathbb{E}_{\mathcal{B}}\sum_{j=1}^{k}\Big[\|\hat{\bm{s}}_j-\bm{s}_j\|^2 + (\hat{r}_j-r_j)^2 + \|\hat{\bar{\bm{o}}}_j-\bar{\bm{o}}_j\|^2 + \mathrm{BCE}(\hat{d}_j, d_j)\Big]$$
-          </div>
-          <div class="math-block">
-            $$\hat{c}_0=1,\quad \hat{c}_{t+1}=\hat{c}_t(1-\hat{d}_{t+1}),\qquad \hat{J}(\theta) = \mathbb{E}\!\left[\sum_{t=0}^{H-1}\gamma^t \hat{c}_t \hat{r}_{t+1} + \gamma^H \hat{c}_H V_\psi(\hat{\bm{s}}_H, \bm{g}_H, \bm{\xi})\right]$$
-          </div>
-          <p><strong>2. 动作跟踪奖励</strong>（每项乘 $\Delta t=0.02\,\mathrm{s}$）：沿用 BeyondMimic 刚体位置（$\sigma=0.3$, w=1.0）、姿态（$\sigma=0.4$, w=1.0）、线速（1.0）、角速（3.14）、根位置/姿态（各 w=0.5），配动作平滑 $-0.1$ 与关节软限位 $-2.0$，并<strong>移除了自碰撞惩罚（w=0）与末端早停</strong>（仅保留 $|e_{p,z}|>0.25\,\mathrm{m}$ 或 $e_{\mathrm{tilt}}>0.8$）。速度接口额外加躯干侧倾 $-4.0$ 与 0.1 权重潜对齐 $\|\bm{z}_{\mathrm{vel}}-\mathrm{sg}(\bm{z}_{\mathrm{motion}})\|^2$。</p>
-        
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+    <h3>六项高斯核全身跟踪奖励、可微软存活权重与下游速度接口 RL 奖励</h3>
+  </div>
+  <p>SuperMimic 继承 BeyondMimic 经真机验证的锚点局部系跟踪框架，在控制周期 $\Delta t = 0.02\,\mathrm{s}$（$50\,\mathrm{Hz}$）下，单步动作跟踪奖励由 <strong>6 项指数高斯核</strong>（满分 $5.0 \times \Delta t = 0.10$/步）与 <strong>2 项物理正则</strong>构成（论文 Table A.2）：</p>
+  <div class="math-block">
+    $$\begin{aligned}
+    r_t^{\mathrm{track}} = \Delta t \Bigg[ &
+    1.0\,\exp\!\left(-\frac{E_p}{0.3^2}\right) + 1.0\,\exp\!\left(-\frac{E_R}{0.4^2}\right) + 1.0\,\exp\!\left(-\frac{E_v}{1.0^2}\right) + 1.0\,\exp\!\left(-\frac{E_\omega}{3.14^2}\right) \\
+    & + 0.5\,\exp\!\left(-\frac{\|\mathbf{p}_{\mathrm{root}}^{\mathrm{des}} - \mathbf{p}_{\mathrm{root}}\|_2^2}{0.3^2}\right) + 0.5\,\exp\!\left(-\frac{\|\log(R_{\mathrm{root}}^{\mathrm{des}} R_{\mathrm{root}}^\top)\|_2^2}{0.4^2}\right) \\
+    & - 0.1\,\|\mathbf{a}_t - \mathbf{a}_{t-1}\|_2^2 - 2.0\sum_{j=1}^{29}\Big([q_j - q_j^{\max}]_+ + [q_j^{\min} - q_j]_+\Big) \Bigg]
+    \end{aligned}$$
+  </div>
+  <p>其中 $E_p = \frac{1}{|\mathcal{T}|}\sum_{b\in\mathcal{T}}\|\mathbf{p}_b^{\mathrm{des}}-\mathbf{p}_b\|_2^2$、$E_R = \frac{1}{|\mathcal{T}|}\sum_{b\in\mathcal{T}}\|\log(R_b^{\mathrm{des}}R_b^\top)\|_2^2$、$E_v = \frac{1}{|\mathcal{T}|}\sum_{b\in\mathcal{T}}\|\mathbf{v}_b^{\mathrm{des}}-\mathbf{v}_b\|_2^2$、$E_\omega = \frac{1}{|\mathcal{T}|}\sum_{b\in\mathcal{T}}\|\boldsymbol{\omega}_b^{\mathrm{des}}-\boldsymbol{\omega}_b\|_2^2$ 为被跟踪关键刚体集合 $\mathcal{T}$ 上的均方误差。相比 BeyondMimic 的三项关键改动：</p>
+  <ul>
+    <li><strong>彻底移除自碰撞惩罚（权重 $=0$）</strong>：在 PPO 随机策略中，机器人会故意挤压肢体利用物理接触抵消动作高斯噪声来“刷速度分”；而 SuperMimic 在想象展开中使用<strong>确定性策略</strong>，挤压肢体无刷分收益，移除自碰撞项既提速又释放了侧滚翻、空翻的全身触地自由度。</li>
+    <li><strong>放宽软限位并简化终止条件</strong>：关节软限位权重由 $-10.0$ 降至 $-2.0$；移除末端执行器位置早停，仅保留根节点高度误差 $|e_{p,z}| > 0.25\,\mathrm{m}$ 或倾斜误差 $e_{\mathrm{tilt}} > 0.8$（直立时约 $78^\circ$）作为硬终止条件。</li>
+    <li><strong>可微软存活权重（Differentiable Soft Survival Weight）</strong>：将仿真器离散硬终止 $d_t\in\{0,1\}$ 替换为世界模型预测的连续终止概率 $\hat{d}_t = d_\omega(\hat{\bm{s}}_t, \bm{g}_t)\in[0,1]$，递推生成处处可微的存活系数 $\hat{c}_t$：
+      <div class="math-block">$$\hat{c}_0 = 1, \qquad \hat{c}_{t+1} = \hat{c}_t(1 - \hat{d}_{t+1}) = \prod_{m=1}^{t+1}(1 - \hat{d}_m)$$</div>
+      令“不摔倒以保住后续步骤回报”直接向策略参数传导平滑一阶梯度！</li>
+  </ul>
+  <p><strong>下游速度控制接口专属 RL 奖励（论文 Table A.6，同样乘 $\Delta t = 0.02\,\mathrm{s}$）</strong>：不同于蒸馏路线强迫速度编码器猜测参考关节角，SuperMimic 直接在冻结共享世界模型上优化专属速度与防侧倾奖励（跌倒硬终止：$h_{\mathrm{root}} < 0.35\,\mathrm{m}$ 或 $1+u_z > 0.7$，约 $73^\circ$）：</p>
+  <div class="math-block">
+    $$r_t^{\mathrm{vel}} = \Delta t\Bigg[2.0\,\exp\!\left(-\frac{\|\mathbf{v}_{xy}-\mathbf{v}_{xy}^{\mathrm{cmd}}\|_2^2}{0.5^2}\right) + 2.0\,\exp\!\left(-\frac{(\omega_z-\omega_z^{\mathrm{cmd}})^2}{0.5}\right) - 0.3\,\|\mathbf{a}_t-\mathbf{a}_{t-1}\|_2^2 - 2.0\,c_{\mathrm{limit}} - 4.0\,\sin^2\phi_{\mathrm{torso}} - 0.05\,(\omega_{\mathrm{roll}}^2+\omega_{\mathrm{pitch}}^2)\Bigg]$$
+  </div>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$\Delta t,\; r_{\max}$</td>
+          <td>策略控制周期与单步跟踪理论满分</td>
+          <td>$\Delta t=0.02\,\mathrm{s},\; r_{\max}=0.10$</td>
+          <td>$50\,\mathrm{Hz}$ 控制频率；将速率量纲统一换算为时间积分回报</td>
+        </tr>
+        <tr>
+          <td>$\sigma_p, \sigma_R, \sigma_v, \sigma_\omega$</td>
+          <td>刚体位置 / 姿态 / 线速 / 角速高斯核宽</td>
+          <td>$0.3\,\mathrm{m},\; 0.4\,\mathrm{rad},\; 1.0\,\mathrm{m/s},\; 3.14\,\mathrm{rad/s}$</td>
+          <td>与 BeyondMimic 同源，保障大范围误差下的平滑全局拉回梯度</td>
+        </tr>
+        <tr>
+          <td>$w_p, w_R, w_v, w_\omega$</td>
+          <td>四类全身连杆跟踪核权重</td>
+          <td>均为 $1.0$（根节点位置/姿态各 $0.5$）</td>
+          <td>全任务项权重之和 $=5.0$，兼顾肢体相对构型与浮动基姿态锚定</td>
+        </tr>
+        <tr>
+          <td>$w_{\mathrm{smooth}},\; w_{\mathrm{limit}}$</td>
+          <td>动作平滑度惩罚与关节软限位惩罚权重</td>
+          <td>$-0.1,\; -2.0$（自碰撞项移除 $=0$）</td>
+          <td>配合低刚度力矩代理 PD 保障真机空翻落地顺应性并防止打死限位</td>
+        </tr>
+        <tr>
+          <td>$\hat{d}_t,\; \hat{c}_t$</td>
+          <td>世界模型软终止概率与累计软存活权重</td>
+          <td>$\hat{d}_t\in[0,1],\; \hat{c}_t=\prod_{m=1}^t(1-\hat{d}_m)$</td>
+          <td>替代硬终止阶跃函数，向 BPTT 注入连续避险梯度</td>
+        </tr>
+        <tr>
+          <td>$|e_{p,z}|,\; e_{\mathrm{tilt}}$ 阈值</td>
+          <td>动作跟踪接口的仿真硬终止判据</td>
+          <td>$0.25\,\mathrm{m}$ / $0.8$（约 $78^\circ$ 倾角）</td>
+          <td>不限制末端手脚误差，避免在侧滚翻、起身等高难度触地动作中误杀</td>
+        </tr>
+        <tr>
+          <td>速度接口权重</td>
+          <td>线速 / 偏航 / 平滑 / 限位 / 侧倾 / 晃动</td>
+          <td>$2.0,\, 2.0,\, -0.3,\, -2.0,\, -4.0,\, -0.05$</td>
+          <td>仅惩罚侧倾 $\sin^2\phi_{\mathrm{torso}}$ 而不惩罚前倾，允许高速奔跑时自然前倾加速</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+    <h3>$k=8$ 步世界模型自回归损失、$H=32$ 步解析 BPTT 策略目标与软终止 GAE 评论家</h3>
+  </div>
+  <p>SuperMimic 在单循环（One Loop）中同步执行“仿真加噪采集 $\to$ 世界模型自回归拟合 $\to$ 冻结世界模型短时域想象 BPTT 更新策略与评论家”，所有动作共享同一个 3 层 2048 宽动力学网络 $f_\omega$：</p>
+  <p><strong>1. $k=8$ 步开环自回归世界模型拟合损失 $\mathcal{L}_{\mathrm{WM}}(\omega)$</strong>（窗口长 $0.16\,\mathrm{s}$，从回放池采 10 batches $\times$ 2,048 窗口，沿真实加噪动作 $\bm{a}_{0:k-1}$ 自回归滚动）：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{WM}}(\omega) = \mathbb{E}_{\mathcal{B}}\sum_{j=1}^{k}\Big[\big\|\hat{\bm{s}}_j - \bm{s}_j\big\|_2^2 + (\hat{r}_j - r_j)^2 + \big\|\hat{\bar{\bm{o}}}_j - \bar{\bm{o}}_j\big\|_2^2 + \mathrm{BCE}(\hat{d}_j, d_j)\Big]$$
+  </div>
+  <p>注：当无噪观测 $\hat{\bar{\bm{o}}}_j$ 与奖励 $\hat{r}_j$ 直接由预测物理状态 $\hat{\bm{s}}_j$ 解析计算时，中间两项回归损失恒为零，网络只需拟合刚体状态转移 $f_\omega$ 与 Sigmoid 软终止概率头 $d_\omega$。$k=8$ 步自回归迫使 $f_\omega$ 在自身预测漂移上学会自我纠偏，且将 33D 仿真上下文 $\bm{\xi}$（摩擦、零偏、质心偏移）显式输入并移除随机推力突变，保证动力学严格确定性。</p>
+  <p><strong>2. $H=32$ 步闭环想象 BPTT 一阶解析策略损失 $\mathcal{L}_\pi(\theta)$</strong>（展开 $0.64\,\mathrm{s}$，每次采样 4,096 起点，传感器噪声 $\bm{\eta}_t$ 在外部独立采样叠加到无噪观测 $\hat{\bar{\bm{o}}}_t$）：</p>
+  <div class="math-block">
+    $$\mathcal{L}_\pi(\theta) = -\hat{J}(\theta) = -\mathbb{E}_{\bm{s}_0\sim\rho_0,\,\pi_\theta}\!\left[\sum_{t=0}^{H-1}\gamma^t \hat{c}_t\,\hat{r}_{t+1} + \gamma^H \hat{c}_H\,V_\psi(\hat{\bm{s}}_H, \bm{g}_H, \bm{\xi})\right]$$
+  </div>
+  <p><strong>3. 想象轨迹上的软终止 GAE 评论家损失 $\mathcal{L}_V(\psi)$</strong>（$\gamma=0.99,\; \lambda=0.95$，无 EMA 目标网络，每次展开计算一次脱离计算图的 $\hat{R}_t$ 后跑 5 epochs $\times$ 4 minibatches）：</p>
+  <div class="math-block">
+    $$\mathcal{L}_V(\psi) = \mathbb{E}\sum_{t=0}^{H-1}\Big(V_\psi(\hat{\bm{s}}_t, \bm{g}_t, \bm{\xi}) - \mathrm{sg}[\hat{R}_t]\Big)^2, \qquad \hat{R}_t = \hat{r}_{t+1} + \gamma(1-\hat{d}_{t+1})\big[(1-\lambda)V_{t+1} + \lambda\hat{R}_{t+1}\big], \qquad \hat{R}_H = V_H$$
+  </div>
+  <p><strong>4. 下游速度编码器损失 $\mathcal{L}_{\mathrm{vel}}$ 与三分布困难片段自适应重置采样</strong>：50% 采参考平滑速度（叠加潜对齐正则，由指示符 $\mathbf{1}_{\mathrm{ref}}$ 激活）+ 50% 在宽广速度域 $v_x\in[-1.5,2.0], v_y\in[-1.32,1.32], \omega_z\in[-3.35,3.35]$ 均匀采样：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{vel}}(\theta_{\mathrm{vel}}) = -\hat{J}_{\mathrm{vel}}(\theta_{\mathrm{vel}}) + 0.1\,\mathbf{1}_{\mathrm{ref}}\,\big\|\bm{z}_{\mathrm{vel}} - \mathrm{sg}(\bm{z}_{\mathrm{motion}})\big\|_2^2$$
+  </div>
+  <div class="math-block">
+    $$P_{\mathrm{reset}}(b) = 0.50\cdot\mathrm{Uniform}(b) + 0.40\cdot\mathrm{softmax}_b\!\left(-25\,\frac{G_b}{G_{\max}}\right) + 0.10\cdot\bar{w}_b^{\mathrm{past}}$$
+  </div>
+  <p><strong>梯度流与 <code>stop-gradient</code> 设计解析</strong>：</p>
+  <ul>
+    <li><strong>冻结世界模型与评论家权重，穿透其输入雅可比</strong>：更新 $\pi_\theta$ 时不更新 $\omega$ 和 $\psi$，但 BPTT 沿 32 步闭环计算图精确传递 $\frac{\partial \hat{\bm{s}}_{t+1}}{\partial \hat{\bm{s}}_t}, \frac{\partial \hat{\bm{s}}_{t+1}}{\partial \bm{a}_t}, \frac{\partial \hat{c}_t}{\partial \hat{d}_m}, \frac{\partial V_\psi}{\partial \hat{\bm{s}}_H}$，相比黑盒 PPO-WM 节省 <strong>$64\times$ 想象步数</strong>；为防长链接触雅可比尖峰，策略梯度施加<strong>先全局范数 $1.0$、再逐元素 $0.1$ 的双重裁剪</strong>。</li>
+    <li><strong>下游速度接口的解码器保护边界</strong>：优化 $\mathcal{L}_{\mathrm{vel}}$ 时允许 BPTT 梯度流经共享解码器 $\mathrm{dec}_\theta$ 的潜输入通道传回 $\mathrm{enc}_{\theta,\mathrm{vel}}$，但对 $\mathrm{dec}_\theta$ 参数施加 <code>stop-gradient</code>，保护全动作先验不被稀疏速度指令破坏。</li>
+    <li><strong>评论家单向回归</strong>：$\mathcal{L}_V$ 对反向递推目标 $\hat{R}_t$ 施加 <code>sg</code>，且仅基于想象轨迹拟合（开源仓库亦补充了对最大折扣回报上限的数值截断防发散）。</li>
+  </ul>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$k,\; H$</td>
+          <td>世界模型自回归拟合步长 / 策略想象展开视野</td>
+          <td>$k=8\;(0.16\,\mathrm{s}),\; H=32\;(0.64\,\mathrm{s})$</td>
+          <td>$H\le 16$ 无评论家易短视崩溃，$H=128$ 显存暴涨且梯度退化，$H=32$ 达标最快</td>
+        </tr>
+        <tr>
+          <td>$\gamma,\; \lambda$</td>
+          <td>想象回报折扣因子与 GAE $\lambda$-return 参数</td>
+          <td>$\gamma=0.99,\; \lambda=0.95$（Table A.5）</td>
+          <td>长折扣因子配终端评论家 $V_\psi$ 赋予 $0.5\text{–}2.4\,\mathrm{s}$ 外推恢复远见</td>
+        </tr>
+        <tr>
+          <td>双重梯度裁剪</td>
+          <td>BPTT 策略梯度的全局范数与逐元素限幅</td>
+          <td>全局范数 $1.0$ + 逐元素 $0.1$</td>
+          <td>可微接触动力学反传稳定性的核心护栏，比单一全局裁剪更能压制局部尖峰</td>
+        </tr>
+        <tr>
+          <td>$\alpha_\omega,\; \alpha_\theta$</td>
+          <td>世界模型与策略 Adam 学习率（$\beta=(0.9,0.95)$）</td>
+          <td>1× H100: $2\times 10^{-4}$；2× H100: $\sqrt{2}\times 2\times 10^{-4}$</td>
+          <td>前 250k 迭代余弦衰减至 $0.03\times$，后恒定至 320k 迭代</td>
+        </tr>
+        <tr>
+          <td>$\bm{\epsilon}_t,\; \mathrm{UTD}$</td>
+          <td>仿真数据采集探索噪声与更新-数据比</td>
+          <td>$\bm{\epsilon}_t\sim\mathcal{N}(0, 0.1^2)$；$\mathrm{UTD}=0.4$</td>
+          <td>采集噪声拓宽 $f_\omega$ 动作覆盖面，想象展开则关闭噪声保持确定性</td>
+        </tr>
+        <tr>
+          <td>$\bm{\xi}$</td>
+          <td>喂给世界模型与评论家的 33D 仿真上下文</td>
+          <td>摩擦 $[0.3,1.2]$ + 29 零偏 $\pm 0.01$ + 3D CoM</td>
+          <td>显式化域随机化参数消除转移随机性，使 $f_\omega$ 成为高精度确定性模型</td>
+        </tr>
+        <tr>
+          <td>$0.1$（速度潜对齐）</td>
+          <td>参考速度样本下 $\bm{z}_{\mathrm{vel}}$ 匹配 $\mathrm{sg}(\bm{z}_{\mathrm{motion}})$ 权重</td>
+          <td>$0.1$（50% 参考速度样本触发）</td>
+          <td>拉住步态自然流形，同时放手让另外 50% 广域速度样本靠 WM RL 自由学防摔</td>
+        </tr>
+        <tr>
+          <td>$0.50 / 0.40 / 0.10,\; 25$</td>
+          <td>三分布重置采样混合比例与负回报温度</td>
+          <td>均匀 $50\%$ + 低分 $40\%$（温度 $25$）+ 历史 $10\%$</td>
+          <td>在 129,514 条动作库上精准聚焦空翻/滚翻难点同时防止已学动作遗忘</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-example-box">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+    <h3>数值实例推演：高动态落地帧“稳定缓冲” vs.“前倾将摔”的跟踪奖励与软存活 BPTT 梯度</h3>
+  </div>
+  <p><strong>场景设定</strong>：Unitree G1 执行跳跃落地帧（$\Delta t = 0.02\,\mathrm{s},\; \gamma=0.99$）。对比“稳定屈膝缓冲（状态 A）”与“失衡前倾将摔（状态 B）”在单步跟踪奖励及简化 $H=2$ 步可微软存活回报上的差异：</p>
+  <ul>
+    <li><strong>状态 A（稳定落地）</strong>：$E_p=0.0081\,\mathrm{m}^2$（RMS $9\,\mathrm{cm}$）、$E_R=0.0256\,\mathrm{rad}^2$、$E_v=0.25\,\mathrm{m}^2/\mathrm{s}^2$、$E_\omega=0.64\,\mathrm{rad}^2/\mathrm{s}^2$；根位置误差 $0.06\,\mathrm{m}$、根姿态误差 $0.12\,\mathrm{rad}$；动作变化 $\|\Delta\mathbf{a}\|_2^2=0.50$，无限位越界；软终止概率 $\hat{d}_1=\hat{d}_2=0.01$，终端评论家 $V_A=7.50$（示意值）。</li>
+    <li><strong>状态 B（前倾将摔）</strong>：$E_p=0.1296\,\mathrm{m}^2$（RMS $36\,\mathrm{cm}$）、$E_R=0.3600\,\mathrm{rad}^2$、$E_v=1.21\,\mathrm{m}^2/\mathrm{s}^2$、$E_\omega=4.00\,\mathrm{rad}^2/\mathrm{s}^2$；根位置误差 $0.30\,\mathrm{m}$、根姿态误差 $0.60\,\mathrm{rad}$；动作剧烈抖动 $\|\Delta\mathbf{a}\|_2^2=4.00$，关节软限位越界和 $0.15\,\mathrm{rad}$；软终止概率飙升至 $\hat{d}_1=0.65,\; \hat{d}_2=0.80$，终端评论家 $V_B=2.00$（示意值）。</li>
+  </ul>
+  <div class="rl-example-step">
+    <strong>Step 1 · 逐项计算 6 个高斯核与 2 项正则惩罚（$\Delta t = 0.02\,\mathrm{s}$）</strong>：
+    <div class="math-block">
+      $$\begin{aligned}
+      \text{状态 A：}\quad & e^{-0.0081/0.09} + e^{-0.0256/0.16} + e^{-0.25/1.0} + e^{-0.64/3.14^2} + 0.5 e^{-0.06^2/0.09} + 0.5 e^{-0.12^2/0.16} \\
+      &= 0.91393 + 0.85214 + 0.77880 + 0.93715 + 0.48039 + 0.45697 = 4.41939 \\
+      & r_A^{\mathrm{track}} = 0.02 \times \big(4.41939 - 0.1(0.50) - 2.0(0)\big) = 0.02 \times 4.36939 = 0.08739 \;\;(\text{达满分 } 0.10 \text{ 的 } 87.4\%) \\[6pt]
+      \text{状态 B：}\quad & e^{-0.1296/0.09} + e^{-0.36/0.16} + e^{-1.21/1.0} + e^{-4.00/3.14^2} + 0.5 e^{-0.30^2/0.09} + 0.5 e^{-0.60^2/0.16} \\
+      &= 0.23693 + 0.10540 + 0.29820 + 0.66651 + 0.18394 + 0.05270 = 1.54368 \\
+      & r_B^{\mathrm{track}} = 0.02 \times \big(1.54368 - 0.1(4.00) - 2.0(0.15)\big) = 0.02 \times 0.84368 = 0.01687 \;\;(\text{仅满分的 } 16.9\%)
+      \end{aligned}$$
+    </div>
+  </div>
+  <div class="rl-example-step">
+    <strong>Step 2 · 计算 $H=2$ 步可微软存活回报 $\hat{J}$ 与直接避险解析梯度 $\partial\hat{J}/\partial\hat{d}_1$</strong>：
+    设两步内单步奖励保持上述水平（$\hat{c}_0=1,\; \hat{c}_1=1-\hat{d}_1,\; \hat{c}_2=\hat{c}_1(1-\hat{d}_2)$）：
+    <div class="math-block">
+      $$\begin{aligned}
+      \text{状态 A：}\quad & \hat{c}_1 = 0.9900,\;\; \hat{c}_2 = 0.9801, \qquad \hat{J}_A = 0.08739 + 0.99(0.9900)(0.08739) + 0.99^2(0.9801)(7.50) = 7.3775 \\
+      & \frac{\partial \hat{J}_A}{\partial \hat{d}_1} = -\Big[\gamma r_A + \gamma^2(1-\hat{d}_2)V_A\Big] = -\big[0.99(0.08739) + 0.9801(0.99)(7.50)\big] = -7.3638 \\[6pt]
+      \text{状态 B：}\quad & \hat{c}_1 = 0.3500,\;\; \hat{c}_2 = 0.0700, \qquad \hat{J}_B = 0.01687 + 0.99(0.3500)(0.01687) + 0.99^2(0.0700)(2.00) = 0.1599 \\
+      & \frac{\partial \hat{J}_B}{\partial \hat{d}_1} = -\Big[\gamma r_B + \gamma^2(1-\hat{d}_2)V_B\Big] = -\big[0.99(0.01687) + 0.9801(0.20)(2.00)\big] = -0.4087
+      \end{aligned}$$
+    </div>
+  </div>
+  <p class="rl-example-takeaway"><strong>工程洞察</strong>：单看步奖励，状态 A 仅比状态 B 高 $0.0705$；但叠加可微软存活 $\hat{c}_t$ 与终端评论家 $V_\psi$ 后，总目标拉开 $46\times$（$7.3775$ vs. $0.1599$）。更关键的是，传统硬终止阶跃函数对状态导数几乎处处为零，而软存活权重直接给出强烈且平滑的负导数（$\partial\hat{J}/\partial\hat{d}_1 = -7.3638$ 至 $-0.4087$），驱动 BPTT 一阶梯度精准压低每一步的摔倒风险。</p>
+</div>
+
         </section>
 
         <section class="article-section">
@@ -319,7 +527,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

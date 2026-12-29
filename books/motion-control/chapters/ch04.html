@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -220,17 +219,215 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p>SONIC 的 PPO 奖励由全身高斯核跟踪项与五类安全正则组成，其中头、双腕、双踝末端权重最高（典型核尺度 $0.3\,\mathrm{m}$）：</p>
-          <div class="math-block">
-            $$r_{\mathrm{body\text{-}pos}} = \exp\!\left(-\frac{1}{|\mathcal{B}|}\sum_b \frac{\|p_{t,b}^{p,\mathrm{rel}} - p_{t,b}^{g,\mathrm{rel}}\|^2}{0.3^2}\right)$$
-          </div>
-          <p>正则项覆盖动作变化率、关节越界、非期望自接触、头/腕高角速度与脚部落地加速度惩罚。同时通过四项联合损失端到端对齐多模态 FSQ 空间：</p>
-          <div class="math-block">
-            $$\mathcal{L} = \mathcal{L}_{\mathrm{ppo}} + \underbrace{\|D_r(z_r)-g_r\|^2 + \|D_r(z_h)-g_r\|^2 + \|D_r(z_m)-g_r\|^2}_{\mathcal{L}_{\mathrm{recon}}} + \underbrace{\|z_r-z_h\|^2 + \|z_r-z_m\|^2 + \|z_m-z_h\|^2}_{\mathcal{L}_{\mathrm{token}}} + \underbrace{\|E_r(D_r(z_h)) - z_r\|^2}_{\mathcal{L}_{\mathrm{cycle}}}$$
-          </div>
-        
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+    <h3>大规模位置无关全身跟踪奖励与五类真机安全正则（Table S3 核验）</h3>
+  </div>
+  <p>SONIC（<code>arXiv:2511.07820</code>）用 611 小时、317,189 条人类动捕轨迹提供逐帧密集监督，因此不再为走路、下蹲、拳击、舞蹈分技能设计奖励，而是全库统一优化 <code>跟踪项 + 安全正则项</code>：</p>
+  <div class="math-block">
+    $$r_t = \mathcal{R}(\bm{s}_t^p, \bm{s}_t^g) + \mathcal{P}(\bm{s}_t^p, \bm{a}_t)$$
+  </div>
+  <p><strong>1. 局部相对跟踪核 $\mathcal{R}(\bm{s}_t^p, \bm{s}_t^g)$</strong>：全部身体关键连杆均在机器人局部相对坐标系（Position-Free / Robot-Local）下计算均方误差并送入高斯核，覆盖根部位姿、全身连杆位置/姿态/线速/角速，并<strong>对末端关键点（头、双腕、双踝 $\mathcal{B}_{\mathrm{EE}}$）赋予最高权重 $+2.0$</strong>，以保真手眼协调与落脚精度：</p>
+  <div class="math-block">
+    $$\mathcal{R} = w_{\mathrm{EE}}\exp\!\left(-\frac{1}{|\mathcal{B}_{\mathrm{EE}}|}\sum_{b\in\mathcal{B}_{\mathrm{EE}}}\frac{\|\bm{p}_{t,b}^{p,\mathrm{rel}}-\bm{p}_{t,b}^{g,\mathrm{rel}}\|_2^2}{\sigma_p^2}\right) + w_{\mathrm{bp}}\exp\!\left(-\frac{1}{|\mathcal{B}|}\sum_{b\in\mathcal{B}}\frac{\|\bm{p}_{t,b}^{p,\mathrm{rel}}-\bm{p}_{t,b}^{g,\mathrm{rel}}\|_2^2}{\sigma_p^2}\right) + \sum_{k\in\{\mathrm{rp},\mathrm{rR},\mathrm{bR},\mathrm{bv},\mathrm{b}\omega\}} w_k \exp\!\left(-\frac{\bar{e}_k}{\sigma_k^2}\right)$$
+  </div>
+  <p><strong>2. 五类真机安全与平滑正则 $\mathcal{P}(\bm{s}_t^p, \bm{a}_t)$</strong>：除沿用 BeyondMimic 风格的动作变化率、关节软限位与非期望自接触惩罚外，SONIC 专门针对 611 小时异构动捕与真机头/腕高频抖动、重踏地冲击新增<strong>抗抖动（Anti-Shake）头/腕角速度惩罚</strong>与<strong>足部加速度惩罚</strong>：</p>
+  <div class="math-block">
+    $$\mathcal{P} = -w_{\mathrm{act}}\|\bm{a}_t - \bm{a}_{t-1}\|_2^2 - w_{\mathrm{lim}}\,r_{\mathrm{limit}}(\bm{q}_t) - w_{\mathrm{con}}\,r_{\mathrm{contact}}(\bm{f}_c) - w_{\mathrm{shake}}\sum_{b\in\mathcal{B}_{\mathrm{hw}}}\|\bm{\omega}_{t,b}\|_2^2 - w_{\mathrm{facc}}\sum_{f\in\{L,R\}}\|\ddot{\bm{p}}_{t,f}\|_2^2$$
+  </div>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$\bm{s}_t^p,\;\bm{s}_t^g,\;\bm{a}_t$</td>
+          <td>10 帧 930D 本地本体历史、多模态运动参考与 29-DoF 关节目标</td>
+          <td>$\bm{s}_t^p\in\mathbb{R}^{930}$（10×93D，免基座线速）；$\bm{a}_t\in\mathbb{R}^{29}$</td>
+          <td>严格保证 Actor 训练与真机部署输入逐字段一致，零特权泄露</td>
+        </tr>
+        <tr>
+          <td>$w_{\mathrm{EE}},\;\mathcal{B}_{\mathrm{EE}},\;\bm{p}_{t,b}^{p,\mathrm{rel}},\;\bm{p}_{t,b}^{g,\mathrm{rel}}$</td>
+          <td>末端点（头、双腕、双踝）跟踪核权重、连杆集合与局部相对实际/参考位置</td>
+          <td><strong>$+2.0$</strong>（论文 Table S3 核验，全奖励最高权重）</td>
+          <td>抑制“躯干准但手腕/脚踝飘”的运动学误差，直接压低 MPJPE-L 至 23.2 mm</td>
+        </tr>
+        <tr>
+          <td>$w_{\mathrm{rp}},\;w_{\mathrm{rR}},\;w_{\mathrm{bp}},\;w_{\mathrm{bR}},\;w_{\mathrm{bv}},\;w_{\mathrm{b}\omega}$</td>
+          <td>根位置/姿态与全身连杆位置/姿态/线速/角速跟踪权重</td>
+          <td>根项核验 <strong>$+0.5\text{–}+1.0$</strong>；其余连杆项公开摘要未逐列全表标量，算例取典型值 $1.0$</td>
+          <td>协同约束整体重心、肢体几何形态与动作节奏相位</td>
+        </tr>
+        <tr>
+          <td>$\sigma_p,\;\sigma_k$</td>
+          <td>身体/末端位置及各姿态速度高斯核尺度</td>
+          <td>$\sigma_p = \mathbf{0.3\,\mathrm{m}}$（论文核验）；其余核尺度同 BeyondMimic 量级（算例标注）</td>
+          <td>决定大规模异构动作中高精度对齐与大误差探索恢复的梯度平衡</td>
+        </tr>
+        <tr>
+          <td>$w_{\mathrm{act}},\;w_{\mathrm{lim}},\;w_{\mathrm{con}}$</td>
+          <td>动作变化率、关节软限位越界与非期望自接触惩罚权重</td>
+          <td><strong>$0.1$ / $10.0$ / $0.1$</strong>（即 <code>-0.1 / -10.0 / -0.1</code>，Table S3 与 <code>gear_sonic</code> 核验）</td>
+          <td>压制高频电机电流抖动，硬保护 Unitree G1 29 关节与踝部执行器</td>
+        </tr>
+        <tr>
+          <td>$w_{\mathrm{shake}},\;\mathcal{B}_{\mathrm{hw}}$</td>
+          <td>头部与双腕高角速度抗抖惩罚系数及连杆集合</td>
+          <td>论文 Table S3 明确列出该项，公开摘要未披露确切标量（算例取示例值 $0.05$）</td>
+          <td>防止真机头戴相机画面剧烈晃动与遥操手腕末端高频震颤</td>
+        </tr>
+        <tr>
+          <td>$w_{\mathrm{facc}},\;\ddot{\bm{p}}_{t,f}$</td>
+          <td>左右足端线加速度惩罚系数与足部加速度向量</td>
+          <td>论文 Table S3 明确列出该项，公开摘要未披露确切标量（算例取示例值 $0.002$）</td>
+          <td>缓冲脚底重重砸地冲击，延长足踝减速器与足底传感器寿命</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+    <h3>单阶段非对称 PPO + FSQ-32-32 直通量化与跨模态对齐联合损失</h3>
+  </div>
+  <p><strong>核心架构辨析（为何无需 VQ Commitment Loss 与两阶段 Teacher-Student DAgger）</strong>：与依赖“先练特权教师 PPO、再做离线/在线 DAgger 学生蒸馏”的传统管线（如 <a href="ch05.html">Humanoid-GPT</a>）不同，SONIC 的低层通用控制器采用<strong>单阶段大规模非对称 Actor-Critic PPO + 多编码器在线隐空间对齐</strong>——Critic 享有根部线速度与全连杆无噪特权状态 $\bm{s}_t^{\mathrm{priv}}$，而 Actor 直接在纯板载 930D 观测上接受 PPO 端到端优化；跨模态泛化则通过 $\mathcal{L}_{\mathrm{recon}} + \mathcal{L}_{\mathrm{token}} + \mathcal{L}_{\mathrm{cycle}}$ 在线把人体 SMPL（$E_h$）与稀疏三点 VR（$E_m$）实时对齐到机器人运动 Token 流形（$\bm{z}_r$）。</p>
+  <p><strong>1. FSQ-32-32 有限标量量化与直通估计器（STE）</strong>：三模态编码器输出连续向量 $\bm{u} \in \mathbb{R}^{64}$（组织为 <strong>2 个通用 Token × 每 Token 32 维</strong>，每维 $L = 32$ 个离散级别）。FSQ 摒弃可学习码本，因此<strong>不需要 VQ-VAE 的码本损失或 Commitment Loss</strong>，也不会发生 Codebook Collapse；前向通过有界取整映射到均匀离散网格 $\{-16,-15,\dots,15\}/16$，反向通过 Straight-Through Estimator（STE）将 PPO 与辅助损失梯度直接透传回三个编码器：</p>
+  <div class="math-block">
+    $$\tilde{u}_j = \frac{L - 1}{2}\tanh(u_j) - \delta_{\mathrm{even}}, \qquad q_j = \operatorname{round}(\tilde{u}_j), \qquad z_j = \frac{\tilde{u}_j + \operatorname{sg}\!\big[q_j - \tilde{u}_j\big]}{\lfloor L / 2 \rfloor}$$
+  </div>
+  <p>其中 $L = 32$ 时 $\frac{L-1}{2} = 15.5$、偶数偏移 $\delta_{\mathrm{even}} = 0.5$、归一化分母 $\lfloor L/2 \rfloor = 16$，反向梯度由 $\frac{\partial z_j}{\partial u_j} = \frac{L-1}{2\lfloor L/2 \rfloor}\big(1 - \tanh^2(u_j)\big)$ 给出。</p>
+  <p><strong>2. 单阶段联合训练总损失（论文 <code>arXiv:2511.07820</code> 核心公式）</strong>：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{SONIC}} = \mathcal{L}_{\mathrm{PPO}} + \mathcal{L}_{\mathrm{recon}} + \mathcal{L}_{\mathrm{token}} + \mathcal{L}_{\mathrm{cycle}}$$
+  </div>
+  <p>其中 $\mathcal{L}_{\mathrm{PPO}}$ 为标准裁剪代理 + 非对称特权值函数回归 + 29 维对角高斯策略熵损失（更新 $E_r/E_h/E_m$、FSQ 与 42M 控制解码器 $D_c$），三项多模态对齐辅助损失（更新三编码器与辅助参考解码器 $D_r$）定义为：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{recon}} = \big\|D_r(\bm{z}_r) - \bm{g}_r\big\|_2^2 + \big\|D_r(\bm{z}_h) - \bm{g}_r\big\|_2^2 + \big\|D_r(\bm{z}_m) - \bm{g}_r\big\|_2^2$$
+  </div>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{token}} = \big\|\bm{z}_r - \bm{z}_h\big\|_2^2 + \big\|\bm{z}_r - \bm{z}_m\big\|_2^2 + \big\|\bm{z}_m - \bm{z}_h\big\|_2^2, \qquad \mathcal{L}_{\mathrm{cycle}} = \big\|E_r\big(D_r(\bm{z}_h)\big) - \bm{z}_r\big\|_2^2$$
+  </div>
+  <p><strong>3. 上层实时规划器（MotionBricks）与 VLA 监督接口损失</strong>：当低层 SONIC 策略与 FSQ Token 冻结后，上层 10 Hz 运动生成器在离散 Token 索引序列 $\bm{c}_{1:K}$ 上通过<strong>掩码 Token 预测交叉熵损失（Masked Token Prediction, MTP）</strong>训练（推理时按余弦置信度调度迭代补全 0.8–2.4 s 动作段），而上层 VLA（如 GR00T）可直接以行为克隆/流匹配损失预测 64D 通用 Token + 14D 灵巧手动作，彻底替代高维抖动的显式 SMPL 监督：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{MTP}}(\omega) = -\mathbb{E}_{\bm{c},\,\mathcal{M}}\!\left[\frac{1}{|\mathcal{M}|}\sum_{m\in\mathcal{M}} \log p_\omega\!\big(c_m \mid \bm{c}_{\setminus\mathcal{M}},\,\bm{k}_{\mathrm{ctx}}\big)\right], \qquad \mathcal{L}_{\mathrm{VLA\text{-}BC}}(\varphi) = \mathbb{E}\!\left[\big\|\hat{\bm{z}}_\varphi(\bm{o}_v,\bm{l}) - \bm{z}^{\mathrm{demo}}\big\|_2^2 + \big\|\hat{\bm{a}}_{\mathrm{hand},\varphi} - \bm{a}_{\mathrm{hand}}^{\mathrm{demo}}\big\|_2^2\right]$$
+  </div>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$\mathcal{L}_{\mathrm{PPO}}$ 超参数</td>
+          <td>非对称 PPO 裁剪、GAE、学习率、批大小与梯度裁剪上限</td>
+          <td>clip $\mathbf{0.2}$, $\gamma=\mathbf{0.99}$, $\lambda_{\mathrm{GAE}}=\mathbf{0.95}$, Actor LR $\mathbf{2\times 10^{-5}}$, Critic LR $\mathbf{10^{-3}}$, max grad norm $\mathbf{0.1}$, 5 epochs / 4 minibatches（论文核验）</td>
+          <td>42M 大网络配极低 Actor LR（$2\times 10^{-5}$）与严格 0.1 梯度裁剪，确保 128 卡大 batch（128×4096×24 步）平稳收敛</td>
+        </tr>
+        <tr>
+          <td>$u_j,\;\tilde{u}_j,\;q_j,\;L,\;D_z,\;\delta_{\mathrm{even}},\;\operatorname{sg}[\cdot]$</td>
+          <td>FSQ 量化前连续隐变量、缩放偏移量、取整整数格点、级别数、Token 总维数与停梯度算子</td>
+          <td><strong>FSQ-32-32</strong>：2 个 Token × 32D = <strong>64D</strong>，$L=32$，$\delta_{\mathrm{even}}=0.5$（论文核验）</td>
+          <td>消融证明扩大 Token 维数（32D）比细化级别数更能提升复杂全身动作精度</td>
+        </tr>
+        <tr>
+          <td>$E_r,E_h,E_m,\;\bm{z}_r,\bm{z}_h,\bm{z}_m$</td>
+          <td>机器人、人体 SMPL、三点混合编码器及其输出的 64D 量化 Token</td>
+          <td>三编码器同为 MLP <code>[2048,1024,512,512]</code>（论文核验）</td>
+          <td>共享同一控制解码器 $D_c$，让任意上层信号都能零切换驱动底层小脑</td>
+        </tr>
+        <tr>
+          <td>$D_r(\bm{z}),\;\bm{g}_r,\;\mathcal{L}_{\mathrm{recon}}$</td>
+          <td>训练期辅助参考解码器、机器人目标运动与三模态重建均方误差</td>
+          <td>$D_r$: MLP <code>[2048,1024,512,512]</code>，部署期移除（论文核验）</td>
+          <td>迫使紧凑离散 Token 保留完整全身信息，且 $E_h+D_r$ 构成隐式人体→机器人重定向器</td>
+        </tr>
+        <tr>
+          <td>$\mathcal{L}_{\mathrm{token}},\;\mathcal{L}_{\mathrm{cycle}}$</td>
+          <td>三模态两两 Token 欧氏对齐损失与人→机→人闭环一致损失</td>
+          <td>论文公式以等权形式累加（<code>gear_sonic</code> 配置支持可调缩放因子）</td>
+          <td>消除不同编码器间的语义偏移，保证同一动作经 SMPL 与机器人编码落入邻近 Token</td>
+        </tr>
+        <tr>
+          <td>$\mathcal{L}_{\mathrm{MTP}},\;\mathcal{M},\;\bm{k}_{\mathrm{ctx}}$</td>
+          <td>MotionBricks 掩码 Token 交叉熵损失、掩码索引集合与首尾关键帧上下文</td>
+          <td>4 帧历史上下文 + 目标关键帧，10 Hz 生成 0.8–2.4 s 未来段（论文核验）</td>
+          <td>利用离散 Token 天然适配分类交叉熵，克服连续动作回归导致的均值模糊动作</td>
+        </tr>
+        <tr>
+          <td>$\mathcal{L}_{\mathrm{VLA\text{-}BC}},\;\bm{o}_v,\;\bm{l},\;\bm{a}_{\mathrm{hand}}$</td>
+          <td>上层 VLA 在 64D 运动 Token + 14D 灵巧手空间的监督模仿目标</td>
+          <td>64D 通用 Token + 14D 独立灵巧手并行接口（论文核验）</td>
+          <td>由于 Token 已被 PPO 限制在物理可执行流形内，VLA 即使预测微偏也不会导致真机倒地</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-example-box">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+    <h3>数值实例推演：Unitree G1 29-DoF 通用跟踪奖励、FSQ-32-32 STE 量化梯度与多模态对齐损失</h3>
+  </div>
+  <p><strong>物理场景设定</strong>：Unitree G1（29-DoF，50 Hz，930D Position-Free 本地本体输入）由 SONIC 42M 模型跟踪全身动作。奖励权重中末端点 $w_{\mathrm{EE}}=2.0$、根位置/姿态 $w_{\mathrm{rp}}=w_{\mathrm{rR}}=0.5$、动作率 $-0.1$、关节限位 $-10.0$、非期望接触 $-0.1$ 与 $\sigma_p = 0.3\,\mathrm{m}$ 均取论文/代码核验值；其余未公开完整标量的项取与官方量级一致的示例值（$w_{\mathrm{bp}}=w_{\mathrm{bR}}=w_{\mathrm{bv}}=1.0$，$\sigma_R=0.4\,\mathrm{rad},\;\sigma_v=1.0\,\mathrm{m/s}$，$w_{\mathrm{shake}}=0.05$，$w_{\mathrm{facc}}=0.002$）。</p>
+
+  <div class="rl-example-step">
+    <strong>步骤 1｜情形 A（高精度跟踪：接近 SONIC 23.2 mm MPJPE-L 基准）vs 情形 B（噪声 VR 遥操 + 重踏地抖动）</strong><br>
+    <ul>
+      <li><strong>情形 A（高质量跟踪帧）</strong>：末端 RMS 误差 $23\,\mathrm{mm}$（$\bar{e}_{\mathrm{EE}} = 0.023^2 = 0.000529\,\mathrm{m}^2$），根误差 $\bar{e}_{\mathrm{rp}}=0.0025\,\mathrm{m}^2$、$\bar{e}_{\mathrm{rR}}=0.0064\,\mathrm{rad}^2$，相对连杆误差 $\bar{e}_{\mathrm{bp}}=0.0009\,\mathrm{m}^2$、$\bar{e}_{\mathrm{bR}}=0.0081\,\mathrm{rad}^2$、$\bar{e}_{\mathrm{bv}}=0.04\,\mathrm{m^2/s^2}$；正则量 $r_{\mathrm{act}}=0.30,\;r_{\mathrm{lim}}=0,\;r_{\mathrm{con}}=0,\;r_{\mathrm{shake}}=0.40\,\mathrm{rad^2/s^2},\;r_{\mathrm{facc}}=25.0\,\mathrm{m^2/s^4}$。
+        <ul>
+          <li>跟踪项：$r_{\mathrm{EE}} = 2.0 e^{-0.000529/0.09} = \mathbf{1.9883}$（逼近满分 2.0），其余 5 项合计 $0.4863 + 0.4804 + 0.9900 + 0.9506 + 0.9608 = 3.8682$，跟踪总分 $\mathcal{R}_A = \mathbf{5.8565}$；</li>
+          <li>正则扣分：$-0.1(0.30) - 0 - 0 - 0.05(0.40) - 0.002(25.0) = -0.030 - 0.020 - 0.050 = \mathbf{-0.1000}$；</li>
+          <li><strong>净奖励</strong>：$r_A = 5.8565 - 0.1000 = \mathbf{5.7565}$（满分 6.0，得分率 95.9%）。</li>
+        </ul>
+      </li>
+      <li><strong>情形 B（噪声 VR 突跳 + 重踏地 + 膝近限位）</strong>：末端飘移至 $150\,\mathrm{mm}$（$\bar{e}_{\mathrm{EE}}=0.0225$），其余跟踪误差放大至 $\bar{e}_{\mathrm{rp}}=0.04,\;\bar{e}_{\mathrm{rR}}=0.09,\;\bar{e}_{\mathrm{bp}}=0.0256,\;\bar{e}_{\mathrm{bR}}=0.09,\;\bar{e}_{\mathrm{bv}}=0.49$；同时动作剧抖 $r_{\mathrm{act}}=2.80$、关节超软限位 $r_{\mathrm{lim}}=0.08$、误自接触 $r_{\mathrm{con}}=1$、头腕高频震颤 $r_{\mathrm{shake}}=6.00$、足底重砸 $r_{\mathrm{facc}}=250.0$。
+        <ul>
+          <li>跟踪总分跌至 $\mathcal{R}_B = 1.5576 + 0.3206 + 0.2849 + 0.7524 + 0.5698 + 0.6126 = \mathbf{4.0979}$；</li>
+          <li>五类正则联合扣分：$-0.280 - 0.800 - 0.100 - 0.300 - 0.500 = \mathbf{-1.9800}$（其中头腕抗抖与足部加速度共贡献 $-0.80$）；</li>
+          <li><strong>净奖励</strong>：$r_B = 4.0979 - 1.9800 = \mathbf{2.1179}$（骤降 <strong>63.2%</strong>）。</li>
+        </ul>
+      </li>
+    </ul>
+  </div>
+
+  <div class="rl-example-step">
+    <strong>步骤 2｜FSQ-32-32 单通道量化与 Straight-Through 梯度对比（活跃区 vs 饱和区）</strong><br>
+    对 64D FSQ-32-32（$L=32,\;\frac{L-1}{2}=15.5,\;\delta_{\mathrm{even}}=0.5,\;\lfloor L/2 \rfloor=16$）的某一编码通道：
+    <ul>
+      <li><strong>活跃线性区（$u = 0.50$）</strong>：$\tanh(0.50) = 0.462117$，$\tilde{u} = 15.5\times 0.462117 - 0.5 = 6.6628 \xrightarrow{\operatorname{round}} q = 7$，前向输出离散值 $z_q = 7/16 = \mathbf{0.4375}$；反向 STE 梯度 $\frac{\partial z_q}{\partial u} = \frac{15.5}{16}(1 - 0.462117^2) = \mathbf{0.7619}$，PPO 梯度几乎无损回传编码器，且完全不需 VQ Commitment Loss。</li>
+      <li><strong>边界饱和区反例（$u = 3.00$）</strong>：$\tanh(3.00) = 0.995055$，$\tilde{u} = 14.9233 \to q = 15$，$z_q = 15/16 = \mathbf{0.9375}$，但 STE 导数衰减为 $\frac{\partial z_q}{\partial u} = \frac{15.5}{16}(1 - 0.995055^2) = \mathbf{0.00956}$（萎缩 <strong>80 倍</strong>），说明编码器输出需保持合理尺度避免 $\tanh$ 饱和。</li>
+    </ul>
+  </div>
+
+  <div class="rl-example-step">
+    <strong>步骤 3｜三模态联合损失 $\mathcal{L}_{\mathrm{SONIC}}$ 对比（已对齐 vs 未对齐人体编码器 $E_h$）</strong><br>
+    设当前单批 $\mathcal{L}_{\mathrm{PPO}} = 0.3200$：
+    <ul>
+      <li><strong>多模态已对齐态</strong>：重建项 $\mathcal{L}_{\mathrm{recon}} = 0.015 + 0.028 + 0.037 = 0.0800$，Token 对齐项 $\mathcal{L}_{\mathrm{token}} = 0.024 + 0.041 + 0.035 = 0.1000$，循环一致项 $\mathcal{L}_{\mathrm{cycle}} = 0.0180$；总损失 $\mathcal{L}_{\mathrm{aligned}} = 0.3200 + 0.0800 + 0.1000 + 0.0180 = \mathbf{0.5180}$。</li>
+      <li><strong>未对齐人体编码器反例</strong>：若 $E_h$ 将某段 SMPL 动作编码至远离 $\bm{z}_r$ 的偏移点，导致人体重建误差升至 $0.420$（$\mathcal{L}_{\mathrm{recon}} = 0.4720$）、跨模态距离飙升为 $\|\bm{z}_r-\bm{z}_h\|_2^2 = 1.850$ 与 $\|\bm{z}_m-\bm{z}_h\|_2^2 = 1.620$（$\mathcal{L}_{\mathrm{token}} = 3.5110$）、循环误差 $\mathcal{L}_{\mathrm{cycle}} = 0.9500$；总损失暴涨至 $\mathcal{L}_{\mathrm{unaligned}} = 0.3200 + 0.4720 + 3.5110 + 0.9500 = \mathbf{5.2530}$（放大 <strong>10.1 倍</strong>），三项辅助梯度集中把 $E_h$ 拉回机器人可执行 Token 流形。</li>
+    </ul>
+  </div>
+
+  <p class="rl-example-takeaway"><strong>工程启示</strong>：SONIC 的成功并非靠复杂奖励堆砌，而是靠“高权末端跟踪（$+2.0$）+ 抗抖/防砸地正则”锁住动作质感，再用无码本 FSQ-32-32 的高通量 STE 梯度（活跃区 $0.76$）配合 10 倍敏感的 $\mathcal{L}_{\mathrm{token}}+\mathcal{L}_{\mathrm{cycle}}$ 在线拉齐多模态编码器，最终在单阶段 PPO 内即锻造出免蒸馏、免线速估计器的 42M 通用小脑。</p>
+</div>
+
         </section>
 
         <section class="article-section">
@@ -334,7 +531,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

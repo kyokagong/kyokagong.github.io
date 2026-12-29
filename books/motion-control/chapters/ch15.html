@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -222,11 +221,115 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p>跟踪回报沿用 SuperMimic 全身参考指数核 + 软存活 + 终端特权 Critic（<strong>全程无显式速度跟踪奖励</strong>，却自发涌现 3.7–6.3% 极低稳态速度误差）；视觉想象轨迹叠加<strong>单向潜空间对齐损失</strong>防止训练后期共享解码器流形被拉扯崩坏：</p>
-          <div class="math-block">
-            $$\mathcal{L}_{\text{align}} = \frac{\beta}{d}\big\|z_t^v - \mathrm{sg}(z_t^m)\big\|_2^2 \qquad (\beta = 0.1,\; d = 32), \qquad \max_\theta\; J(\theta) - \mathcal{L}_{\text{align}}$$
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+              <h3>SuperMimic 全身跟踪核（零显式速度奖励）+ 可微软存活 + 48 探针三维接触动力学上下文</h3>
+            </div>
+            <p><strong>1. 全身动作跟踪奖励与“零显式速度奖励”涌现机制</strong>：SuperVisualMimic 在训练期同时对特权跟踪分支与深度视觉分支施加完全统一的 SuperMimic 6 核全身参考跟踪奖励 + 平滑与软限位正则（乘以 $\Delta t = 0.02\,\mathrm{s}$，单步满分 $r_{\max} = 0.10$）：</p>
+            <div class="math-block">
+              $$r_t = 0.02\Big[ e^{-e_{\text{bpos}}/0.3^2} + e^{-e_{\text{bori}}/0.4^2} + e^{-e_{\text{blv}}/1.0^2} + e^{-e_{\text{bav}}/3.14^2} + 0.5\,e^{-e_{\text{rp}}/0.3^2} + 0.5\,e^{-e_{\text{ro}}/0.4^2} - 0.1\|\bm{a}_t - \bm{a}_{t-1}\|_2^2 - 2.0\sum_{j=1}^{29}\ell_j(q_j) \Big]$$
+            </div>
+            <p><strong>反直觉发现</strong>：尽管部署期策略接收 15D one-hot 离散方向指令 $\bm{c}_t$（12 个有效走/跑/转向/后退标签），但训练奖励中<strong>完全没有显式速度跟踪项</strong>！凭借对带指令标签的 PHP 跑酷与平地步态库（<code>parkour16</code>，1,618 条 / $6.8\,\mathrm{h}$）的端到端模仿，视觉策略在平地稳态线速度误差低至 <strong>$3.7\%\text{–}6.3\%$</strong>（优于 PHP 发布权重的 $7.4\%$），转向角速度误差仅 $3.3\text{–}4.6^\circ/\mathrm{s}$，1,000 次 20 s 随机疯切指令测试仅跌倒 $0\text{–}1$ 次。</p>
+            <p><strong>2. 训练终止与可微软存活权重</strong>：训练硬终止触发于根部高度/倾角超阈或世界系位置偏离参考 $\gt 1.0\,\mathrm{m}$（因未含倒地起身动捕，部署后不具备任意跌倒自爬起能力）；世界模型同步预测连续终止概率 $\hat{p}_{t+1} \in [0, 1]$，构造平滑可微软存活权重：</p>
+            <div class="math-block">
+              $$\hat{c}_0 = 1, \qquad \hat{c}_{t+1} = \hat{c}_t\big(1 - \hat{p}_{t+1}\big)$$
+            </div>
+            <p><strong>3. 48 个身体中心三维地形探针 $\phi(\hat{s}_t) \in \mathbb{R}^{192}$（Eq. 2 — 接触动力学上下文）</strong>：在 Unitree G1 全部碰撞球心与胶囊端点布设 $P=48$ 个探针，每步由正运动学 FK 对静态长方体地形（$\le 16$ 盒）解析求取有符号距离 $d_p$ 与单位外法向 $\bm{n}_p$，以截断半径 $\rho = 0.25\,\mathrm{m}$ 构造严格局部 <code>SE(2)</code> 不变的距离衰减法向特征：</p>
+            <div class="math-block">
+              $$c_p = \mathrm{clip}\!\left(\frac{d_p}{\rho},\, -1,\, 1\right), \qquad \bm{f}_p = \Big[\, c_p,\; \mathrm{clip}(1 - c_p,\, 0,\, 1)\,R(\hat{s})^\top \bm{n}_p \,\Big] \in \mathbb{R}^4, \qquad \phi(\hat{s}) = \big[\bm{f}_1, \dots, \bm{f}_{48}\big] \in \mathbb{R}^{192}$$
+            </div>
+            <p>当刚体距障碍超过 $25\,\mathrm{cm}$ 时 $1 - c_p = 0$，自动屏蔽远方无关表面法向噪声；临近接触（$d_p \to 0$）或轻微穿透（$d_p \lt 0$）时衰减因子钳位为 $1$，完整保留机体系下三维法向 $R^\top \bm{n}_p$，完美覆盖垂直墙面、箱侧撑手与背部滚翻接触（触箱 8 步根误差仅 $0.37\,\mathrm{cm}$，较 2.5D 高程图 $0.58\,\mathrm{cm}$ 缩小 $1.6\times$）。</p>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead>
+                  <tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>$\Delta t,\; r_{\max}$</td><td>控制周期（$50\,\mathrm{Hz}$）与单步跟踪满分</td><td><code>0.02 s</code> / <code>0.10</code></td><td>沿用 SuperMimic 体系，200 Hz 物理仿真（4 子步）</td></tr>
+                  <tr><td>$e_{\text{bpos}}, e_{\text{bori}}, e_{\text{blv}}, e_{\text{bav}}$</td><td>全身跟踪刚体位置/姿态/线速/角速平均平方误差</td><td>带宽 <code>0.3 m / 0.4 rad / 1.0 / 3.14</code></td><td>权重均为 $1.0$；根位置 $e_{\text{rp}}$ 与根姿态 $e_{\text{ro}}$ 各占 $0.5$</td></tr>
+                  <tr><td>$-0.1,\; -2.0$</td><td>动作变化率平滑罚与 29 关节软限位罚权重</td><td><code>-0.1</code> / <code>-2.0</code></td><td>沿用 SuperMimic；无显式速度奖励，亦无接触力冲击惩罚（上真机前需警惕）</td></tr>
+                  <tr><td>$\hat{p}_{t+1},\; \hat{c}_t$</td><td>WM 预测软终止概率与累积软存活权重</td><td>$\hat{p}\in[0,1],\; \hat{c}_0=1$</td><td>训练硬终止含世界位置偏离参考 $\gt 1.0\,\mathrm{m}$；软存活保持 BPTT 光滑</td></tr>
+                  <tr><td>$P,\; \rho$</td><td>身体中心刚体探针数量与截断半径</td><td><code>P = 48</code>（192D）/ <code>0.25 m</code></td><td>布设于 G1 全部碰撞球心与胶囊端点；$d_p \ge 0.25\,\mathrm{m}$ 时自动屏蔽法向噪声</td></tr>
+                  <tr><td>$d_p,\; \bm{n}_p,\; R(\hat{s})$</td><td>探针有符号距离、世界外法向与根部旋转矩阵</td><td>解析盒体几何查询（$\le 16$ 盒）</td><td>左乘 $R^\top$ 保持局部 <code>SE(2)</code> 不变性；<strong>必须保留穿透 $\phi(\hat{s})$ 的梯度</strong></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+              <h3>48 探针 WM 拟合（$K=8$）+ 50/50 联合 BPTT（<code>sg[R]</code>）+ 单向潜对齐 + 特权 Critic</h3>
+            </div>
+            <p><strong>1. 地形感知可微世界模型损失（$K=8$ 步自回归，<code>3×2048</code> LN+GELU，Muon）</strong>：每步自回归展开时都用最新预测状态 $\hat{s}_{t+k-1}$ 实时重算 192D 探针 $\phi(\hat{s}_{t+k-1})$ 送入 $f_\omega$（每次更新 10 batches × 2,048 窗口）：</p>
+            <div class="math-block">
+              $$\hat{s}_{t+k}, \hat{p}_{t+k} = f_\omega\big(\hat{s}_{t+k-1},\, \bm{a}_{t+k-1},\, \bm{\xi},\, \phi(\hat{s}_{t+k-1})\big), \qquad \mathcal{L}_{\text{WM}}(\omega) = \mathbb{E}_{\mathcal{B}}\!\left[\sum_{k=1}^{8}\Big(\|\hat{s}_{t+k} - s_{t+k}\|_2^2 + \mathrm{BCE}(\hat{p}_{t+k}, p_{t+k})\Big)\right]$$
+            </div>
+            <p>（注：若世界模型预测值在物理状态归一化空间回归，各状态通道缩放与奖励/观测解析计算均沿用 SuperMimic 体系，论文正文 Eq. 1–7 未单列额外标量重加权系数。）</p>
+            <p><strong>2. 单阶段 50/50 联合 BPTT 目标与解耦深度渲染 <code>sg[R]</code>（$H=32$ 步 = $0.64\,\mathrm{s}$）</strong>：4,096 条想象轨迹（与 4,096 并行仿真环境一致）严格平分为 2,048 条<strong>特权动作跟踪分支</strong> $\bm{z}_t^m = E_\theta^m(\bm{g}_t)$（零深度渲染开销）和 2,048 条<strong>深度视觉分支</strong> $\bm{z}_t^v = E_\theta^v(I_t, \bm{c}_t, \bm{h}_t)$，共享同一底层运动解码器 $\bm{a}_t = D_\theta(\bm{z}_t, \bm{h}_t)$。视觉分支对延迟 $\ell \in \{3, 4\}$ 步（$60\text{–}80\,\mathrm{ms}$）的解析光线投射深度图施加<strong>渲染梯度截断</strong>：</p>
+            <div class="math-block">
+              $$I_t = \mathrm{sg}\!\big[R(\hat{s}_{t-\ell})\big] \in \mathbb{R}^{58\times 87}, \qquad \hat{J}_{32}^{\text{joint}}(\theta) = \frac{1}{2}\,\hat{J}_{32}^{\text{motion}}(E_\theta^m, D_\theta) + \frac{1}{2}\,\hat{J}_{32}^{\text{visual}}\big(E_\theta^v, D_\theta;\,\mathrm{sg}[R]\big)$$
+            </div>
+            <div class="math-block">
+              $$\hat{J}_{32}^{(\cdot)} = \mathbb{E}\!\left[\sum_{t=0}^{31}\gamma^t \hat{c}_t \hat{r}_{t+1} + \gamma^{32}\hat{c}_{32}\,V_\psi\big(\hat{s}_{32}, \bm{g}_{32}, \bm{\xi}, \phi(\hat{s}_{32})\big)\right]$$
+            </div>
+            <p><strong>3. 单向潜空间对齐损失 $\mathcal{L}_{\text{align}}$（Eq. 7，仅在视觉轨迹计算、仅更新 $E_\theta^v$）</strong>：与上述 50/50 联合回报同步优化策略总目标 $\max_\theta\,\hat{J}_{32}^{\text{joint}}(\theta) - \mathcal{L}_{\text{align}}(\theta_v)$，等价最小化：</p>
+            <div class="math-block">
+              $$\mathcal{L}_{\text{policy}}(\theta) = -\hat{J}_{32}^{\text{joint}}(\theta) + \mathcal{L}_{\text{align}}(\theta_v), \qquad \mathcal{L}_{\text{align}}(\theta_v) = \frac{\beta}{d}\big\|\bm{z}_t^v - \mathrm{sg}(\bm{z}_t^m)\big\|_2^2 \qquad (\beta = 0.1,\; d = 32)$$
+            </div>
+            <p><strong>4. 共享特权 Critic 损失（<code>256-128</code> MLP，输入含 192D 48 探针，Muon）</strong>：在全部 4,096 条想象轨迹上用 GAE（$\gamma=0.99, \lambda=0.95$）回归价值：</p>
+            <div class="math-block">
+              $$\mathcal{L}_V(\psi) = \mathbb{E}\!\left[\sum_{t=0}^{31}\Big(V_\psi\big(\hat{s}_t, \bm{g}_t, \bm{\xi}, \phi(\hat{s}_t)\big) - \mathrm{sg}(\hat{R}_t^{\text{GAE}})\Big)^2\right]$$
+            </div>
+            <p><strong>三大梯度边界与优化器分工深度解析</strong>：① <strong>为什么只截断 <code>sg[R]</code> 却绝不截断 $\phi(\hat{s}_t)$？</strong> 动作微调对 32 步回报的主导梯度已由 $f_\omega$、48 探针 $\phi(\hat{s}_t)$ 与本体历史 $\bm{h}_t$ 完整承载；截断深度图渲染梯度让单迭代快 <strong>$2.2\times$</strong>（$1.9\,\mathrm{h}$ vs. $4.2\,\mathrm{h}$），实测同批梯度夹角仅 <strong>$\lt 8^\circ$</strong>、幅值差 $\le 2.3\%$；反之截断 $\phi(\hat{s}_t)$ 会阻断接触反力梯度导致性能显著下滑。② <strong>为什么必须 <code>sg(z_t^m)</code> 单向对齐？</strong> 去掉 $\mathcal{L}_{\text{align}}$ 后训练后期 3/3 种子全部崩塌，因为双编码器会互相拉扯共享解码器流形；加 <code>sg</code> 确保特权跟踪器 $E_\theta^m$ 不被早期模糊的视觉梯度污染。③ <strong>轻尾接触梯度与混合优化器</strong>：32 步触箱展开下真实物理有限差分 99 分位梯度范数高达中位数的 $346\times$，神经 WM 自动将其平滑至 $6.6\times$；所有 MLP 矩阵用 <strong>Muon</strong>（较 Adam 省 $1.6\text{–}2.2\times$ 迭代），3 层深度 CNN（<code>16-32-64→128D</code>）保持 <strong>Adam</strong>。</p>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead>
+                  <tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>$K,\; H$</td><td>WM 自回归拟合步数 / 联合 BPTT 想象时域</td><td><code>K = 8</code> / <code>H = 32</code> (0.64 s)</td><td>每步重算 48 探针使 WM 学会因果接触物理（隐藏箱体误差由 $3.04 \to 90.96\,\mathrm{cm}$）</td></tr>
+                  <tr><td>$50/50$ 划分</td><td>特权跟踪分支与视觉分支的并行环境/想象占比</td><td><code>2,048 / 2,048</code>（共 4,096）</td><td>渲染开销直接砍半、达 150/185 快 $1.7\times$，并攻克 $1.34\,\mathrm{m}$ 高墙滚翻（3/3 种子过 $\ge 15/19$）</td></tr>
+                  <tr><td>$\mathrm{sg}[R(\hat{s}_{t-\ell})]$</td><td>延迟深度光线投射渲染及其停止梯度算子</td><td><code>58×87</code>，延迟 $\ell\in\{3,4\}$ 步</td><td>裁剪 $[0.3, 3.0]\,\mathrm{m}$ 含自身胶囊遮挡；<code>sg</code> 提速 $2.2\times$ 且梯度偏角 $\lt 8^\circ$</td></tr>
+                  <tr><td>$\beta,\; d$</td><td>单向潜空间对齐权重与共享潜向量维度</td><td><code>β = 0.1</code> / <code>d = 32</code>（$\tanh$）</td><td>仅在视觉轨迹施加并仅更新 $E_\theta^v$；缺之则全部 3 种子后期退化</td></tr>
+                  <tr><td>$E_\theta^m,\; E_\theta^v,\; D_\theta$</td><td>特权跟踪编码器 / 视觉编码器 / 共享解码器</td><td>MLP <code>[2048..256]</code> + 3 层 CNN</td><td>部署期彻底移除 $E_\theta^m, f_\omega, V_\psi$，仅保留 $E_\theta^v + D_\theta$ 单 ONNX 50 Hz 零参考闭环</td></tr>
+                  <tr><td>优化器分工</td><td>MLP 隐藏矩阵 vs. 深度视觉 CNN 优化器</td><td>MLP: <code>Muon</code> / CNN: <code>Adam</code></td><td>论文实证 Muon 提速 $1.6\text{–}2.2\times$，而在 3 层 CNN 上无收益故保留 Adam</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="rl-example-box">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+              <h3>数值实例推演：$50.8\,\mathrm{cm}$ 撑箱跃（Dash Vault）中的 48 探针衰减编码与潜对齐防漂移</h3>
+            </div>
+            <p><strong>物理场景</strong>：Unitree G1 以 $2.2\,\mathrm{m/s}$ 冲刺接近 $50.8\,\mathrm{cm}$ 障碍箱执行 <code>Dash vault</code>，观察右手掌刚体探针（箱顶在机体系法向 $R^\top\bm{n}_p = [0, 0, 1]^\top$，截断半径 $\rho = 0.25\,\mathrm{m}$）与共享 32D 潜空间的演化：</p>
+            <div class="rl-example-step">
+              <strong>步骤 1（Eq. 2 探针特征在接近→撑箱→触压三阶段的精确数值）</strong>：
+              <ul>
+                <li><strong>远距助跑（$d_p = +0.35\,\mathrm{m}$）</strong>：$c_p = \mathrm{clip}(0.35/0.25, -1, 1) = +1.00$，法向衰减系数 $\mathrm{clip}(1 - 1.00, 0, 1) = 0.00 \implies \bm{f}_p = \mathbf{[+1.00,\; 0,\; 0,\; 0]^\top}$，远方箱面法向被完全静默；</li>
+                <li><strong>起跳撑箱前夕（$d_p = +0.05\,\mathrm{m}$）</strong>：$c_p = 0.05/0.25 = +0.20$，衰减系数 $1 - 0.20 = 0.80 \implies \bm{f}_p = \mathbf{[+0.20,\; 0,\; 0,\; 0.80]^\top}$，且具备精确非零解析导数 $\frac{\partial c_p}{\partial d_p} = \frac{1}{\rho} = \mathbf{4.0\,\mathrm{m}^{-1}}$，顺畅穿过 $f_\omega$ 指导手臂前伸对准箱沿；</li>
+                <li><strong>手掌实触压箱（轻微穿透 $d_p = -0.01\,\mathrm{m}$）</strong>：$c_p = -0.04$，衰减系数 $\mathrm{clip}(1.04, 0, 1) = 1.00 \implies \bm{f}_p = \mathbf{[-0.04,\; 0,\; 0,\; 1.00]^\top}$，完整提供 $100\%$ 支撑表面法向供世界模型预测推箱反作用力。</li>
+              </ul>
+            </div>
+            <div class="rl-example-step">
+              <strong>步骤 2（撑箱中段单步跟踪奖励核算）</strong>：取留出评估典型局部误差（$e_{\text{bpos}} = 0.064^2 = 0.004096\,\mathrm{m}^2$，对应 Table 10 的 $6.4\,\mathrm{cm}$ 局部精度；$e_{\text{bori}} = 0.12^2 = 0.0144$；$e_{\text{blv}} = 0.20^2 = 0.04$；$e_{\text{bav}} = 0.50^2 = 0.25$；$e_{\text{rp}} = 0.06^2 = 0.0036$；$e_{\text{ro}} = 0.10^2 = 0.01$；动作平滑 $\|\Delta\bm{a}_t\|_2^2 = 0.05$，零超限）：
+              <div class="math-block">
+                $$r_t = 0.02 \times \big(0.9555 + 0.9139 + 0.9608 + 0.9750 + 0.4804 + 0.4697 - 0.0050\big) = 0.02 \times 4.7503 = \mathbf{0.0950}\;(\text{占满分 }95.01\%)$$
+              </div>
+            </div>
+            <div class="rl-example-step">
+              <strong>步骤 3（单向潜对齐 $\mathcal{L}_{\text{align}}$：正常对齐 vs. 视觉潜流形漂移对比）</strong>：
+              <ul>
+                <li><strong>状态 A（视觉对齐良好，每维 RMSE $= 0.10 \implies \|\bm{z}_t^v - \bm{z}_t^m\|_2^2 = 32 \times 0.01 = 0.32$）</strong>：$\mathcal{L}_{\text{align}} = \frac{0.1}{32} \times 0.32 = \mathbf{0.0010}$，几乎不干扰 BPTT 物理回报优化；</li>
+                <li><strong>状态 B（训练后期深度视角歧义导致潜漂移，每维 RMSE $= 0.80 \implies \|\bm{z}_t^v - \bm{z}_t^m\|_2^2 = 32 \times 0.64 = 20.48$）</strong>：$\mathcal{L}_{\text{align}} = \frac{0.1}{32} \times 20.48 = \mathbf{0.0640}$（暴增 <strong>$64\times$</strong>！），立即对视觉编码器输出每维施加 $\frac{2\beta}{d}(z_{t,i}^v - z_{t,i}^m) = \frac{0.2}{32}\times 0.80 = \mathbf{0.0050}$ 的单向拉回梯度，同时因 <code>sg(z_t^m)</code> 绝不反向污染特权跟踪器流形。</li>
+              </ul>
+            </div>
+            <p class="rl-example-takeaway"><strong>工程启示</strong>：48 探针的截断衰减让世界模型在距箱 $5\,\mathrm{cm}$ 到触箱全过程都拥有平滑且物理正确的三维法向梯度，而 $\mathcal{L}_{\text{align}}$ 像一根只拉动学生、不拽歪老师的“单向锚绳”，锁死了 50/50 单阶段无蒸馏视觉跑酷的收敛稳定性。</p>
           </div>
         
         </section>
@@ -324,7 +427,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

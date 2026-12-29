@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -194,7 +193,7 @@
           
           <p>源码核验（<code>mdp.py</code>、<code>motion.py</code>、<code>export_deploy_onnx.py</code>）揭示了三处极易被忽略的精度命门：</p>
           <ul>
-            <li><strong>6D 相对参考根姿态 <code>rel</code></strong>：$\text{mat\_to\_6d}(R^\top R_{\text{ref}}[f])$，部署 reset 时锚定初始航向，<strong>直接锁死 Yaw 漂移</strong>；消融删掉它（退回 <code>paperobs</code>）回报暴跌 $-0.188$！</li>
+            <li><strong>6D 相对参考根姿态 <code>rel</code></strong>：$\text{mat_to_6d}(R^\top R_{\text{ref}}[f])$，部署 reset 时锚定初始航向，<strong>直接锁死 Yaw 漂移</strong>；消融删掉它（退回 <code>paperobs</code>）回报暴跌 $-0.188$！</li>
             <li><strong>跨构型统一 6 点 <code>sparse5</code>（51D/帧）</strong>：骨盆位移+6D (9) + 躯干/头 6D (6) + 双腕双踝位移+6D (36) = <strong>51D × 10 帧 = 510D</strong>，零关节角、零速度，直接充当 VLM（如 Qwen3.6）与 <a href="ch19.html">SparseToBody</a> 的跨形态通用底层语言。</li>
           </ul>
         
@@ -224,13 +223,129 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <ul>
-            <li><strong>窄核跟踪（<code>--std_scale 0.35</code>）与手腕极窄核</strong>：将位置/姿态核宽度缩至 $0.35\times$（$\sigma_p = 0.105\,\mathrm{m}, \sigma_R = 0.14\,\mathrm{rad}$），恢复厘米级误差下的有效 BPTT 解析梯度（单一项降误差 <strong>5.5 mm</strong>）；双腕进一步叠加 <strong>5.25 cm</strong> 极窄核（<code>--wrist_kernel 0.5</code>）。</li>
-            <li><strong>平滑接触防滑（<code>--contact_reward 0.25</code>）</strong>：以 $c_{\text{sim}} = \sigma((0.045 - z_{\text{foot}})/0.005)$ 匹配参考足地接触并抑制支撑脚滑移 $\exp(-\|\bm{v}_{xy}^{\text{foot}}\|^2 / 0.3^2)$。</li>
-            <li><strong>SIL + Critic 价值梯度一致性（<code>--v_gcons 0.5</code>）</strong>：优势加权自模仿（<code>--sil 1.0</code>）加速冷启动；更零额外展开地复用 BPTT 中间状态回报梯度 $\nabla_{S_k} G_k$，通过沿误差方向的中心差分雅可比代理对齐 $\nabla_s V(S_k) \to \nabla_{S_k} G_k$，直接提升终端自举梯度质量。</li>
-          </ul>
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+              <h3>窄核全身跟踪 + 5.25 cm 手腕极窄核 + 平滑接触防滑 + 可微软存活</h3>
+            </div>
+            <p><strong>核心设计直觉</strong>：原始 SuperMimic 沿用 BeyondMimic 的宽位置核（$\sigma_p = 0.30\,\mathrm{m}$），在 $2\text{–}5\,\mathrm{cm}$ 误差区间内梯度已趋于平坦，浪费了 BPTT 一阶解析梯度的精细辨别力。PartyMimic 在源码 <code>src/partymimic/mdp.py</code> 中统一将位置与姿态核宽度压缩至 <strong><code>--std_scale 0.35</code></strong>，并叠加手腕极窄核（<strong><code>--wrist_kernel 0.5</code></strong>，核宽 $5.25\,\mathrm{cm}$）与平滑足地接触防滑项（<strong><code>--contact_reward 0.25</code></strong>），全部单步项乘以控制周期 $\Delta t = 0.02\,\mathrm{s}$：</p>
+            <div class="math-block">
+              $$r_t = \Delta t\Big[ r_{\text{track}}(\bm{s}_t, \bar{\bm{s}}_t) + w_{\text{wrist}}\,r_{\text{wrist}}(\bm{s}_t, \bar{\bm{s}}_t) + w_{\text{contact}}\,r_{\text{contact}}(\bm{s}_t, \bar{\bm{s}}_t) - w_{\Delta a}\|\bm{a}_t - \bm{a}_{t-1}\|_2^2 - w_{\text{lim}}\sum_{j=1}^{J}\ell_j(q_j) \Big]$$
+            </div>
+            <p><strong>1. 窄核六项全身跟踪奖励（<code>std_scale = 0.35</code>）</strong>：在锚点对齐的局部系下计算 14 关键刚体与根节点跟踪核，位置核与姿态核标准差分别收窄至 $\sigma_p = 0.3 \times 0.35 = 0.105\,\mathrm{m}$ 与 $\sigma_R = 0.4 \times 0.35 = 0.14\,\mathrm{rad}$（线速度与角速度核沿用 SuperMimic 标称尺度 $\sigma_v = 1.0\,\mathrm{m/s},\; \sigma_\omega = 3.14\,\mathrm{rad/s}$）：</p>
+            <div class="math-block">
+              $$\begin{aligned}
+              r_{\text{track}} &= \exp\!\left(-\frac{e_{\text{bpos}}}{\sigma_p^2}\right) + \exp\!\left(-\frac{e_{\text{bori}}}{\sigma_R^2}\right) + \exp\!\left(-\frac{e_{\text{blv}}}{\sigma_v^2}\right) + \exp\!\left(-\frac{e_{\text{bav}}}{\sigma_\omega^2}\right) \\
+              &\quad + 0.5\exp\!\left(-\frac{e_{\text{rp}}}{\sigma_p^2}\right) + 0.5\exp\!\left(-\frac{e_{\text{ro}}}{\sigma_R^2}\right)
+              \end{aligned}$$
+            </div>
+            <p><strong>2. 双腕极窄锚定核（<code>wrist_kernel = 0.5</code>）</strong>：在窄位置核基础上再乘以 $0.5$，专门强化操作精度及对隐形 $0\text{–}2\,\mathrm{kg}$ 腕部负载的抗扰刚度：</p>
+            <div class="math-block">
+              $$\sigma_{\text{wrist}} = 0.5 \times \sigma_p = 0.5 \times 0.3 \times 0.35 = 0.0525\,\mathrm{m}\;(5.25\,\mathrm{cm}), \qquad r_{\text{wrist}} = \exp\!\left(-\frac{e_{\text{wrist}}}{\sigma_{\text{wrist}}^2}\right)$$
+            </div>
+            <p><strong>3. 可微足地接触匹配与支撑抗滑移（<code>contact_reward = 0.25</code>）</strong>：按每条参考片段足部高度的 $5\%$ 分位数自适应标定地板平面并提取参考接触标志 $c_{\text{ref},f} \in \{0, 1\}$，用平滑 Sigmoid 接触指示器匹配接触状态，同时在支撑期抑制足底水平滑移：</p>
+            <div class="math-block">
+              $$c_{\text{sim},f} = \sigma\!\left(\frac{0.045 - z_f}{0.005}\right), \qquad r_{\text{slip},f} = \exp\!\left(-\frac{\|\bm{v}_{xy,f}\|_2^2}{0.3^2}\right), \qquad f \in \{\mathrm{L}, \mathrm{R}\}$$
+            </div>
+            <p><strong>4. 物理正则、全自碰撞仿真与可微软存活</strong>：保留动作平滑项 $-0.1\|\bm{a}_t - \bm{a}_{t-1}\|_2^2$ 与关节软限位罚 $-2.0\sum_{j=1}^{J}\ell_j(q_j)$（其中 $\ell_j(q_j) = \max(0, q_j - q_j^{\max}) + \max(0, q_j^{\min} - q_j)$）；仿真器强制开启 <code>FULL_COLLISION</code>（消融证实关闭自碰撞虽涨内部分，但在真实自碰榜单 40 条 LAFAN 会摔倒 33 条）。想象展开采用可微软存活递推消除硬跌倒阶跃：</p>
+            <div class="math-block">
+              $$\hat{c}_0 = 1, \qquad \hat{c}_{t+1} = \hat{c}_t\big(1 - \hat{d}_{t+1}\big), \qquad \hat{d}_{t+1} \in [0, 1]$$
+            </div>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead>
+                  <tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>$\Delta t$</td><td>策略控制周期（$50\,\mathrm{Hz}$）</td><td><code>0.02 s</code>（4 × 5 ms 子步）</td><td>使 6 项基础跟踪核的理论单步奖励满分为 $0.02 \times 5 = 0.10$（折扣上限 $V_{\max}=10$）</td></tr>
+                  <tr><td>$s_\sigma$ (<code>std_scale</code>)</td><td>位置与姿态核标准差统一缩放倍率</td><td><code>0.35</code>（源码默认）</td><td>将核宽压至厘米级，恢复 BPTT 精细梯度；退回 $1.0$ 令 5 集零样本误差恶化 $+5.5\,\mathrm{mm}$</td></tr>
+                  <tr><td>$\sigma_p,\; \sigma_R$</td><td>身体与根节点位置 / 姿态高斯核带宽</td><td><code>0.105 m</code> / <code>0.14 rad</code></td><td>由 BeyondMimic 的 $0.30\,\mathrm{m}$ / $0.40\,\mathrm{rad}$ 乘以 $0.35$ 缩放得到</td></tr>
+                  <tr><td>$\sigma_v,\; \sigma_\omega$</td><td>14 刚体线速度 / 角速度跟踪核带宽</td><td><code>1.0 m/s</code> / <code>3.14 rad/s</code></td><td>沿用 SuperMimic 标称速度核尺度，约束高动态摆动相位</td></tr>
+                  <tr><td>$e_{\text{bpos}}, e_{\text{bori}}, e_{\text{blv}}, e_{\text{bav}}$</td><td>14 关键刚体在局部锚定系下的平均平方误差</td><td>位置 $\mathrm{m}^2$ / 旋转 $\mathrm{rad}^2$ / 速度平方</td><td>各占权重 $1.0$；根位置 $e_{\text{rp}}$ 与根姿态 $e_{\text{ro}}$ 各单列权重 $0.5$</td></tr>
+                  <tr><td>$\sigma_{\text{wrist}}$ (<code>wrist_kernel</code>)</td><td>左右手腕位置极窄锚定核标准差</td><td><code>0.0525 m</code>（倍率 <code>0.5</code>）</td><td>配合隐形 $0\text{–}2\,\mathrm{kg}$ 腕部负载将 G1/RP1 手腕误差从 $56\text{–}57\,\mathrm{mm}$ 砍至 $16\text{–}19\,\mathrm{mm}$（注：外层叠加标量 $w_{\text{wrist}}$ 按源码配置，笔记未单列其独立数值）</td></tr>
+                  <tr><td>$w_{\text{contact}}$ (<code>contact_reward</code>)</td><td>足地平滑接触匹配与支撑抗滑移总权重</td><td><code>0.25</code>（源码默认）</td><td>参考接触由片段 $5\%$ 分位数地板高判定；$c_{\text{sim},f}$ 高度阈值 $0.045\,\mathrm{m}$、温度 $0.005\,\mathrm{m}$；滑移核宽 $0.3\,\mathrm{m/s}$</td></tr>
+                  <tr><td>$w_{\Delta a},\; w_{\text{lim}}$</td><td>动作平滑度惩罚与关节软限位惩罚权重</td><td><code>0.1</code> / <code>2.0</code>（沿用 SuperMimic）</td><td>抑制高频电机抖动并防止撞击机械限位；$J=29$（G1）或 $28$（RP1，缺 <code>waist_pitch</code>）</td></tr>
+                  <tr><td>$\hat{c}_t,\; \hat{d}_t$</td><td>想象第 $t$ 步累积软存活权重与单步软终止概率</td><td>$\hat{c}_0=1,\;\hat{d}_t\in[0,1]$</td><td>将跌倒/高度偏离硬终止光滑化，令策略能从“防跌倒”直接获取一阶解析梯度</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="rl-subsection">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+              <h3>半隐式世界模型 + SIL + 价值梯度一致性 <code>v_gcons</code> + <code>kp_aux</code> + 320k 四重护栏</h3>
+            </div>
+            <p>PartyMimic 在源码 <code>networks.py</code>、<code>train.py</code> 与 <code>optim.py</code> 中对世界模型、策略与特权 Critic 建立了高度协同的五联优化目标，并配套 320k 长程防崩护栏：</p>
+            <p><strong>1. 半隐式结构化世界模型损失（<code>3×1024</code> SiLU+LN，<code>DRIFT_W = 0.625</code>，Muon + <code>wm_guard=5</code>）</strong>：显式嵌入 $n=4$ 个半隐式物理子步的梯形位移漂移权重 $w_{\text{drift}} = \frac{n+1}{2n} = 0.625$，网络仅预测速度增量 $(\Delta\bm{v},\Delta\bm{\omega},\Delta\dot{\bm{q}})$ 与微小位置修正残差（将关节位置残差标准差从欧拉法的 $16\text{–}17\%$ 降至 $11\%$）。训练期在 $k=8$ 步窗口上执行 <strong>50% 左右物理镜像增强（<code>--wm_mirror 0.5</code>）</strong>，开启延迟建模（<code>--act_lag 1,4</code>）时拼接 $(\bm{a}_t, \bm{a}_{t-1})$ 维持马尔可夫性：</p>
+            <div class="math-block">
+              $$\hat{\bm{p}}_{t+1}^{\text{drift}} = \hat{\bm{p}}_t + \Delta t\big(0.375\,\hat{\bm{v}}_t + 0.625\,\hat{\bm{v}}_{t+1}\big), \qquad \mathcal{L}_{\text{WM}}(\omega) = \mathbb{E}_{\mathcal{B}_{\text{mir}}}\!\left[\sum_{j=1}^{k}\Big(\|\hat{\bm{s}}_j - \bm{s}_j\|_2^2 + \mathcal{L}_{\text{term}}(\hat{d}_j, d_j)\Big)\right]$$
+            </div>
+            <p>（注：矩阵乘使用 <code>bf16</code> 混合精度加速，状态积分、正运动学 FK 与奖励计算严格保持 <code>fp32</code>；因此观测与奖励由 $\hat{\bm{s}}_j$ 解析导出，无需独立神经观测/奖励头回归。）</p>
+            <p><strong>2. 32 步闭环 BPTT 策略目标 + 优势加权自模仿 SIL（<code>1.0</code>）+ <code>sparse5</code> 全关节辅助头（<code>1.0</code>）</strong>：冻结 $f_\omega$ 展开 $H=32$ 步（$0.64\,\mathrm{s}$），叠加参考残差直连（<code>joint</code>：$\bm{a}=\bm{a}_{\text{dec}}+(\bm{q}_{\text{ref}}[f+1]-\bm{q}_0)/\bm{\alpha}$；<code>sparse5</code>：$\bm{a}=\bm{a}_{\text{dec}}+\mathrm{kp2q}(\bm{g})/\bm{\alpha}$，其中 <code>kp2q</code> 离线拟合 20k 步后冻结）与绕过编码器直通解码器的 27D <code>kp_err</code>：</p>
+            <div class="math-block">
+              $$\hat{J}_{32}(\theta) = \mathbb{E}\!\left[\sum_{t=0}^{31}\gamma^t \hat{c}_t \hat{r}_{t+1} + \gamma^{32}\hat{c}_{32}\,\mathrm{clip}\!\big(V_\psi(\hat{\bm{s}}_{32}, \bm{g}_{32}, \bm{\xi}),\, 0,\, V_{\max}\big)\right]$$
+            </div>
+            <div class="math-block">
+              $$\mathcal{L}_{\text{SIL}}(\theta) = \mathbb{E}_{\mathcal{B}}\!\left[\mathrm{clip}\!\Big(\max\big(0,\, G_{\text{rec}} - \mathrm{sg}(V_\psi(\bm{s}_0))\big),\, 0,\, w_{\text{sil}}^{\max}\Big)\,\|\bm{a}_0^\theta - \bm{a}_0^{\text{rec}}\|_2^2\right]$$
+            </div>
+            <div class="math-block">
+              $$\mathcal{L}_\pi(\theta) = -\hat{J}_{32}(\theta) + \lambda_{\text{SIL}}\,\mathcal{L}_{\text{SIL}}(\theta) + \lambda_{\text{aux}}\,\mathbb{E}\!\left[\big\|W_{\text{aux}}\bm{z}_t - \bm{q}_{\text{ref}}[f+1:f+10]\big\|_2^2\right]$$
+            </div>
+            <p>其中 <code>--sil 1.0</code>（$\lambda_{\text{SIL}}=1.0, w_{\text{sil}}^{\max}=5.0$）在冷启动早期借助回放池真实高回报记录 $G_{\text{rec}}$ 锚定第一步动作；<code>--kp_aux 1.0</code>（$\lambda_{\text{aux}}=1.0$）仅在 <code>sparse5</code> 稀疏 6 点接口启用，迫使潜变量 $\bm{z}_t$ 隐式编码未来 10 帧全身关节先验。策略与 WM 矩阵权重采用 <strong><code>torch.optim.Muon</code>（<code>--muon_wd 0.1</code>）</strong>光谱正交化防止海量行走梯度淹没稀有舞蹈/地面动作（单一项狂降 5 集零样本误差 $10.7\,\mathrm{mm}$），配 EMA（$0.995$）。</p>
+            <p><strong>3. 特权 Critic 原始值截断损失（<code>v_clip_raw</code>）+ 价值梯度一致性（<code>v_gcons = 0.5</code>）</strong>：普通 GAE 仅拟合标量值 $V(\bm{s})$，对 $H=32$ 步 BPTT 终端真正依赖的状态梯度 $\nabla_{\bm{s}} V(\hat{\bm{s}}_{32})$ 毫无约束。PartyMimic 零额外展开开销地复用 BPTT 反传留存在中间状态 $\hat{\bm{s}}_k$ 上的回报状态梯度 $\bm{g}_k^{\text{ret}} = \nabla_{\hat{\bm{s}}_k} G_k$，沿误差方向 $\bm{u}_k$ 以中心差分雅可比代理监督 $\nabla_{\bm{s}} V_\psi$：</p>
+            <div class="math-block">
+              $$\mathcal{L}_V(\psi) = \mathbb{E}\!\left[\sum_{t=0}^{31}\Big(V_\psi^{\text{raw}}(\hat{\bm{s}}_t) - \mathrm{clip}(\hat{R}_t^{\text{GAE}},\, 0,\, V_{\max})\Big)^2\right] + \lambda_{\text{gcons}}\,\mathbb{E}_{k}\!\left[\left(\frac{V_\psi(\hat{\bm{s}}_k + \delta\bm{u}_k) - V_\psi(\hat{\bm{s}}_k - \delta\bm{u}_k)}{2\delta} - \mathrm{sg}(\bm{g}_k^{\text{ret}})^\top \bm{u}_k\right)^2\right]$$
+            </div>
+            <p><strong>4. 梯度流与 320k 长程四重防崩护栏</strong>：① <strong>闭环观测反馈不断梯度</strong>：消融证实切断下一拍观测梯度（<code>noobsgrad</code>）令回报骤降 $-0.156$；② <strong><code>--v_clip 10 --v_clip_raw</code></strong>：目标与自举截断在理论最大值 $V_{\max}=10$，但 MSE 作用于未截断原始值 $V_\psi^{\text{raw}}$，避免越界死锁；③ <strong><code>--wm_guard 5 --v_guard 5</code></strong>：纯 GPU 零同步 <code>torch.where</code> 门控，若单步损失超滑动均值 $5\times$ 或非有限则跳过参数与动量更新；④ <strong><code>--action_noise 0</code></strong>：无噪确定性采集根治 160k 后因观测 $\bm{a}_{t-1}$ 分布偏移引发的“收集噪声依赖病”，确保 4 种子稳跑 320k 零发散（<code>lib500</code> 误差 $17.9\text{–}18.6\,\mathrm{mm}$）。</p>
+            <div class="chapter-table-wrap">
+              <table class="chapter-table rl-param-table">
+                <thead>
+                  <tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>$w_{\text{drift}}$ (<code>DRIFT_W</code>)</td><td>$n=4$ 半隐式物理子步梯形积分漂移权重</td><td><code>0.625</code>（$=5/8$）</td><td>显式扣除物理积分漂移，将关节位置预测残差标准差从 $16\text{–}17\%$ 降至 $11\%$</td></tr>
+                  <tr><td>$k,\; H$</td><td>WM 自回归拟合窗口 / 策略 BPTT 想象步数</td><td><code>k = 8</code> / <code>H = 32</code> (0.64 s)</td><td>消融验证 $H=8, 16$ 过短掉点，$H=48, 64$ 梯度方差反弹，$H=32$ 最优</td></tr>
+                  <tr><td>$\gamma,\; \lambda$</td><td>折扣因子 / Critic GAE 平滑参数</td><td><code>0.99</code> / <code>0.95</code></td><td>决定理论最大折扣回报 $V_{\max} = 0.1 / (1 - 0.99) = 10.0$</td></tr>
+                  <tr><td>$\lambda_{\text{SIL}},\; w_{\text{sil}}^{\max}$</td><td>优势加权自模仿损失权重与优势截断上限</td><td><code>1.0</code> / <code>5.0</code></td><td>训练前期 WM 尚不准时借真实高回报动作加速冷启动，截断 $5.0$ 防梯度毛刺</td></tr>
+                  <tr><td>$\lambda_{\text{aux}}$ (<code>kp_aux</code>)</td><td><code>sparse5</code> 潜变量全关节线性回归辅助权重</td><td><code>1.0</code>（仅 <code>sparse5</code>）</td><td>监督 $\bm{z}_t$ 重建未来 10 帧全关节角，弥补 6 点稀疏输入欠约束自由度</td></tr>
+                  <tr><td>$\lambda_{\text{gcons}}$ (<code>v_gcons</code>)</td><td>Critic 价值梯度一致性损失权重</td><td><code>0.5</code>（源码默认）</td><td>零额外展开开销对齐 $\nabla_{\bm{s}} V_\psi \to \nabla_{\hat{\bm{s}}_k} G_k$，移除令 5 集误差恶化 $+1.0\,\mathrm{mm}$（差分步长 $\delta$ 为源码内部常量）</td></tr>
+                  <tr><td>$V_{\max}$ (<code>v_clip_raw</code>)</td><td>Critic 值目标上限与未截断 MSE 回归机制</td><td><code>10.0</code>（<code>v_clip_raw=True</code>）</td><td>防止 Critic 越过 $10.0$ 后因截断梯度归零而永久饱和锁死</td></tr>
+                  <tr><td><code>wm_guard</code> / <code>v_guard</code></td><td>WM 与 Critic 单步异常损失跳步门控倍率</td><td><code>5.0</code> / <code>5.0</code></td><td>设备端零 Host-Device 同步过滤 $\gt 5\times$ 滑动均值或 NaN 尖峰，防 100k–230k 突发崩溃</td></tr>
+                  <tr><td><code>muon_wd</code> / <code>action_noise</code></td><td>Muon 解耦权重衰减 / 采集动作噪声标准差</td><td><code>0.1</code> / <code>0.0</code>（长程默认）</td><td><code>muon_wd=0.1</code> 再降误差 $2.4\,\mathrm{mm}$；<code>action_noise=0</code> 彻底消灭 160k 后干净部署腰斩病</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="rl-example-box">
+            <div class="rl-head">
+              <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+              <h3>数值实例推演：5 cm 手腕跟踪误差下的窄核梯度放大、防滑接触与 320k 护栏检验</h3>
+            </div>
+            <p><strong>物理场景</strong>：Unitree G1 在桌面操作集（<code>Mani</code>）中搬运隐形 $2\,\mathrm{kg}$ 负载，某拍（$\Delta t = 0.02\,\mathrm{s}$）出现 $d = 5.0\,\mathrm{cm} = 0.05\,\mathrm{m}$ 的手腕位置偏差（$e_{\text{wrist}} = d^2 = 0.0025\,\mathrm{m}^2$），同时支撑足高度 $z_f = 0.020\,\mathrm{m}$。</p>
+            <div class="rl-example-step">
+              <strong>步骤 1（窄核 vs. 宽核的 BPTT 径向梯度对比）</strong>：计算高斯核 $r(d) = \exp(-d^2/\sigma^2)$ 及其沿误差半径的梯度幅值 $\left|\frac{\partial r}{\partial d}\right| = \frac{2d}{\sigma^2} r(d)$：
+              <ul>
+                <li><strong>传统宽核（<code>std_scale=1.0</code>，$\sigma_p = 0.30\,\mathrm{m}$）</strong>：$r_{\text{wide}} = \exp(-0.0025 / 0.09) = 0.9726$，$\left|\frac{\partial r}{\partial d}\right| = \frac{0.10}{0.09}\times 0.9726 = \mathbf{1.0807\,\mathrm{m}^{-1}}$（几乎进入平坦区）；</li>
+                <li><strong>PartyMimic 窄全身核（<code>std_scale=0.35</code>，$\sigma_p = 0.105\,\mathrm{m}$）</strong>：$r_{\text{narrow}} = \exp(-0.0025 / 0.011025) = 0.7971$，$\left|\frac{\partial r}{\partial d}\right| = \frac{0.10}{0.011025}\times 0.7971 = \mathbf{7.2301\,\mathrm{m}^{-1}}$（梯度放大 <strong>$6.69\times$</strong>）；</li>
+                <li><strong>手腕极窄核（<code>wrist_kernel=0.5</code>，$\sigma_{\text{wrist}} = 0.0525\,\mathrm{m}$）</strong>：$r_{\text{wrist}} = \exp(-0.0025 / 0.00275625) = 0.4037$，$\left|\frac{\partial r}{\partial d}\right| = \frac{0.10}{0.00275625}\times 0.4037 = \mathbf{14.6475\,\mathrm{m}^{-1}}$（梯度暴增 <strong>$13.55\times$</strong>！）。</li>
+              </ul>
+            </div>
+            <div class="rl-example-step">
+              <strong>步骤 2（支撑足接触与 ZMQ 延迟滑移对比）</strong>：在支撑高度 $z_f = 0.020\,\mathrm{m}$ 处，平滑接触指示器 $c_{\text{sim}} = \sigma((0.045 - 0.020)/0.005) = \sigma(5.0) = \mathbf{0.9933}$。对比两种水平脚速：
+              <ul>
+                <li><strong>稳态干净支撑（开启 <code>act_lag 1,4</code>，$\|\bm{v}_{xy}\| = 0.01\,\mathrm{m/s}$）</strong>：$r_{\text{slip}} = \exp(-0.01^2 / 0.3^2) = \mathbf{0.9989}$；</li>
+                <li><strong>延迟引发足底滑移（$\|\bm{v}_{xy}\| = 0.15\,\mathrm{m/s}$）</strong>：$r_{\text{slip}} = \exp(-0.15^2 / 0.3^2) = \exp(-0.25) = \mathbf{0.7788}$，单步防滑得分骤降 <strong>$22.03\%$</strong>，驱动策略立即收紧踝部阻尼。</li>
+              </ul>
+            </div>
+            <div class="rl-example-step">
+              <strong>步骤 3（半隐式漂移误差缩减与 <code>v_clip_raw</code> 防死锁检验）</strong>：设某加速帧 $v_t = 0.80\,\mathrm{m/s},\; v_{t+1} = 1.20\,\mathrm{m/s}$：显式欧拉漂移为 $0.02 \times 0.80 = 0.0160\,\mathrm{m}$，而半隐式梯形漂移（$w_{\text{drift}}=0.625$）给出 $0.02 \times (0.375 \times 0.80 + 0.625 \times 1.20) = \mathbf{0.0210\,\mathrm{m}}$，单步直接消除 <strong>$5.0\,\mathrm{mm}$</strong> 物理滞后残差。同时若长程训练中 Critic 原始输出冲至 $V_\psi^{\text{raw}} = 11.4$ 而截断目标 $\mathrm{clip}(\hat{R}^{\text{GAE}}, 0, 10) = 9.2$，<code>v_clip_raw</code> 在未截断输出上算得 MSE $(11.4 - 9.2)^2 = \mathbf{4.84}$、拉回梯度 $\frac{\partial\mathcal{L}_V}{\partial V^{\text{raw}}} = \mathbf{+4.4}$，避免先截断再求 MSE 导致的饱和零梯度死锁。
+            </div>
+            <p class="rl-example-takeaway"><strong>工程启示</strong>：窄核 + 手腕核把厘米级误差处的 BPTT 梯度放大了一个数量级（$6.69\times \sim 13.55\times$），再由半隐式 WM 消除积分残差、<code>v_clip_raw</code> 守住 Critic 拉回梯度，共同撑起了单卡 28 min 的 $16.3\text{–}21.4\,\mathrm{mm}$ 操作精度与 320k 零发散稳定性。</p>
+          </div>
         
         </section>
 
@@ -327,7 +442,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

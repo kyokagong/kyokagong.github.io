@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -222,23 +221,263 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p>MPC 的优化目标由有限时域最优控制问题（OCP）显式定义：</p>
-          <div class="math-block">
-            $$\begin{aligned}
-            \min_{x_{0:N},\,u_{0:N-1}}\quad & \sum_{k=0}^{N-1}\ell(x_k,u_k,r_k)+V_f(x_N)\\
-            \text{s.t.}\quad & x_0=\hat{x}_t,\quad x_{k+1}=f(x_k,u_k),\\
-            & g(x_k,u_k)\le 0,\quad h(x_k,u_k)=0,\quad x_N\in\mathcal{X}_f
-            \end{aligned}$$
-          </div>
-          <p>其中阶段代价 $\ell$ 惩罚姿态误差、速度误差、控制能耗与接触力突变；终端代价 $V_f$ 与终端集合 $\mathcal{X}_f$ 用于保障递归可行性与闭环稳定性。工程中必须严格处理三类核心物理约束：</p>
-          <ul>
-            <li><strong>线性化库仑摩擦锥</strong>：$|f_x|\le \mu f_z,\; |f_y|\le \mu f_z,\; f_z\ge 0$。</li>
-            <li><strong>压力中心（CoP）支撑多边形</strong>：约束足底合力作用点位于脚掌几何边界内，防止边缘翻转。</li>
-            <li><strong>软约束松弛（Slack）</strong>：对电机力矩硬限幅 $|\tau|\le \tau_{\max}(\dot{q})$ 保持硬约束，对碰撞或参考状态边界引入松弛变量 $g(x,u)\le s,\; s\ge 0,\; J \leftarrow J + \rho\|s\|_1$（OCS2 亦支持增广拉格朗日与 Relaxed Barrier）以防传感器微噪诱发无解。</li>
-          </ul>
-        
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+    <h3>有限时域质心 OCP 阶段代价、终端代价与 $C^2$ 接触势垒</h3>
+  </div>
+  <p>与强化学习最大化累积奖励不同，经典模型预测控制（MPC）在每个控制周期最小化有限时域<strong>代价泛函（Cost Functional）</strong>（在 MDP 语义下等价于取负奖励 $r_k = -\ell_k$）。在 <code>OCS2</code> 质心动力学建模中，系统状态向量取 $\bm{x}_k = [\bm{h}_{\mathrm{com},k}^\top,\;\bm{q}_{b,k}^\top,\;\bm{q}_{j,k}^\top]^\top$（归一化质心线/角动量、浮动基位姿与关节角），决策输入取 $\bm{u}_k = [\bm{w}_{c,k}^\top,\;\bm{v}_{j,k}^\top]^\top$（各支撑足接触力/力矩与关节速度）。完整离散总代价为：</p>
+  <div class="math-block">
+    $$J(\bm{x}_{0:N},\bm{u}_{0:N-1},\bm{s}_{0:N-1}) = \sum_{k=0}^{N-1}\!\left[\ell(\bm{x}_k,\bm{u}_k,\bm{r}_k) + \rho\|\bm{s}_k\|_1 + \sum_{m=1}^{M}\mu_B\,B\!\big(c_m(\bm{x}_k,\bm{u}_k),\,\delta_B\big)\right] + V_f(\bm{x}_N,\bm{r}_N)$$
+  </div>
+  <p>其中阶段跟踪代价 $\ell$ 与终端稳定代价 $V_f$ 采用加权二次型，分别约束时域内跟踪误差、执行能耗、相邻步输入突变，以及截断时域末端的递归稳定性：</p>
+  <div class="math-block">
+    $$\ell(\bm{x}_k,\bm{u}_k,\bm{r}_k) = \frac{1}{2}(\bm{x}_k - \bm{x}_k^{\mathrm{ref}})^\top \bm{Q}\,(\bm{x}_k - \bm{x}_k^{\mathrm{ref}}) + \frac{1}{2}(\bm{u}_k - \bm{u}_k^{\mathrm{ref}})^\top \bm{R}\,(\bm{u}_k - \bm{u}_k^{\mathrm{ref}}) + \frac{1}{2}(\bm{u}_k - \bm{u}_{k-1})^\top \bm{R}_{\Delta}\,(\bm{u}_k - \bm{u}_{k-1})$$
+  </div>
+  <div class="math-block">
+    $$V_f(\bm{x}_N,\bm{r}_N) = \frac{1}{2}(\bm{x}_N - \bm{x}_N^{\mathrm{ref}})^\top \bm{Q}_f\,(\bm{x}_N - \bm{x}_N^{\mathrm{ref}})$$
+  </div>
+  <p>针对摩擦锥裕度、避障距离等不等式边界 $c_m(\bm{x}_k,\bm{u}_k) \ge 0$，<code>OCS2</code> 采用 Hauser &amp; Saccon / Grandia 提出的 $C^2$ 连续<strong>松弛对数势垒函数（Relaxed Barrier Function）</strong>，在安全区内施加对数排斥，在临界阈值 $\delta_B$ 以下平滑拼接为二次惩罚，避免传感器微噪触发 $c_m \le 0$ 时 $\ln(c_m)$ 爆炸导致求解器崩溃：</p>
+  <div class="math-block">
+    $$B(z,\delta_B) = \begin{cases} -\ln(z), & z \ge \delta_B \\[6pt] \dfrac{1}{2}\!\left[\left(\dfrac{z - 2\delta_B}{\delta_B}\right)^2 - 1\right] - \ln(\delta_B), & z &lt; \delta_B \end{cases}$$
+  </div>
+  <p>易验证在分段点 $z = \delta_B$ 处左右函数值均为 $-\ln(\delta_B)$、一阶导数均为 $-1/\delta_B$、二阶导数均为 $1/\delta_B^2$，满足严格 $C^2$ 连续，可直接喂给需要二阶 Hessian 的 SLQ / DDP / SQP 求解器。</p>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$\bm{x}_k = [\bm{h}_{\mathrm{com},k}^\top,\bm{q}_{b,k}^\top,\bm{q}_{j,k}^\top]^\top$</td>
+          <td>第 $k$ 步系统状态（质心动量、浮动基 6-DoF 位姿、关节角）</td>
+          <td><code>OCS2</code> 质心模型标准定义（维数 $12 + n_j$）</td>
+          <td>把全刚体惯量耦合压缩为 6D 质心动量，大幅降低在线 NLP 维度</td>
+        </tr>
+        <tr>
+          <td>$\bm{u}_k = [\bm{w}_{c,k}^\top,\bm{v}_{j,k}^\top]^\top$</td>
+          <td>第 $k$ 步控制决策量（接触力/力矩与关节速度）</td>
+          <td>平底双足每接触点 6D 力旋量（点接触 3D）+ $n_j$ 关节速</td>
+          <td>显式优化地面反作用力，提前分配双足负载与角动量</td>
+        </tr>
+        <tr>
+          <td>$\bm{r}_k = (\bm{x}_k^{\mathrm{ref}}, \bm{u}_k^{\mathrm{ref}})$</td>
+          <td>第 $k$ 步参考轨迹（含静态重力分配参考力）</td>
+          <td>上层步态与参考管理器实时生成</td>
+          <td>为二次代价提供期望平衡点；$\bm{u}_k^{\mathrm{ref}}$ 通常取支撑足均分重力</td>
+        </tr>
+        <tr>
+          <td>$N$</td>
+          <td>离散预测时域步数</td>
+          <td>典型 20–50 步（时域 $0.8\text{–}1.5\,\mathrm{s}$，取决于平台与频率）</td>
+          <td>时域过短无法预判落脚翻转，过长则 QP/NLP 求解超时</td>
+        </tr>
+        <tr>
+          <td>$\bm{Q},\;\bm{R},\;\bm{R}_{\Delta}$</td>
+          <td>状态误差、输入能耗与控制变化率半正定/正定权重矩阵</td>
+          <td>平台相关无普适常数（须按质量与量纲归一化标定）</td>
+          <td>$\bm{Q}$ 过大易致接触力尖峰，$\bm{R}_{\Delta}$ 抑制相邻周期力矩抖振</td>
+        </tr>
+        <tr>
+          <td>$\bm{Q}_f,\;V_f$</td>
+          <td>终端权重矩阵与终端代价（常取无限时域 LQR Riccati 解 $\bm{P}_\infty$）</td>
+          <td>由对应线性化系统代数 Riccati 方程求解或人为放大对角阵</td>
+          <td>近似截断时域之外的剩余代价，保障短时域闭环稳定性与递归可行性</td>
+        </tr>
+        <tr>
+          <td>$\bm{s}_k \ge \bm{0},\;\rho$</td>
+          <td>软约束松弛向量及精确罚系数（Exact $\ell_1$ Penalty）</td>
+          <td>$\rho$ 须大于对应约束最优对偶乘子（算例取示例值 $500$）</td>
+          <td>仅在不可避免越界时激活非零松弛，避免微噪触发硬无解（Infeasible）</td>
+        </tr>
+        <tr>
+          <td>$c_m(\bm{x}_k,\bm{u}_k),\;M$</td>
+          <td>第 $m$ 条不等式安全裕度函数（$c_m \ge 0$ 为安全）及约束总数</td>
+          <td>覆盖摩擦锥裕度、碰撞球距离、关节软限位等</td>
+          <td>将多类异构物理安全边界统一编码为标量正裕度</td>
+        </tr>
+        <tr>
+          <td>$B(z,\delta_B),\;\mu_B,\;\delta_B$</td>
+          <td>$C^2$ 松弛对数势垒函数、势垒权重 $\mu_B &gt; 0$ 与平滑切换阈值 $\delta_B &gt; 0$</td>
+          <td><code>OCS2</code> <code>RelaxedBarrierPenalty</code> 标准形式（$\mu_B,\delta_B$ 随约束量纲设定）</td>
+          <td>$\delta_B$ 越小越逼近硬边界但曲率 $1/\delta_B^2$ 越陡；过小易恶化 Hessian 条件数</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+    <h3>质心 OCP 物理约束、SQP-RTI / DDP 求解目标与底层 WBC QP</h3>
+  </div>
+  <p>MPC 的“优化目标”分为两层串联求解：<strong>上层 20–500 Hz 质心非线性最优控制（OCP）</strong>负责在显式摩擦锥与压力中心（CoP）约束下规划未来质心动量与接触力；<strong>下层 200–1000 Hz 逆动力学全身控制（WBC QP）</strong>再将 MPC 输出映射为满足全刚体动力学与电机包络的关节力矩。</p>
+  <p><strong>1. 上层质心 OCP 约束规划（含平底足摩擦锥与 CoP 多边形）</strong>：在支撑足局部坐标系（$+x$ 向前、$+y$ 向左、$+z$ 竖直向上）下，足底合力 $\bm{f}_i=(f_{i,x},f_{i,y},f_{i,z})^\top$ 与力矩 $\bm{\tau}_i=(\tau_{i,x},\tau_{i,y},\tau_{i,z})^\top$ 对应的压力中心满足 $p_{i,x}^{\mathrm{CoP}} = -\tau_{i,y}/f_{i,z}$、$p_{i,y}^{\mathrm{CoP}} = \tau_{i,x}/f_{i,z}$，因此双足无打滑、无翻边与无扭转约束全可写成线性不等式：</p>
+  <div class="math-block">
+    $$\begin{aligned}
+    \min_{\bm{x}_{0:N},\,\bm{u}_{0:N-1},\,\bm{s}_{0:N-1}}\quad & J(\bm{x}_{0:N},\bm{u}_{0:N-1},\bm{s}_{0:N-1}) \\
+    \text{s.t.}\quad & \bm{x}_0 = \hat{\bm{x}}_t,\qquad \bm{x}_{k+1} = \bm{f}(\bm{x}_k,\bm{u}_k),\qquad \bm{x}_N \in \mathcal{X}_f, \\
+    & |f_{i,x}| \le \mu f_{i,z},\qquad |f_{i,y}| \le \mu f_{i,z},\qquad f_{i,z} \ge 0, \\
+    & -l_x^- f_{i,z} \le -\tau_{i,y} \le l_x^+ f_{i,z},\qquad -l_y^- f_{i,z} \le \tau_{i,x} \le l_y^+ f_{i,z},\qquad |\tau_{i,z}| \le \mu_z f_{i,z}, \\
+    & \bm{g}(\bm{x}_k,\bm{u}_k) \le \bm{s}_k,\qquad \bm{s}_k \ge \bm{0}
+    \end{aligned}$$
+  </div>
+  <p><strong>2. 实时数值求解子目标：SQP-RTI（<code>acados</code>）与 增广拉格朗日 + DDP/SLQ（<code>OCS2</code>）</strong>：</p>
+  <ul>
+    <li><strong>SQP-RTI 局部凸 QP 子问题</strong>：围绕热启动名义轨线 $(\bar{\bm{x}},\bar{\bm{u}})$ 对代价做 Gauss-Newton 二次展开、对动力学与约束做一阶线性化，每周期仅解一次稀疏结构 QP（<code>HPIPM</code>）即可输出闭环步进量 $(\Delta\bm{x}_k,\Delta\bm{u}_k)$：</li>
+  </ul>
+  <div class="math-block">
+    $$\begin{aligned}
+    \min_{\Delta\bm{x},\,\Delta\bm{u}}\quad & \sum_{k=0}^{N-1}\!\left(\frac{1}{2}\begin{bmatrix}\Delta\bm{x}_k \\ \Delta\bm{u}_k\end{bmatrix}^\top \bm{H}_k \begin{bmatrix}\Delta\bm{x}_k \\ \Delta\bm{u}_k\end{bmatrix} + \bm{g}_k^\top \begin{bmatrix}\Delta\bm{x}_k \\ \Delta\bm{u}_k\end{bmatrix}\right) + \frac{1}{2}\Delta\bm{x}_N^\top \bm{H}_N \Delta\bm{x}_N + \bm{g}_N^\top \Delta\bm{x}_N \\
+    \text{s.t.}\quad & \Delta\bm{x}_{k+1} = \bm{A}_k\Delta\bm{x}_k + \bm{B}_k\Delta\bm{u}_k + \bm{d}_k,\qquad \bm{C}_k\Delta\bm{x}_k + \bm{D}_k\Delta\bm{u}_k + \bm{c}_k \le \bm{0}
+    \end{aligned}$$
+  </div>
+  <ul>
+    <li><strong>OCS2 增广拉格朗日（AL）与 DDP 反向 Riccati 律</strong>：对支撑足零速等严格等式约束 $\bm{h}(\bm{x},\bm{u})=\bm{0}$ 引入拉格朗日乘子 $\bm{\nu}$ 与罚参数 $\rho_{\mathrm{AL}}$，随后沿时域反向求解值函数二次展开（$Q$-expansion），一次计算同时获得前馈增量 $\bm{k}_k$ 与局部线性反馈增益 $\bm{K}_k$：</li>
+  </ul>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{AL}}(\bm{x},\bm{u},\bm{\nu}) = \ell(\bm{x},\bm{u}) + \bm{\nu}^\top \bm{h}(\bm{x},\bm{u}) + \frac{\rho_{\mathrm{AL}}}{2}\|\bm{h}(\bm{x},\bm{u})\|_2^2, \qquad \Delta\bm{u}_k^* = -\bm{Q}_{uu,k}^{-1}\big(\bm{Q}_{u,k} + \bm{Q}_{ux,k}\Delta\bm{x}_k\big) = \bm{k}_k + \bm{K}_k\Delta\bm{x}_k$$
+  </div>
+  <p><strong>3. 底层 200–1000 Hz 全身逆动力学 WBC QP</strong>：以广义加速度 $\ddot{\bm{q}}$、接触力 $\bm{f}_c$ 与关节力矩 $\bm{\tau}$ 为联合优化变量，在全刚体浮动基动力学方程、接触摩擦锥及电机速度-力矩包络硬约束下最小化多任务加权二范数（或经零空间严格分层求解）：</p>
+  <div class="math-block">
+    $$\begin{aligned}
+    \min_{\ddot{\bm{q}},\,\bm{f}_c,\,\bm{\tau}}\quad & \frac{1}{2}w_{\mathrm{dyn}}\|\bm{J}_c\ddot{\bm{q}}+\dot{\bm{J}}_c\dot{\bm{q}}\|_2^2 + \frac{1}{2}\sum_{j} w_j \|\bm{A}_j \ddot{\bm{q}} - \bm{b}_j\|_2^2 + \frac{1}{2}w_f \|\bm{f}_c - \bm{f}_c^{\mathrm{MPC}}\|_2^2 + \frac{1}{2}w_\tau \|\bm{\tau}\|_2^2 \\
+    \text{s.t.}\quad & \bm{M}(\bm{q})\ddot{\bm{q}} + \bm{h}(\bm{q},\dot{\bm{q}}) = \bm{S}^\top \bm{\tau} + \bm{J}_c(\bm{q})^\top \bm{f}_c, \\
+    & \bm{C}_{\mathrm{fc}}\bm{f}_c \le \bm{0},\qquad \bm{\tau}_{\min}(\dot{\bm{q}}) \le \bm{\tau} \le \bm{\tau}_{\max}(\dot{\bm{q}})
+    \end{aligned}$$
+  </div>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$\hat{\bm{x}}_t,\;\bm{f}(\bm{x}_k,\bm{u}_k),\;\mathcal{X}_f$</td>
+          <td>当前观测初值、离散质心动力学转移函数与终端稳定集合</td>
+          <td>每周期由 EKF / 动量观测器 500 Hz 刷新 $\hat{\bm{x}}_t$</td>
+          <td>通过初值硬锁定实现闭环反馈，实时纠偏建模误差</td>
+        </tr>
+        <tr>
+          <td>$\mu,\;\mu_z$</td>
+          <td>地面库仑平移静摩擦系数与足底抗扭转摩擦系数</td>
+          <td>实机典型取保守值 $\mu \in [0.4, 0.7]$（低于真值留安全裕度）</td>
+          <td>刻意低估 $\mu$ 可防止真机光滑瓷砖上过度前倾打滑</td>
+        </tr>
+        <tr>
+          <td>$l_x^+, l_x^-, l_y^+, l_y^-$</td>
+          <td>脚掌中心至脚尖/脚跟与左/右边缘的支撑多边形半尺寸</td>
+          <td>按真实足底几何收缩 $10\%\text{–}20\%$ 安全边（如 G1 约 $0.10\,\mathrm{m}\times 0.05\,\mathrm{m}$）</td>
+          <td>限制足底压力中心不越界，避免足掌翘边绕边缘倾覆</td>
+        </tr>
+        <tr>
+          <td>$\bm{H}_k,\bm{g}_k,\bm{A}_k,\bm{B}_k,\bm{d}_k$</td>
+          <td>SQP-RTI 局部 Hessian、梯度、动力学雅可比及多重射击缺陷项</td>
+          <td>由 CasADi / CppAD 自动微分生成 C 代码实时求值</td>
+          <td>多重射击缺陷 $\bm{d}_k$ 允许非可行初值热启动，改善病态条件数</td>
+        </tr>
+        <tr>
+          <td>$\bm{C}_k,\bm{D}_k,\bm{c}_k$</td>
+          <td>线性化不等式约束雅可比矩阵与常数偏移</td>
+          <td>每 SQP 步随当前名义轨迹线性化更新</td>
+          <td>将非线性避障或姿态限位映射进稀疏 QP 约束集合</td>
+        </tr>
+        <tr>
+          <td>$\bm{g}(\bm{x}_k,\bm{u}_k),\;\bm{h}(\bm{x},\bm{u}),\;\bm{\nu},\;\rho_{\mathrm{AL}}$</td>
+          <td>不等式/等式路径约束（如软限位、支撑足零速）、拉格朗日乘子与 AL 罚系数</td>
+          <td><code>OCS2</code> 每次外循环按 $\bm{\nu} \leftarrow \bm{\nu} + \rho_{\mathrm{AL}}\bm{h}$ 更新</td>
+          <td>比纯二次罚函数更快精确收敛到零残差且不需 $\rho_{\mathrm{AL}}\to\infty$</td>
+        </tr>
+        <tr>
+          <td>$\bm{Q}_{uu,k},\bm{Q}_{u,k},\bm{Q}_{ux,k},\bm{k}_k,\bm{K}_k$</td>
+          <td>DDP 动作值函数二阶展开块、前馈步长与局部 Riccati 反馈增益</td>
+          <td>由反向递推自动产生，$\bm{Q}_{uu,k}$ 需加 Levenberg-Marquardt 正则保正定</td>
+          <td>$\bm{K}_k$ 在两个 MPC 周期之间提供高频局部状态纠偏能力</td>
+        </tr>
+        <tr>
+          <td>$\bm{M},\bm{h},\bm{S},\bm{J}_c,\ddot{\bm{q}},\bm{f}_c,\bm{\tau}$</td>
+          <td>全刚体质量阵、科氏重力项、驱动选择阵、接触雅可比与联合决策变量</td>
+          <td>由 Pinocchio 按 URDF 在 500–1000 Hz 实时解析计算</td>
+          <td>WBC QP 的硬动力学等式保证了力矩与真实多体牛顿-欧拉方程一致</td>
+        </tr>
+        <tr>
+          <td>$w_{\mathrm{dyn}},w_j,w_f,w_\tau,\bm{A}_j,\bm{b}_j,\bm{f}_c^{\mathrm{MPC}}$</td>
+          <td>接触无滑移、各运动学/动量任务 $(\bm{A}_j,\bm{b}_j)$、MPC 参考接触力与力矩正则权重</td>
+          <td>按任务重要性分层（如 $w_{\mathrm{dyn}} \gg w_{\mathrm{CoM}} &gt; w_{\mathrm{swing}} &gt; w_\tau$）</td>
+          <td>决定动力学冲突时的让步顺序，亦可升级为严格零空间分层 QP</td>
+        </tr>
+        <tr>
+          <td>$\bm{C}_{\mathrm{fc}},\;\bm{\tau}_{\min/\max}(\dot{\bm{q}})$</td>
+          <td>接触力锥/CoP 线性矩阵与随关节转速变化的电机力矩包络边界</td>
+          <td>由真实电机 T-N 曲线标定（高速反电动势区可用力矩线性衰减）</td>
+          <td>防止高速摆腿时下发超出电源电压/反电动势上限的不可达力矩</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-example-box">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+    <h3>数值实例推演：35 kg 人形机器人单足支撑步的质心 MPC 代价与摩擦锥/CoP 越界对比</h3>
+  </div>
+  <p><strong>物理场景设定</strong>：一台质量 $m = 35.0\,\mathrm{kg}$（Unitree G1 级，重力 $mg = 343.35\,\mathrm{N}$）的人形机器人处于平地单足支撑期，足底支撑半长 $l_x^+ = l_x^- = 0.10\,\mathrm{m}$、保守摩擦系数 $\mu = 0.60$。因具体二次权重矩阵随机器人平台标定（无论文单一普适常数），本算例取典型量级示例值：$\bm{Q}_{\mathrm{pos}} = \operatorname{diag}(200, 200, 500)\,\mathrm{m^{-2}}$、$\bm{Q}_{\mathrm{vel}} = \operatorname{diag}(20, 20, 20)\,\mathrm{s^2/m^2}$、$\bm{R}_f = 10^{-4}\bm{I}_3\,\mathrm{N^{-2}}$、$R_{\tau_y} = 0.002\,\mathrm{N^{-2}m^{-2}}$；摩擦锥取无量纲归一化裕度 $z_f = (\mu f_z - |f_x|)/(\mu f_z)$，配 $C^2$ Relaxed Barrier 参数 $\mu_B = 1.0,\;\delta_B = 0.10$；压力中心越界松弛 $s_{\mathrm{CoP}} = \max(0, |p_x^{\mathrm{CoP}}| - l_x^+)$ 配精确罚系数 $\rho = 500\,\mathrm{m^{-1}}$。</p>
+
+  <div class="rl-example-step">
+    <strong>步骤 1｜情形 A（正常单足稳态步）逐项代价计算</strong><br>
+    测得质心误差 $\Delta\bm{c} = [0.02, 0, -0.01]^\top\,\mathrm{m}$，速度误差 $\Delta\dot{\bm{c}} = [0.05, 0, 0]^\top\,\mathrm{m/s}$；候选足底力 $\bm{f} = [42.0, 0, 350.0]^\top\,\mathrm{N}$（参考力 $\bm{f}^{\mathrm{ref}} = [0, 0, 343.35]^\top\,\mathrm{N}$），俯仰力矩 $\tau_y = -14.0\,\mathrm{N\cdot m}$。
+    <ul>
+      <li>二次跟踪与控制代价：
+        $\ell_{\mathrm{pos}} = \frac{1}{2}(200\times 0.02^2 + 500\times 0.01^2) = 0.0650$；
+        $\ell_{\mathrm{vel}} = \frac{1}{2}(20\times 0.05^2) = 0.0250$；
+        $\ell_f = \frac{1}{2}\times 10^{-4}\times(42.0^2 + 6.65^2) = 0.0904$；
+        $\ell_\tau = \frac{1}{2}\times 0.002\times(-14.0)^2 = 0.1960$；
+        小计 $\ell_{\mathrm{quad},A} = 0.3764$。</li>
+      <li>摩擦锥与 CoP 安全裕度：最大静摩擦力 $\mu f_z = 0.60\times 350.0 = 210.0\,\mathrm{N}$，归一化裕度 $z_{f,A} = (210.0 - 42.0)/210.0 = 0.8000 \ge \delta_B = 0.10$，落入对数分支得 $B(0.80, 0.10) = -\ln(0.80) = 0.2231$（温和梯度 $B' = -1/0.80 = -1.25$）；压力中心 $p_{x,A}^{\mathrm{CoP}} = -\tau_y/f_z = 14.0/350.0 = 0.040\,\mathrm{m} \le 0.10\,\mathrm{m}$，故松弛 $s_{\mathrm{CoP},A} = 0$。</li>
+      <li><strong>单步总代价</strong>：$J_{k,A} = 0.3764 + 1.0\times 0.2231 + 0 = \mathbf{0.5996}$。</li>
+    </ul>
+  </div>
+
+  <div class="rl-example-step">
+    <strong>步骤 2｜情形 B（突发前向推扰逼近打滑与脚尖翻边）对比计算</strong><br>
+    受外推扰动后状态恶化为 $\Delta\bm{c} = [0.12, 0, -0.04]^\top\,\mathrm{m}$、$\Delta\dot{\bm{c}} = [0.40, 0, 0]^\top\,\mathrm{m/s}$；若无约束候选力尝试输出 $\bm{f} = [220.5, 0, 350.0]^\top\,\mathrm{N}$ 与 $\tau_y = -38.5\,\mathrm{N\cdot m}$：
+    <ul>
+      <li>二次代价飙升：
+        $\ell_{\mathrm{pos}} = \frac{1}{2}(200\times 0.12^2 + 500\times 0.04^2) = 1.8400$；
+        $\ell_{\mathrm{vel}} = \frac{1}{2}(20\times 0.40^2) = 1.6000$；
+        $\ell_f = \frac{1}{2}\times 10^{-4}\times(220.5^2 + 6.65^2) = 2.4332$；
+        $\ell_\tau = \frac{1}{2}\times 0.002\times(-38.5)^2 = 1.4823$；
+        小计 $\ell_{\mathrm{quad},B} = 7.3555$。</li>
+      <li>摩擦锥轻度越界下的 Relaxed Barrier：$z_{f,B} = (210.0 - 220.5)/210.0 = -0.0500 &lt; \delta_B = 0.10$。标准对数势垒 $-\ln(-0.05)$ 会直接报 <code>NaN</code> 崩溃，而 $C^2$ 松弛势垒无缝切入二次分支：
+        $B(-0.05, 0.10) = \frac{1}{2}\big[((-0.05 - 0.20)/0.10)^2 - 1\big] - \ln(0.10) = \frac{1}{2}(6.25 - 1) + 2.3026 = 2.6250 + 2.3026 = \mathbf{4.9276}$，
+        提供光滑且比情形 A 陡峭 <strong>20 倍</strong>的拉回梯度 $B' = (-0.05 - 0.20)/0.10^2 = \mathbf{-25.00}$。</li>
+      <li>CoP 脚尖越界与 $\ell_1$ 松弛惩罚：$p_{x,B}^{\mathrm{CoP}} = 38.5/350.0 = 0.110\,\mathrm{m} &gt; 0.10\,\mathrm{m}$，越界 $s_{\mathrm{CoP},B} = 0.010\,\mathrm{m}$，触发罚项 $\rho s_{\mathrm{CoP},B} = 500\times 0.010 = \mathbf{5.0000}$。</li>
+      <li><strong>单步总代价</strong>：$J_{k,B} = 7.3555 + 4.9276 + 5.0000 = \mathbf{17.2831}$（暴增至情形 A 的 <strong>28.8 倍</strong>）。</li>
+    </ul>
+  </div>
+
+  <div class="rl-example-step">
+    <strong>步骤 3｜下层 WBC QP 硬约束截断与安全闭环</strong><br>
+    当上层 MPC 在势垒梯度与 $\ell_1$ 罚项驱动下仍存在微小数值残差时，底层 500 Hz WBC QP 的硬线性约束 $\bm{C}_{\mathrm{fc}}\bm{f}_c \le \bm{0}$ 会严格将执行切向力截断至 $|f_x| \le 210.0\,\mathrm{N}$、俯仰力矩截断至 $|\tau_y| \le 35.0\,\mathrm{N\cdot m}$（即 $p_x^{\mathrm{CoP}} \le 0.10\,\mathrm{m}$），并自动通过躯干角动量补偿或引导下一步提前迈步卸荷。
+  </div>
+
+  <p class="rl-example-takeaway"><strong>工程启示</strong>：情形 A（$J=0.5996$）与情形 B（$J=17.2831$）的对比直观展示了 MPC 的双层防线：上层 <code>OCS2</code> 用 $C^2$ Relaxed Barrier 与 $\ell_1$ 松弛确保即便遭遇瞬时外推越界也能保持光滑可微与有限梯度（不触发 NaN 或无解），迅速把轨迹拉回安全域；下层 WBC QP 则以严格硬约束兜底，防止真机足底发生物理打滑与翻边。</p>
+</div>
+
         </section>
 
         <section class="article-section">
@@ -341,7 +580,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -215,16 +214,237 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <p>动作跟踪奖励沿用 SuperMimic 的 14 刚体指数核（单步满分 $r_{\max}=0.1$，三机统一阈值 $\bar{e}_z=0.25\,\mathrm{m}, \bar{e}_u=0.8$），核心新增两项潜空间对齐正则压缩跨构型与跨接口流形：</p>
-          <div class="math-block">
-            $$\mathcal{L}_{\text{motion}}^b = -\hat{J}_b + 0.05\,\frac{1}{N_a}\sum_{i=1}^{N_a}\big\|\bm{z}_i^b - \mathrm{sg}(\bar{\bm{z}}_i)\big\|_2^2$$
-          </div>
-          <div class="math-block">
-            $$\mathcal{L}_{\text{kp}}^b = -\hat{J}_b^{\text{kp}} + 0.1\,\frac{1}{|\mathcal{I}_b|}\sum_{(i,t)\in\mathcal{I}_b}\big\|\bm{z}_{i,t}^{b,\text{kp}} - \mathrm{sg}(\bm{z}_{i,t}^{b,\text{motion}})\big\|_2^2$$
-          </div>
-        
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+    <h3>跨构型等权跟踪目标、25% 力矩比例动作映射与单调风险软终止</h3>
+  </div>
+  <p>MorphMimic 在三款质量、肢长、执行器与 IMU 安装位迥异的人形机器人 $\mathcal{B} = \{\text{G1}\,(33.3\,\mathrm{kg}),\, \text{X2 Ultra}\,(43.5\,\mathrm{kg}),\, \text{Booster T2}\,(42.0\,\mathrm{kg},\text{躯干 IMU})\}$ 上共享同一套策略参数 $\theta$，优化跨构型等权期望折扣回报，并以惩罚提前跌倒的归一化回报评估全量 128,786 条共有动作（论文 Eq. 1 &amp; 13）：</p>
+  <div class="math-block">
+    $$J(\theta) = \frac{1}{|\mathcal{B}|}\sum_{b\in\mathcal{B}}\mathbb{E}\!\left[\sum_{t=0}^{T_b-1}\gamma^t r_{t+1}^b\right], \qquad R_i^{\mathrm{norm}} = \frac{\sum_{t=0}^{n_i-1} r_{i,t+1}}{r_{\max}(L_i-1)} \in [0, 1]$$
+  </div>
+  <p>单步奖励 $r_{t+1}^b$ 直接沿用 SuperMimic Table A.2 的 6 项高斯跟踪核与平滑/软限位惩罚（$\Delta t=0.02\,\mathrm{s},\; r_{\max}=0.1$），在统一对齐的 <strong>14 个标准刚体槽位</strong>（Slot 0 骨盆等效、Slot 7 躯干等效为跟踪锚点、双腿各 3 刚体、双臂各 3 刚体）上计算，关节软限位按各机原生机械限位的 <strong>$90\%$</strong> 设定。为从物理底层打通异构机器人动作与正则惩罚的量纲，MorphMimic 引入标准关节映射与 <strong>25% 最大力矩等比例动作缩放</strong>（论文 Eq. 2–3）：</p>
+  <div class="math-block">
+    $$q_j^c = \epsilon_{b,j}\big(q_{p_b(j)}^b - \delta_{b,j}\big), \qquad q_{p_b(j)}^{b,\mathrm{target}} = q_{p_b(j)}^{b,\mathrm{default}} + \epsilon_{b,j}\alpha_{b,j} a_{t,j}, \qquad \alpha_{b,j} = \frac{\kappa_a\,\tau_{b,j}^{\max}}{k_{p,b,j}}, \qquad \kappa_a = 0.25$$
+  </div>
+  <p><strong>物理量纲对齐本质</strong>：代入底层 PD 控制器得 $k_{p,b,j}\alpha_{b,j} = 0.25\,\tau_{b,j}^{\max}$——单位标准动作 $a_{t,j}$ 在任意机器人的任意关节上恒对应其最大输出力矩的 $25\%$。因此，共享奖励中的动作平滑惩罚 $-0.1\|\mathbf{a}_t-\mathbf{a}_{t-1}\|_2^2$ 自动等价于<strong>按各关节最大力矩上限归一化的力矩变化率惩罚</strong>，避免了大质量高刚度机型（X2/T2）与轻型机型（G1）之间的正则尺度失衡。</p>
+  <p><strong>结构化单调风险软终止（Monotone Hazard Termination，论文 Eq. 6）</strong>：不同于 SuperMimic 的黑盒 Sigmoid 终止头，MorphMimic 将三机共享的物理终止阈值（锚点高度误差 $\bar{e}_z = 0.25\,\mathrm{m}$、重力倾斜误差 $\bar{e}_u = 0.8$）显式嵌入可微终止概率模型，并约束增益 $k_z, k_u > 0$ 保证误差越大终止概率严格单调递增：</p>
+  <div class="math-block">
+    $$p_z = \sigma\big(k_z(e_z - \bar{e}_z) + b_z\big), \qquad p_u = \sigma\big(k_u(e_u - \bar{e}_u) + b_u\big), \qquad \hat{d} = 1 - (1 - p_z)(1 - p_u)$$
+  </div>
+  <p>由此递推跨机统一的可微软存活权重 $\hat{c}_{t+1} = \hat{c}_t(1-\hat{d}_{t+1})$，在片段正常结束（Time-out）时保留评论家自举，仅对高度或倾角越界施加存活衰减。</p>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$\mathcal{B},\; N_j,\; N_b$</td>
+          <td>训练构型集合 / 标准关节槽位 / 标准刚体槽位</td>
+          <td>$\{\text{G1, X2, T2}\}$；$N_j=29,\; N_b=14$</td>
+          <td>T2 用腰偏航连杆对齐 Slot 0 骨盆；X2/T2 额外 2 个头部关节置策略外</td>
+        </tr>
+        <tr>
+          <td>$\Delta t,\; \gamma,\; r_{\max}$</td>
+          <td>控制周期 / 折扣因子 / 单步理论最大奖励</td>
+          <td>$0.02\,\mathrm{s},\; 0.99,\; 0.1$（Appendix B）</td>
+          <td>三机完全同标尺，保证多机平均回报 $R_i^{\mathrm{norm}}$ 与梯度幅值直接可比</td>
+        </tr>
+        <tr>
+          <td>$p_b(j), \epsilon_{b,j}, \delta_{b,j}$</td>
+          <td>原生关节索引置换 / 旋转符号 / 零位角度偏置</td>
+          <td>$\epsilon_{b,j}\in\{-1,1\}$；各机运动学标定</td>
+          <td>对齐各厂商命名、欧拉角顺序与正方向惯例（角速度仅用 $p_b, \epsilon$）</td>
+        </tr>
+        <tr>
+          <td>$\kappa_a,\; \alpha_{b,j}$</td>
+          <td>全局力矩比例常数与关节自适应动作缩放</td>
+          <td>$\kappa_a = 0.25$；$\alpha_{b,j}=0.25\tau_{b,j}^{\max}/k_{p,b,j}$</td>
+          <td>消融证实错用动作缩放参数会使 G1 专家迁移至 X2 存活率骤降至 $7.7\%$</td>
+        </tr>
+        <tr>
+          <td>软限位范围</td>
+          <td>各机关节软限位惩罚与参考裁剪区间</td>
+          <td>原生硬限位的 $90\%$（Appendix B）</td>
+          <td>跨机保护不同减速器与连杆机械止挡，避免高动态动作撞限位</td>
+        </tr>
+        <tr>
+          <td>$\bar{e}_z,\; \bar{e}_u$</td>
+          <td>三机共享的锚点高度与重力倾斜终止阈值</td>
+          <td>$\bar{e}_z = 0.25\,\mathrm{m},\; \bar{e}_u = 0.8$（Slot 7）</td>
+          <td>直接硬编码进单调风险头，避免模型在未见异常误差区误判存活</td>
+        </tr>
+        <tr>
+          <td>$k_z, k_u, b_z, b_u$</td>
+          <td>单调风险终止头的可学习正增益与偏置</td>
+          <td>约束 $k_z, k_u > 0$（三机共享参数）</td>
+          <td>强单调结构保证 $\partial\hat{d}/\partial e_z > 0,\; \partial\hat{d}/\partial e_u > 0$，BPTT 避险梯度永不反向</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+    <h3>局部残差世界模型损失、跨构型潜指令对齐、五点匹配蒸馏与多机等权梯度平均</h3>
+  </div>
+  <p>MorphMimic 在 3 张 H100 上采用 3 进程同步训练（每机 4,096 环境，共 40k 迭代 / 16.3 GPU-h，含 $0\text{–}40\,\mathrm{ms}$ 执行器延迟随机化），单次迭代串行完成四步共享参数更新：</p>
+  <p><strong>1. 局部骨盆系 $F_t$ 零初始化残差世界模型损失 $\mathcal{L}_{\mathrm{wm}}^b$（论文 Eq. 5–6）</strong>：定义原点在骨盆地面投影 $(p_{P,t,x}, p_{P,t,y}, 0)$、姿态对齐骨盆三维朝向的局部系 $F_t$ 及变换 $\bm{u}_t = \Phi_{F_t}(\bm{s}_t)$，输入拼接 125D 静态构型描述符 $\bm{m}_b = \mathcal{S}([\log\bm{\alpha}_b, \log\bm{k}_{p,b}, \log\bm{k}_{d,b}, \log\bm{\tau}_b^{\max}, \bm{\eta}_b])\in[-1,1]^{125}$：</p>
+  <div class="math-block">
+    $$\bm{x}_t^b = \big[\mathcal{N}_s^b(\bm{u}_t),\; \bm{e}_t^b,\; \bm{a}_t,\; S_\xi\bm{\xi}_b,\; \bm{m}_b\big] \in \mathbb{R}^{472}, \qquad \hat{\bm{s}}_{t+1}^b = \Phi_{F_t}^{-1}\!\Big(\bm{u}_t + \bm{\sigma}_{\Delta,b} \odot f_\omega(\bm{x}_t^b)\Big)$$
+  </div>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{wm}}^b(\omega) = \mathcal{L}_{\mathrm{state}}^b + \mathcal{L}_{\mathrm{term}}^b = \mathbb{E}_{\mathcal{B}_b}\!\left[\frac{1}{H_m}\sum_{j=1}^{H_m}\left(\Big\|\frac{\Phi_{F_j}(\hat{\bm{s}}_j^b) - \Phi_{F_j}(\bm{s}_j^b)}{\bm{\sigma}_{\Delta,b}}\Big\|_2^2 + \mathrm{BCE}(\hat{d}_j^b, d_j^b)\right)\right]$$
+  </div>
+  <p>其中 $H_m=8$ 步自回归预测，状态误差在真实记录帧局部系 $F_j$ 下除以各机预热回放统计的单步残差均方根 $\bm{\sigma}_{\Delta,b}$ 后求平方和并平均；无噪观测与跟踪奖励直接由预测物理状态解析算出；$f_\omega$ 输出层<strong>零初始化</strong>，令训练起点精确满足局部恒等转移 $\hat{\bm{s}}_{t+1}^b=\bm{s}_t^b$。</p>
+  <p><strong>2. 全动作策略 BPTT 损失 + 跨构型潜指令均值对齐 $\mathcal{L}_{\mathrm{motion}}^b$（论文 Eq. 7–9）</strong>：全动作编码器 $E$ <strong>刻意不接收 $\bm{m}_b$</strong> 以保证 32D 潜指令 $\bm{z}_t^b \in (-1,1)^{32}$ 构型无关，而共享解码器 $D$ 在每一隐藏层 $\ell$ 施加零初始化 FiLM 调制 $\tilde{\bm{h}}_\ell = \bm{h}_\ell\odot(\bm{1}+\Gamma_\ell\bm{m}_b+\bm{\mu}_\ell)+B_\ell\bm{m}_b+\bm{\nu}_\ell$。每次更新在三机共有动作交集抽取完全相同的 $N_a = 1024$ 个同源帧对，拉齐三机潜指令至跨机均值 $\bar{\bm{z}}_i$：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{align}}^b = \frac{1}{N_a}\sum_{i=1}^{N_a}\big\|\bm{z}_i^b - \mathrm{sg}(\bar{\bm{z}}_i)\big\|_2^2, \qquad \bar{\bm{z}}_i = \frac{1}{|\mathcal{B}|}\sum_{b'\in\mathcal{B}}\bm{z}_i^{b'}, \qquad \mathcal{L}_{\mathrm{motion}}^b(E, D) = -\hat{J}_b + \beta_a\,\mathcal{L}_{\mathrm{align}}^b \quad (\beta_a = 0.05)$$
+  </div>
+  <p><strong>3. 稀疏五点关键点编码器蒸馏对齐损失 $\mathcal{L}_{\mathrm{kp}}^b$（论文 Eq. 10–11）</strong>：在全动作策略与评论家 $V_{\mathrm{motion}}$ 更新完毕后，新采 $N_{\mathrm{kp}}=4096$ 个想象起点展开 $H_\pi=32$ 步，<strong>冻结解码器 $D$、世界模型 $f_\omega$ 与五点评论家 $V_{\mathrm{kp}}$，仅更新五点编码器 $E_{\mathrm{kp}}$</strong>：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\mathrm{kp}}^b(E_{\mathrm{kp}}) = -\hat{J}_b^{\mathrm{kp}} + \beta_{\mathrm{kp}}\,\mathcal{A}_b, \qquad \mathcal{A}_b = \frac{1}{|\mathcal{I}_b|}\sum_{(i,t)\in\mathcal{I}_b}\big\|\bm{z}_{i,t}^{b,\mathrm{kp}} - \mathrm{sg}(\bm{z}_{i,t}^{b,\mathrm{motion}})\big\|_2^2 \quad (\beta_{\mathrm{kp}} = 0.1)$$
+  </div>
+  <p>训练 $E_{\mathrm{kp}}$ 时向 Actor 五点目标注入单轨迹一致的有界抖动（水平 $\pm 0.05\,\mathrm{m}$、垂直 $\pm 0.01\,\mathrm{m}$、Roll/Pitch $\pm 0.1\,\mathrm{rad}$、Yaw $\pm 0.2\,\mathrm{rad}$）以模拟消费级 PICO VR 误差，而奖励、终止与 $V_{\mathrm{kp}}$ 目标始终使用干净参考；同时仿真采集环境中 $f_{\mathrm{kp}}=50\%$ 用 $E_{\mathrm{kp}}$ 交互、$50\%$ 用 $E$ 交互共同充实回放池。</p>
+  <p><strong>4. 共享双评论家损失与跨构型等权梯度平均（论文 Eq. 12）</strong>：共享全动作评论家 $V_{\mathrm{motion}}$ 与五点评论家 $V_{\mathrm{kp}}$ 均额外接收特权 30D 相对参考锚点位置（除以 $\sigma_p=0.3\,\mathrm{m}$，部署彻底剥离），拟合截断至最大折扣回报上限的脱离计算图 GAE $\lambda$-return。对于全部共享参数块 $\omega \in \{f_\omega, d_\omega, E, E_{\mathrm{kp}}, D, V_{\mathrm{motion}}, V_{\mathrm{kp}}\}$，先跨进程等权平均梯度，再执行 SuperMimic 梯度裁剪与 Adam 更新：</p>
+  <div class="math-block">
+    $$\overline{\nabla_\omega \mathcal{L}} = \frac{1}{|\mathcal{B}|}\sum_{b\in\mathcal{B}}\nabla_\omega \mathcal{L}_b$$
+  </div>
+  <p><strong>梯度流、<code>stop-gradient</code> 与本地隔离边界</strong>：</p>
+  <ul>
+    <li><strong>同源潜对齐去跨进程反传</strong>：$\mathcal{L}_{\mathrm{align}}^b$ 对收集到的跨机均值 $\bar{\bm{z}}_i$ 施加 <code>sg</code>，每个机器人进程仅通过自身编码器输出 $\bm{z}_i^b$ 回传梯度，通信轻量且避免跨卡计算图耦合。</li>
+    <li><strong>五点对齐与解码器冻结</strong>：$\mathcal{A}_b$ 对本机干净全动作潜指令 $\bm{z}_{i,t}^{b,\mathrm{motion}}$ 施加 <code>sg</code>，且更新 $E_{\mathrm{kp}}$ 时冻结 FiLM 解码器 $D$ 权重（仅让 BPTT 梯度穿透输入 $\bm{z}^{b,\mathrm{kp}}$），确保稀疏 VR 控制完美继承 12.8 万动作的全身动态平衡包络。</li>
+    <li><strong>本地归一化统计量严格不平均</strong>：$\mathcal{N}_s^b, \mathcal{N}_o^b, \mathcal{N}_g^b, \mathcal{N}_{\mathrm{kp}}^b, \bm{\sigma}_{\Delta,b}, \bm{m}_b$ 与回放池 $\mathcal{B}_b$ 均严格保留在各机器人本地，防止大质量/大惯量机型的原始物理量纲淹没轻型机型梯度。</li>
+  </ul>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead>
+        <tr>
+          <th>符号 / 参数</th>
+          <th>物理 / 数学含义</th>
+          <th>核验取值 / 设定</th>
+          <th>工程作用与调参直觉</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>$H_m,\; H_\pi$</td>
+          <td>世界模型自回归步长 / 策略想象 BPTT 步长</td>
+          <td>$H_m=8,\; H_\pi=32$（Appendix B）</td>
+          <td>继承 SuperMimic 黄金时域配比，跨三机仍保持高稳定性</td>
+        </tr>
+        <tr>
+          <td>$d_m,\; d_\xi,\; d_z$</td>
+          <td>构型描述符 / 仿真上下文 / 共享潜指令维度</td>
+          <td>$125,\; 33,\; 32$（$f_\omega$ 输入 $472\text{D}$）</td>
+          <td>116D 对数执行器 + 9D 几何质量，仿射缩放至 $[-1,1]$ 跨三机对齐</td>
+        </tr>
+        <tr>
+          <td>$\bm{\sigma}_{\Delta,b}$</td>
+          <td>各机预热回放统计的单步局部残差 RMS</td>
+          <td>各机器人本地常量（不跨机同步）</td>
+          <td>让不同质量机器人的单步残差 MSE 处于相同无量纲尺度</td>
+        </tr>
+        <tr>
+          <td>$\Gamma_\ell, B_\ell, \bm{\mu}_\ell, \bm{\nu}_\ell$</td>
+          <td>解码器第 $\ell$ 层 FiLM 构型调制参数</td>
+          <td>全零初始化，逐隐藏层施加</td>
+          <td>从纯拼接模式平稳起步，逐步分化出各机专属特征增益以吸收躯干 vs 骨盆 IMU 差异</td>
+        </tr>
+        <tr>
+          <td>$N_a,\; \beta_a$</td>
+          <td>跨机同源帧对齐采样对数与对齐损失权重</td>
+          <td>$N_a=1,024,\; \beta_a=0.05$（Appendix B）</td>
+          <td>压缩跨机潜流形分叉而不压垮主跟踪 BPTT 回报梯度</td>
+        </tr>
+        <tr>
+          <td>$N_{\mathrm{kp}},\; \beta_{\mathrm{kp}},\; f_{\mathrm{kp}}$</td>
+          <td>五点想象起点数 / 自机潜匹配权 / 采集占比</td>
+          <td>$4,096,\; 0.1,\; 0.50$（Appendix B）</td>
+          <td>50% 五点采集让世界模型充分见识稀疏遥操作状态分布，缩小想象-采集分布差</td>
+        </tr>
+        <tr>
+          <td>五点抖动 &amp; 延迟</td>
+          <td>想象训练期五点目标抖动与执行器延迟范围</td>
+          <td>水平 $\pm 5\,\mathrm{cm}$ / 垂向 $\pm 1\,\mathrm{cm}$ / RP $\pm 0.1$ / Y $\pm 0.2\,\mathrm{rad}$；延迟 $0\text{–}40\,\mathrm{ms}$</td>
+          <td>直接赋予五点编码器滤除 PICO VR 追踪抖动与真机通信延迟的能力</td>
+        </tr>
+        <tr>
+          <td>训练算力规模</td>
+          <td>三进程并行环境数 / 迭代数 / 总算力</td>
+          <td>$3\times 4,096$ envs / $40,000$ it / $16.3\text{ GPU-h}$</td>
+          <td>3× H100 仅 5h 26m 即训练完通控三机的单一统一模型（三专家合需 $13.9\text{ GPU-h}$）</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-example-box">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+    <h3>数值实例推演：G1 vs. X2 Ultra 的 25% 力矩等比例映射、单调风险终止与跨机潜对齐</h3>
+  </div>
+  <p><strong>场景设定</strong>：对比轻型 <strong>Unitree G1（$33.3\,\mathrm{kg}$）</strong> 与重型 <strong>AgiBot X2 Ultra（$43.5\,\mathrm{kg}$）</strong> 同一膝关节标准槽位（以下示例关节参数为演示 Eq. 3 的典型代表值：G1 取 $\tau_{\max}=88\,\mathrm{N\cdot m}, k_p=100\,\mathrm{N\cdot m/rad}$；X2 Ultra 取 $\tau_{\max}=140\,\mathrm{N\cdot m}, k_p=200\,\mathrm{N\cdot m/rad}$），并检验单调风险终止头与跨三机潜指令对齐的数值行为。</p>
+  <div class="rl-example-step">
+    <strong>Step 1 · 25% 力矩等比例动作映射（量化为何错用缩放参数会导致零样本迁移崩溃）</strong>：
+    按论文 Eq. 3（$\kappa_a = 0.25$），两款机器人的膝关节动作缩放分别为：
+    <div class="math-block">$$\alpha_{\mathrm{G1}} = \frac{0.25 \times 88}{100} = 0.2200\,\mathrm{rad}, \qquad \alpha_{\mathrm{X2}} = \frac{0.25 \times 140}{200} = 0.1750\,\mathrm{rad}$$</div>
+    当共享策略输出相同的标准动作增量 $\Delta a = 0.40$ 时，固定关节角下的比例控制力矩增量为：
+    <div class="math-block">
+      $$\begin{aligned}
+      \text{G1（自适应映射）：}\quad & \Delta\tau_{\mathrm{G1}} = 100 \times 0.2200 \times 0.40 = 8.80\,\mathrm{N\cdot m} \;\; \Big(\text{占 } \tau_{\max}^{\mathrm{G1}} \text{ 的 } \mathbf{10.0\%}\Big) \\
+      \text{X2（自适应映射）：}\quad & \Delta\tau_{\mathrm{X2}} = 200 \times 0.1750 \times 0.40 = 14.00\,\mathrm{N\cdot m} \;\; \Big(\text{占 } \tau_{\max}^{\mathrm{X2}} \text{ 的 } \mathbf{10.0\%}\Big) \\
+      \text{反例（X2 错用 G1 缩放 }\alpha_{\mathrm{G1}}\text{）：}\quad & \Delta\tau_{\mathrm{X2}}^{\mathrm{wrong}} = 200 \times 0.2200 \times 0.40 = 17.60\,\mathrm{N\cdot m} \;\; \Big(\text{占 } 12.57\%,\; \text{力矩过冲 } \mathbf{+25.71\%}!\Big)
+      \end{aligned}$$
+    </div>
+    这定量解释了为什么同一策略无需重调权重即可在 G1 和 X2 上获得一致的相对力矩响应，而硬套跨机固定缩放则会引发剧烈力矩失配与摔倒。
+  </div>
+  <div class="rl-example-step">
+    <strong>Step 2 · 单调风险软终止概率对比（Eq. 6，嵌入核验阈值 $\bar{e}_z=0.25\,\mathrm{m},\; \bar{e}_u=0.80$）</strong>：
+    取示意性已学正增益与零偏置 $k_z=20\,\mathrm{m}^{-1},\; k_u=10,\; b_z=b_u=0$：
+    <ul>
+      <li><strong>稳定跟踪态 A（$e_z=0.05\,\mathrm{m},\; e_u=0.10$）</strong>：
+        <div class="math-block">$$\begin{aligned}
+        p_z &= \sigma\big(20(0.05 - 0.25)\big) = \sigma(-4.0) = 0.01799, \qquad p_u = \sigma\big(10(0.10 - 0.80)\big) = \sigma(-7.0) = 0.00091 \\
+        \hat{d}_A &= 1 - (1 - 0.01799)(1 - 0.00091) = 0.01888 \;\Rightarrow\; \text{单步存活权 } 1 - \hat{d}_A = 0.98112
+        \end{aligned}$$</div>
+      </li>
+      <li><strong>高风险失稳态 B（高度越界 $e_z=0.30\,\mathrm{m}$，倾斜逼近阈值 $e_u=0.75$）</strong>：
+        <div class="math-block">$$\begin{aligned}
+        p_z &= \sigma\big(20(0.30 - 0.25)\big) = \sigma(+1.0) = 0.73106, \qquad p_u = \sigma\big(10(0.75 - 0.80)\big) = \sigma(-0.5) = 0.37754 \\
+        \hat{d}_B &= 1 - (1 - 0.73106)(1 - 0.37754) = 0.83259 \;\Rightarrow\; \text{单步存活权跌至 } 1 - \hat{d}_B = 0.16741
+        \end{aligned}$$</div>
+      </li>
+    </ul>
+    即使倾角尚未越过 $0.80$，独立风险并集仍将综合终止概率拉升至 $0.8326$（高于任一单项），且始终维持严格正向可微梯度。
+  </div>
+  <div class="rl-example-step">
+    <strong>Step 3 · 跨三机潜指令对齐 $\mathcal{L}_{\mathrm{align}}^b$ 与五点匹配 $\mathcal{A}_b$ 对比（Eq. 9 &amp; 11）</strong>：
+    考察某同源芭蕾旋转帧 32 维潜空间的前 2 维代表分量（设其余 30 维完全重合），三机跨机均值均为 $\bar{\bm{z}}=(0.30,\, -0.10)$：
+    <ul>
+      <li><strong>对齐前（三机潜流形分叉）</strong>：$\bm{z}^{\mathrm{G1}}=(0.60, 0.20),\; \bm{z}^{\mathrm{X2}}=(0.30, -0.10),\; \bm{z}^{\mathrm{T2}}=(0.00, -0.40)$：
+        <div class="math-block">$$\mathcal{L}_{\mathrm{align}}^{\mathrm{G1}} = \mathcal{L}_{\mathrm{align}}^{\mathrm{T2}} = 0.30^2 + 0.30^2 = 0.1800, \qquad \beta_a \mathcal{L}_{\mathrm{align}}^{\mathrm{G1}} = 0.05 \times 0.1800 = 0.00900 \;\;(\text{三机均损 } 0.1200)$$</div>
+      </li>
+      <li><strong>对齐后（收拢至共享流形）</strong>：$\bm{z}^{\mathrm{G1}}=(0.34, -0.06),\; \bm{z}^{\mathrm{X2}}=(0.30, -0.10),\; \bm{z}^{\mathrm{T2}}=(0.26, -0.14)$：
+        <div class="math-block">$$\mathcal{L}_{\mathrm{align}}^{\mathrm{G1}} = \mathcal{L}_{\mathrm{align}}^{\mathrm{T2}} = 0.04^2 + 0.04^2 = 0.0032, \qquad \beta_a \mathcal{L}_{\mathrm{align}}^{\mathrm{G1}} = 0.05 \times 0.0032 = 0.00016 \;\;(\text{降幅 } 56.25\times!)$$</div>
+      </li>
+      <li><strong>五点关键点匹配（G1 目标 $\bm{z}^{\mathrm{motion}}=(0.34, -0.06)$，$\beta_{\mathrm{kp}}=0.1$）</strong>：受 VR 抖动偏离至 $\bm{z}^{\mathrm{kp}}=(0.44, 0.04)$ 时，$\mathcal{A}_{\mathrm{G1}} = 0.10^2 + 0.10^2 = 0.0200$（加权 $0.00200$）；滤噪收拢至 $(0.36, -0.04)$ 后，$\mathcal{A}_{\mathrm{G1}} = 0.02^2 + 0.02^2 = 0.00080$（加权 $0.00008$，降幅 $25\times$）。</li>
+    </ul>
+  </div>
+  <p class="rl-example-takeaway"><strong>工程洞察</strong>：MorphMimic 的跨构型成功来自三道精密数学对齐——$25\%$ 力矩比例缩放统一底层执行器力矩语义、单调风险头与本地残差尺度 $\bm{\sigma}_{\Delta,b}$ 统一多机世界模型梯度量纲、$\mathcal{L}_{\mathrm{align}}$ 与 $\mathcal{A}_b$ 把三款硬件和双控制接口压入同一个构型无关的 32D 运动语义流形。</p>
+</div>
+
         </section>
 
         <section class="article-section">
@@ -319,7 +539,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>

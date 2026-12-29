@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
   <link rel="stylesheet" href="../../../assets/css/profile.css">
-  <link rel="stylesheet" href="../motion-control.css?v=4">
+  <link rel="stylesheet" href="../motion-control.css?v=6">
 </head>
 <body>
   <div class="mc-reading-bar" id="mc-reading-bar"></div>
@@ -41,7 +41,6 @@
       </a>
       <nav class="nav" aria-label="主导航">
         <a href="../../../index.html#projects">我的“高达”梦</a>
-        <a href="../../../datasets/index.html">开源数据整理</a>
         <a href="../../index.html" class="active">个人电子书</a>
         <a href="../../../about/index.html">About</a>
         <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
@@ -224,13 +223,140 @@
         </section>
 
         <section class="article-section">
-          <h2 id="sec-reward">5. Reward / Loss 设计</h2>
+          <h2 id="sec-reward">5. Reward / Loss 设计详解与数值算例</h2>
           
-          <ul>
-            <li><strong>离线 <code>DeploySparse5</code> 后训练五项损失重配</strong>：① 放宽稠密全关节模仿权重（解绑动态姿）；② 收紧双腕与双踝空间位姿核；③ <strong>放宽水平骨盆跟踪容差</strong>（允许控制器自主微移骨盆稳住双脚）；④ 新增<strong>支撑脚抗滑移惩罚</strong>；⑤ 新增<strong>跟踪精度门控静止阻尼</strong>消除悬停微颤。</li>
-            <li><strong>在线以可执行物理谓词 $\psi_k$ 取代标量奖励</strong>：显式校验直立度 $&gt;0.99$、支撑滑移 $&lt;0.01$、目标铰链角、质心包络与零穿模，由内层阻尼 PD-ILC 与外层符号重编译驱动收敛。</li>
-          </ul>
-        
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-reward">5.1 REWARD / COST</span>
+    <h3>离线 DeploySparse5 五项重配奖励、确定性编译器可行性约束与在线物理验收谓词</h3>
+  </div>
+  <p>SparseToBody 严格区分<strong>离线底层小脑塑形（Stage 1）</strong>与<strong>在线零作弊多机操作生成（Stage 2–3）</strong>两个生命周期，前者优化物理密集奖励，后者彻底用<strong>确定性机构学可行性边界 + 可执行刚体物理谓词 $\psi_k$</strong>取代启发式标量奖励（核验自 <code>arXiv:2612.09664</code> Sec. III 与上游 <code>PartyMimic</code> 底座）：</p>
+  <p><strong>（1）离线 Stage 1 — <code>DeploySparse5</code> 静态可编辑性五项奖励重配：</strong>在真实 MoCap 混合在线 6-DoF 扰动及静姿/深蹲/窄站距/单腿悬空合成数据上微调可微世界模型与 50 Hz 策略时，对上游 <code>sparse5</code> 奖励做五项关键结构重配（<em>注：6 页论文 <code>arXiv:2612.09664v1</code> 公开了五项结构修改方向，未印出具体标量权值 $w_i$</em>）：</p>
+  <div class="math-block">
+    $$R_t^{\text{sparse5}} = \underbrace{w_{\text{wr}}\,r_t^{\text{wrist}} + w_{\text{an}}\,r_t^{\text{ankle}}}_{\text{② 收紧腕踝位姿核}} + \underbrace{w_{\text{pel}}\,r_t^{\text{pel,xy}}}_{\text{③ 放宽水平骨盆容差}} + w_{\text{tor}}\,r_t^{\text{torso}} + \underbrace{w_{\text{q}}\,r_t^{\text{joint}}}_{\text{① 放宽稠密关节权重}} - \underbrace{w_{\text{slip}}\sum_{f\in\{L,R\}}\mathbb{I}_{\text{con},f}\|\mathbf{v}_{f,t}^{\text{xy}}\|_2^2}_{\text{④ 支撑脚抗滑移惩罚}} - \underbrace{w_{\text{still}}\,g(\mathbf{e}_t^{\text{track}})\|\dot{\mathbf{q}}_t\|_2^2}_{\text{⑤ 跟踪门控静止阻尼}} - c_t^{\text{reg}}$$
+  </div>
+  <ul>
+    <li><strong>解耦“动腕即滑脚”顽疾</strong>：放宽全关节绑定与水平骨盆容差，同时严锁双腕/双踝窄核并加支撑脚抗滑移罚，让 50 Hz WBC 学会在手臂大幅伸展施力时自主微调骨盆质心、双脚稳如磐石；</li>
+    <li><strong>跟踪精度门控静止阻尼 $g(\mathbf{e}_t^{\text{track}})\|\dot{\mathbf{q}}_t\|_2^2$</strong>：仅当关键点跟踪误差 $\mathbf{e}_t^{\text{track}}$ 已足够小时激活关节速度阻尼，既不拖慢快速到位响应，又彻底消除精密操作悬停时的肢体微颤。</li>
+  </ul>
+  <p><strong>（2）在线 Stage 2 — 跨四机确定性编译器机构学与动力学硬可行性边界（零在线臂/腿 IK）：</strong>将构型无关 <code>PlanSpec</code> 翻译至 G1 / RP1 / A3 Ultra / H2（$1.42\times$ 身高跨度）时，强制满足掌心-手腕刚体反推、有效臂长球面限幅、分高度解析姿态与三档硬速度上限：</p>
+  <div class="math-block">
+    $$\mathbf{p}_{\text{wrist}} = \mathbf{p}_{\text{palm}} - \mathbf{R}_{\text{palm}}\Big(\mathbf{d}_r^{\text{palm}} + \mathbb{I}_{\text{gc}}\,\Delta\mathbf{p}_r^{\text{gc}}\Big),\qquad \|\mathbf{p}_{\text{wrist}} - \mathbf{p}_{\text{sh}}\|_2 \le l_r^{\text{arm}}$$
+  </div>
+  <div class="math-block">
+    $$\theta_{\text{pel}} = 0.86\,\theta_{\text{tor}}\;\big(\theta_{\text{tor}} \le 58^\circ,\;\Delta z_{\text{pel}} \le 0.28\,z_0\big),\qquad \|\mathbf{v}_{\text{pel}}\|_2 \le 0.65,\quad \|\mathbf{v}_{\text{wrist}}\|_2 \le 1.15,\quad \|\mathbf{v}_{\text{foot}}\|_2 \le 0.85\,\mathrm{m/s}$$
+  </div>
+  <p><strong>（3）在线 Stage 3 — MuJoCo 4.0 严格库仑摩擦可执行物理验收谓词 $\psi_k$：</strong>所有 22 项任务必须在 500 Hz 隐式积分、固定椭圆库仑摩擦 $\mu = [1.0,\; 0.005,\; 0.0001]$、零粘滞焊接环境下从 $t=0$ 完整无重置回放通过布尔合取谓词：</p>
+  <div class="math-block">
+    $$\psi_k(\tau) = \mathbb{I}\!\Big[\forall t \in [0, T]:\;\text{upright}_t \gt 0.99 \;\land\; \text{slip}_t \lt 0.01 \;\land\; \text{CoM}_t \in \mathcal{S}_{\text{sup}} \;\land\; \text{pen}_t = 0\Big] \land \mathbb{I}_{\text{goal}}(\tau)$$
+  </div>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+      <tbody>
+        <tr><td>$w_{\text{wr}}, r_t^{\text{wrist}},\, w_{\text{an}}, r_t^{\text{ankle}}$</td><td>双腕与双踝空间 $\mathrm{SE}(3)$ 跟踪权重与窄高斯核</td><td>较上游收紧核宽（参考上游 PartyMimic $\sigma_{\text{wrist}}=5.25\,\mathrm{cm}$；本文标量未印）</td><td>直接决定桌面抓罐、踩垃圾桶踏板与踩钢琴延音踏板的厘米级落位精度</td></tr>
+        <tr><td>$w_{\text{pel}}, r_t^{\text{pel,xy}},\, w_{\text{tor}}, r_t^{\text{torso}}$</td><td>水平骨盆与 6D 躯干朝向跟踪项</td><td>水平骨盆容差刻意放宽（核验 Sec. III-A）</td><td>释放质心水平微调自由度，允许控制器靠移重心消化五指推门/端桌反作用力</td></tr>
+        <tr><td>$w_{\text{q}}, r_t^{\text{joint}},\, c_t^{\text{reg}}$</td><td>稠密全关节模仿权重及力矩/限位基础正则</td><td>$w_{\text{q}}$ 下调放松（核验）</td><td>打破 MoCap 中“手臂前伸必须伴随固定迈步动量”的强相关性</td></tr>
+        <tr><td>$w_{\text{slip}},\, \mathbb{I}_{\text{con},f},\, \mathbf{v}_{f,t}^{\text{xy}}$</td><td>支撑脚抗滑移权重、触地标志与足底水平速度</td><td>新增抗滑移罚项（核验 Sec. III-A）</td><td>确保 Tier 1 标定位置误差 $0.48\text{–}2.04\,\mathrm{cm}$ 且无原地蹭步漂移</td></tr>
+        <tr><td>$w_{\text{still}},\, g(\mathbf{e}_t^{\text{track}}),\, \dot{\mathbf{q}}_t$</td><td>门控静止阻尼权重、随跟踪误差单调衰减门控函数与关节速度</td><td>仅低误差区高激活（核验机制）</td><td>消除五指接近易拉罐或魔方时的手腕高频微抖，同时不牺牲大跨步敏捷度</td></tr>
+        <tr><td>$\mathbf{p}_{\text{palm}}, \mathbf{R}_{\text{palm}}, \mathbf{d}_r^{\text{palm}}, \mathbb{I}_{\text{gc}}, \Delta\mathbf{p}_r^{\text{gc}}$</td><td>期望手掌位姿、构型专属掌-腕偏置与重力/抓握补偿项</td><td>掌长 $10.5\text{–}13.8\,\mathrm{cm}$（G1/RP1/A3U/H2，核验 Tab. II）</td><td>把物体局部抓握点解析换算为各异构机器人真实手腕目标，零在线手臂 IK</td></tr>
+        <tr><td>$l_r^{\text{arm}},\, \mathbf{p}_{\text{sh}}$</td><td>各构型有效臂展半径与肩关节位置</td><td>$0.37\,\mathrm{m}$ (G1) 至 $0.52\,\mathrm{m}$ (A3U)（核验 Tab. II）</td><td>球面截断防止向 WBC 下发不可达悬浮死区目标导致整机扑倒</td></tr>
+        <tr><td>$\theta_{\text{pel}}, \theta_{\text{tor}}, z_0, \theta_{\text{rest}}$</td><td>骨盆/躯干前俯角、站立骨盆高与静息踝偏置角</td><td>中低目标 $\theta_{\text{pel}}=0.86\theta_{\text{tor}}$；跪姿 $z_{\text{pel}}\ge 0.41 z_0, \theta_{\text{tor}}\le 34^\circ$；$|\theta_{\text{rest}}|\gt 8^\circ$ 触发胫骨补偿（核验）</td><td>解析化解 RP1 缺 <code>waist_pitch</code> 与 H2 $+16^\circ$ 反向踝（抬脚净空 $7\to 27\text{–}31\,\mathrm{cm}$）两大奇异点</td></tr>
+        <tr><td>$\|\mathbf{v}_{\text{pel}}\|, \|\mathbf{v}_{\text{wrist}}\|, \|\mathbf{v}_{\text{foot}}\|$</td><td>编译轨迹骨盆/双腕/双足速度硬上限</td><td>$0.65 / 1.15 / 0.85\,\mathrm{m/s}$；ZMP 预观 $0.18\,\mathrm{s}$（核验）</td><td>防止生成超出电机角速上限或诱发单腿支撑翻转的超动态参考曲线</td></tr>
+        <tr><td>$\psi_k(\tau),\, \mathcal{S}_{\text{sup}},\, \mathbb{I}_{\text{goal}},\, \mu$</td><td>代理合成可执行物理验收谓词、支撑多边形、任务达成项与库仑摩擦三元组</td><td>直立 $\gt 0.99$、滑移 $\lt 0.01$、零穿透；$\mu=[1.0, 0.005, 0.0001]$（核验）</td><td>作为生成期硬通过门控，彻底杜绝穿模、半路重置或粘滞焊接作弊</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-subsection">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-loss">5.2 LOSS / OBJECTIVE</span>
+    <h3>离线可微 WM + BPTT 训练、Eq. (2)/(4) 编译反馈与 Eq. (5) 零梯度双层自修复</h3>
+  </div>
+  <p>SparseToBody 的优化结构呈现清晰的<strong>“离线一阶解析梯度 + 在线零梯度控制论与符号修复”</strong>双段式分工：</p>
+  <p><strong>（1）离线 Stage 1 — <code>DeploySparse5</code> 可微世界模型与 $H=32$ 步 BPTT 目标（按机训完即彻底冻结）：</strong>沿用 <code>PartyMimic / SuperMimic</code> 可微世界模型底座（Muon 优化器，51D $\times 11$ 步 $= 561\text{D}$ 统一跨构型输入），先多步拟合动力学模型 $f_\omega$，再冻结 $f_\omega$ 展开 $H=32$ 步（$0.64\,\mathrm{s}$）一阶解析 BPTT 最大化折扣回报与终端价值自举：</p>
+  <div class="math-block">
+    $$\mathcal{L}_{\text{WM}}(\omega) = \mathbb{E}\!\left[\sum_{k=1}^{K_{\text{wm}}}\big\|\hat{\mathbf{s}}_{t+k}(\omega) - \mathbf{s}_{t+k}\big\|_2^2\right],\qquad \mathcal{J}_{\pi}(\theta) = \mathbb{E}\!\left[\sum_{t=0}^{H-1}\gamma^t \hat{c}_t R_t^{\text{sparse5}} + \gamma^H \hat{c}_H V_\phi(\hat{\mathbf{s}}_H)\right]$$
+  </div>
+  <p><strong>（2）在线执行护栏 — Eq. (2) “冻结 $k=0$、未来帧斜坡防漂移”反馈律：</strong>在 11 步前瞻窗 $k \in \{-1, 0, \dots, 9\}$（$\Delta t = 0.02\,\mathrm{s}$）上，保持当前接触拍 $k=0$ 绝对不变以防破坏刚体接触几何，仅将全局水平偏差经限幅速度前馈线性叠加至未来帧 $k \ge 1$：</p>
+  <div class="math-block">
+    $$\hat{\mathbf{p}}_{t+k}^{\mathrm{xy}} = \mathbf{p}_{t+k}^{\mathrm{xy}} + \mathrm{clip}_{\pm v_{\max}}\!\Big(k_p\big(\mathbf{p}_t^{\mathrm{ref,xy}} - \mathbf{p}_t^{\mathrm{sim,xy}}\big)\Big)\,k\Delta t, \qquad k \in \{1,\dots,9\} \quad \big(k=0\text{ 严格锁定}\big)$$
+  </div>
+  <p><strong>（3）在线轨迹光滑化 — Eq. (4) Kim–Kim–Shin 李群 $\mathrm{SO}(3)$ 累积三次 B 样条求解：</strong>位置走钳位 $C^2$ 三次 B 样条，旋转在李群 $\mathrm{SO}(3)$ 上以解析左雅可比牛顿法（5 步收敛至 $\lt 10^{-13}\,\mathrm{rad}$）求解控制增量 $\bm{\Omega}_i \in \mathfrak{so}(3)$，根除四元数双倍覆盖 $180^\circ$ 翻转与万向节锁死：</p>
+  <div class="math-block">
+    $$\mathbf{R}(t) = \mathbf{R}_0 \prod_{i=1}^{m} \exp\!\big(\tilde{B}_i(t)\,\bm{\Omega}_i\big),\qquad \bm{\Omega}_1 = \bm{\Omega}_{m+2} = \mathbf{0}$$
+  </div>
+  <p><strong>（4）在线两级零梯度自修复闭环 — Eq. (5) 参考空间阻尼 PD-ILC + 外层 Agent 符号重写：</strong>生成期网络权重 100% 冻结、无任何反向传播与在线 IK。局部滞后/负载下垂触发<strong>内层 PD-ILC（$N_{\text{in}} \le 4$ 轮）</strong>直接迭代修正稀疏关键点参考曲线本身，并过<strong>零相位低通滤波器 $\mathcal{F}[\cdot]$</strong>维持严格 50 Hz $C^2$ 光滑；若 4 轮内仍未过 $\psi_k$，触发<strong>外层符号修复（$M_{\text{repair}}$ 轮）</strong>将结构化诊断向量 $\mathbf{d}$ 与失败渲染帧 $\mathbf{I}_{\text{fail}}$ 回传多模态代理重写 <code>PlanSpec</code> $\mathcal{T}$ 并重编译：</p>
+  <div class="math-block">
+    $$\tilde{\mathbf{u}}_t^{(n)} = \mathbf{u}_t^{\text{nom}} \oplus \bm{\delta}_t^{(n)},\qquad \bm{\delta}_t^{(n+1)} = \mathcal{F}\!\left[\mathrm{clip}_{\mathcal{B}}\!\Big(\bm{\delta}_t^{(n)} + \mathbf{K}_p \mathbf{e}_t^{(n)} + \mathbf{K}_d \dot{\mathbf{e}}_t^{(n)}\Big)\right],\qquad n \lt N_{\text{in}} \le 4$$
+  </div>
+  <div class="math-block">
+    $$\mathcal{T}' = \mathrm{Agent}_{\text{repair}}\!\big(\mathcal{T},\; \mathbf{d}(\neg\psi_k),\; \mathbf{I}_{\text{fail}}\big) \quad \xrightarrow{\;\text{重编译并强制从 }t=0\text{ 无重置完整回放验证 }\psi_k\;}\; \text{验收输出}$$
+  </div>
+  <p><strong>多级耦合设计哲学：</strong>底层神经策略只负责 50 Hz 动力学平衡与局部跟踪；确定性李群编译器吸收跨构型机械奇异点（RP1 缺腰俯仰、H2 反向踝）；内层 PD-ILC 用 4 次无梯度迭代吃掉负载下垂与轨迹滞后；外层多模态 Agent 专攻任务级拓扑/时序重规划。四层职责零重叠，将 Can Grasp 与 Pedal Bin 从基线 $0/4$ 推升至全跨机 $4/4$。</p>
+  <div class="chapter-table-wrap">
+    <table class="chapter-table rl-param-table">
+      <thead><tr><th>符号 / 参数</th><th>物理 / 数学含义</th><th>核验取值 / 设定</th><th>工程作用与调参直觉</th></tr></thead>
+      <tbody>
+        <tr><td>$\mathcal{L}_{\text{WM}},\, K_{\text{wm}},\, \hat{\mathbf{s}}_{t+k}$</td><td>离线世界模型多步自回归预测损失、步长与预测物理状态</td><td>沿用 SuperMimic/PartyMimic（上游 $K_{\text{wm}}=8$，核验血缘）</td><td>按机独立训出高精度刚体接触动力学代理，支撑 32 步解析梯度</td></tr>
+        <tr><td>$\mathcal{J}_\pi,\, H,\, \gamma,\, \hat{c}_t,\, V_\phi$</td><td>离线策略 BPTT 目标、想象视界、折扣、软存活权重与 Critic</td><td>$H=32$ 步 ($0.64\,\mathrm{s}$)，Muon 优化；进入 Stage 2 后冻结（核验）</td><td>训练一次即冻结为 ONNX 通用身体资产，下游任意新任务零策略重训</td></tr>
+        <tr><td>$\hat{\mathbf{p}}_{t+k}^{\mathrm{xy}},\, \mathbf{p}_t^{\mathrm{ref,xy}},\, \mathbf{p}_t^{\mathrm{sim,xy}}$</td><td>Eq. (2) 修正后未来水平目标、参考位置与仿真当前骨盆位置</td><td>$k \in \{1,\dots,9\}$，$\Delta t = 0.02\,\mathrm{s}$，$k=0$ 不变（核验 Eq. 2）</td><td>兼顾消除长程平面漂移与保护接触瞬时几何，杜绝碰飞物体</td></tr>
+        <tr><td>$k_p,\, v_{\max}$</td><td>水平防漂移比例增益与纠偏速度饱和上限</td><td>论文未公开具体标量（Eq. 2 形式核验）</td><td>$v_{\max}$ 截断防止大扰动瞬间注入过猛横向速度引发绊倒</td></tr>
+        <tr><td>$\mathbf{R}(t),\, \mathbf{R}_0,\, \tilde{B}_i(t),\, \bm{\Omega}_i$</td><td>Eq. (4) 李群旋转曲线、初态、累积三次 B 样条基与李代数增量</td><td>解析左雅可比牛顿法 5 步收至 $\lt 10^{-13}\,\mathrm{rad}$（核验）</td><td>在 91.9 s 五幕大巡回与 12 机群舞大幅转身中 0 奇异、0 翻转抖动</td></tr>
+        <tr><td>$\tilde{\mathbf{u}}_t^{(n)},\, \mathbf{u}_t^{\text{nom}},\, \bm{\delta}_t^{(n)}$</td><td>第 $n$ 轮修正后稀疏指令、标称编译曲线与累积残差偏置</td><td>$\oplus$ 表示 $\mathbb{R}^3$ 平移加与 $\mathrm{SO}(3)$ 李群右乘（核验 Eq. 5）</td><td>不改策略权重、不解 IK，直接把重负载下垂预补偿进前馈参考轨</td></tr>
+        <tr><td>$\mathbf{e}_t^{(n)},\, \dot{\mathbf{e}}_t^{(n)},\, \mathbf{K}_p,\, \mathbf{K}_d$</td><td>第 $n$ 轮实测关键点跟踪误差、误差导数与 PD-ILC 增益矩阵</td><td>$N_{\text{in}} \le 4$ 轮（$\mathbf{K}_p, \mathbf{K}_d$ 标量未公开，机制核验）</td><td>微分项 $\mathbf{K}_d\dot{\mathbf{e}}_t^{(n)}$ 提供相前阻尼，防止多轮迭代出现过冲振荡</td></tr>
+        <tr><td>$\mathcal{F}[\cdot],\, \mathrm{clip}_{\mathcal{B}}$</td><td>零相位低通滤波器与可达域/安全界限裁剪算子</td><td>保持严格 50 Hz $C^2$ 连续性（核验 Sec. III-C）</td><td>消除滤波相位滞后，避免高频噪声反灌进 50 Hz WBC 诱发脚底打滑</td></tr>
+        <tr><td>$\mathcal{T},\, \mathbf{d},\, \mathbf{I}_{\text{fail}},\, M_{\text{repair}}$</td><td><code>PlanSpec</code> 技能规范、结构化失败诊断、渲染关键帧与外层轮数</td><td>前沿代理 Claude Opus 5.5 / Gemini 4 Neon / LongCat 2.5（核验）</td><td>内层无解的拓扑错误（站太远/初速低）交由大模型从符号层重写 <code>PlanSpec</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rl-example-box">
+  <div class="rl-head">
+    <span class="rl-badge rl-badge-example">5.3 WORKED EXAMPLE</span>
+    <h3>数值实例推演：Eq. (2) 接触保护防漂移、RP1 vs. H2 确定性编译与 Eq. (5) 重载 PD-ILC 自修复</h3>
+  </div>
+  <p><strong>物理场景设定：</strong>将同一套构型无关 <code>PlanSpec</code> 下发至异构人形，分步推演三类核心控制律在典型数值下的行为（<em>注：机器人几何参数与姿态比例系数全部取自论文 Table II 与 Sec. III-B 核验值；$k_p, v_{\max}, K_p, K_d$ 为论文未披露标量的示意工程取值</em>）。</p>
+  <div class="rl-example-step">
+    <strong>步骤 1 · Eq. (2) 防漂移前瞻反馈对比（轻漂移 $4.0\,\mathrm{cm}$ vs. 强扰动 $10.0\,\mathrm{cm}$）：</strong>
+    取示意增益 $k_p = 4.0\,\mathrm{s}^{-1}$、限幅 $v_{\max} = 0.25\,\mathrm{m/s}$、控制步长 $\Delta t = 0.02\,\mathrm{s}$：
+    <ul>
+      <li><strong>轻漂移工况（$p_t^{\text{ref},x} - p_t^{\text{sim},x} = +0.040\,\mathrm{m}$）</strong>：原始纠偏速 $k_p \Delta p = 4.0 \times 0.040 = +0.160\,\mathrm{m/s} \le 0.25\,\mathrm{m/s}$（未饱和）。
+        <br>当前接触帧 $k=0$：修正量严格为 <strong>$0.0\,\mathrm{mm}$</strong>（锁死足尖-踏板接触构型）；
+        <br>次拍 $k=1$（$+0.02\,\mathrm{s}$）：前移 $+0.160 \times 0.02 = \mathbf{+3.2\,\mathrm{mm}}$；视界末拍 $k=9$（$+0.18\,\mathrm{s}$）：前移 $+0.160 \times 0.18 = \mathbf{+28.8\,\mathrm{mm}}$，平滑拉回骨盆。</li>
+      <li><strong>强扰动工况（$\Delta p = +0.100\,\mathrm{m}$）</strong>：原始纠偏速 $0.400\,\mathrm{m/s}$ 被限幅至 $v_{\max} = +0.250\,\mathrm{m/s}$；
+        <br>$k=0$ 仍保持 <strong>$0.0\,\mathrm{mm}$</strong>，$k=1$ 为 $\mathbf{+5.0\,\mathrm{mm}}$，$k=9$ 封顶于 $\mathbf{+45.0\,\mathrm{mm}}$（而非未截断的 $+72.0\,\mathrm{mm}$），避免猛拉参考引发迈步失稳。</li>
+    </ul>
+  </div>
+  <div class="rl-example-step">
+    <strong>步骤 2 · 跨形态确定性编译器化解 RP1 零腰俯仰与 H2 $+16^\circ$ 反向踝奇异点：</strong>
+    <ul>
+      <li><strong>RoboParty RP1（$z_0 = 0.78\,\mathrm{m}$，28-DoF，缺 <code>waist_pitch</code>）</strong>：面对 $0.45\,\mathrm{m}$ 中低高度目标需躯干前俯 $\theta_{\text{tor}} = 45.0^\circ \le 58^\circ$，编译器按直腿髋铰链律解析分配骨盆倾角 $\theta_{\text{pel}} = 0.86 \times 45.0^\circ = \mathbf{38.70^\circ}$，剩余仅 $\mathbf{6.30^\circ}$ 由上体微姿态吸收（无需腰俯仰关节！）；屈膝最大允许骨盆下沉 $0.28 \times 0.78 = \mathbf{0.2184\,\mathrm{m}}$（最低 $z_{\text{pel}} = 0.5616\,\mathrm{m}$）；若为 $\le 0.20\,\mathrm{m}$ 贴地目标则解析切分腿半跪，骨盆底线锁定在 $0.41 \times 0.78 = \mathbf{0.3198\,\mathrm{m}}$。</li>
+      <li><strong>Unitree H2（$z_0 = 1.01\,\mathrm{m}$，69-DoF，$|\theta_{\text{rest}}| = 16^\circ \gt 8^\circ$）</strong>：触发反向踝检测，编译器自动注入正向胫骨屈曲俯仰，将踏板/登台抬脚净空由机械纯背屈极限 $\sim 7\,\mathrm{cm}$ 跃升至 <strong>$27\text{–}31\,\mathrm{cm}$</strong>，直接逆转基线 $0/4$ 碰撞失败。</li>
+    </ul>
+  </div>
+  <div class="rl-example-step">
+    <strong>步骤 3 · Eq. (5) 内层阻尼 PD-ILC 两轮重载腕部下垂自修复 vs. 外层触发边界：</strong>
+    四机抬桌场景中（A3 Ultra 重负载），取示意增益 $K_p = 0.60,\; K_d = 0.08\,\mathrm{s}$（处于零相位滤波平滑内区、未触发可达界限裁剪）：
+    <ul>
+      <li><strong>第 $n=0$ 轮试跑</strong>：腕部因负载下垂滞后 $e_t^{(0)} = +6.0\,\mathrm{cm}$，且仍在下沉 $\dot{e}_t^{(0)} = +2.0\,\mathrm{cm/s}$ $\implies$ 预补偿更新：
+        <div class="math-block">
+          $$\delta_t^{(1)} = 0 + 0.60(6.0) + 0.08(2.0) = 3.60 + 0.16 = \mathbf{+3.76\,\mathrm{cm}}$$
+        </div>
+      </li>
+      <li><strong>第 $n=1$ 轮试跑</strong>：误差骤缩至 $e_t^{(1)} = +2.2\,\mathrm{cm}$，且已呈回升趋势 $\dot{e}_t^{(1)} = -0.5\,\mathrm{cm/s}$（微分阻尼抑制过冲）$\implies$ 更新：
+        <div class="math-block">
+          $$\delta_t^{(2)} = 3.76 + 0.60(2.2) + 0.08(-0.5) = 3.76 + 1.32 - 0.04 = \mathbf{+5.04\,\mathrm{cm}}$$
+        </div>
+      </li>
+      <li><strong>对照失败边界（拓扑错误）</strong>：若站位距桌子远了 $30\,\mathrm{cm}$，$\mathbf{p}_{\text{wrist}}$ 触碰臂长球面界 $l_r^{\text{arm}} = 0.52\,\mathrm{m}$ 持续裁剪饱和，至 $N_{\text{in}} = 4$ 轮谓词 $\psi_k$ 仍为假 $\implies$ 立即停止内层迭代，将失败诊断回传大模型重写 <code>PlanSpec</code> 前移站位！</li>
+    </ul>
+  </div>
+  <p class="rl-example-takeaway"><strong>工程直觉总结：</strong>SparseToBody 把“物理稳定”固化在离线可微 WM 训出的冻结 <code>DeploySparse5</code>，把“构型差异”消化在确定性 FK/李群编译器，把“动态残差”留给 4 轮零相位 PD-ILC，让大模型只操心构型无关的语义与物理谓词——这是零作弊合成跨构型、多机（12 机 699-DoF）全身操作数据的典范分层设计。</p>
+</div>
+
         </section>
 
         <section class="article-section">
@@ -325,7 +451,7 @@
           <li><a href="#sec-arch">2. 模型结构</a></li>
           <li><a href="#sec-input">3. 输入设计</a></li>
           <li><a href="#sec-train">4. 训练 / 求解方法</a></li>
-          <li><a href="#sec-reward">5. Reward / Loss 设计</a></li>
+          <li><a href="#sec-reward">5. Reward / Loss 详析与算例</a></li>
           <li><a href="#sec-highlights">6. 核心亮点与基准</a></li>
           <li><a href="#sec-tradeoffs">7. 优缺点与板载可观性</a></li>
           <li><a href="#sec-repo">8. 论文与开源仓库</a></li>
