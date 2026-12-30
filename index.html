@@ -111,7 +111,33 @@
 
       <div class="project-list">
 
-        <!-- Project 1: Post-BeMimic -->
+        <!-- Project 1: EmbodiedDive -->
+        <article class="project-card">
+          <div class="project-card-top">
+            <h3 class="project-card-title">
+              <a href="projects/embodied-dive/index.html">EmbodiedDive：准双工流式视频 LLM 服务引擎</a>
+            </h3>
+            <span class="project-date">2026.12 – 至今</span>
+          </div>
+          <p class="project-desc">
+            模仿 SkyDive 实现准双工流式视频 LLM 服务：基于纯 Rust 编排网关（<code>/dev/shm</code> 零拷贝 + 精确 Qwen4 BPE 前缀对齐）驱动 4× RTX 4090 上的 <code>SGLang</code> + <code>Qwen4-35B-A3B-FP8</code>（<code>TP=4</code>），在动作窗口后台异步预填充 <code>MambaRadixCache</code>（均命中 94%），实现不到 1 秒一次 Action 的亚秒级工具闭环与 20 ms 文字抢占纠偏。
+          </p>
+          <div class="project-card-footer">
+            <div class="tag-list">
+              <span class="tag tag-accent">Semi-Duplex LLM</span>
+              <span class="tag">Rust Gateway</span>
+              <span class="tag">SGLang</span>
+              <span class="tag">Qwen4-35B-A3B</span>
+              <span class="tag">4× RTX 4090</span>
+            </div>
+            <div class="project-links">
+              <a href="projects/embodied-dive/index.html">查看详情 →</a>
+              <a class="secondary-link" href="https://github.com/kyokagong/EmbodiedDive" target="_blank" rel="noopener">GitHub ↗</a>
+            </div>
+          </div>
+        </article>
+
+        <!-- Project 2: Post-BeMimic -->
         <article class="project-card">
           <div class="project-card-top">
             <h3 class="project-card-title">

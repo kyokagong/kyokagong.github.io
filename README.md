@@ -12,6 +12,7 @@
 ├── about/
 │   └── index.html                              # About Me（个人简介与工作经历浓缩）
 ├── projects/                                   # 个人开源与具身智能项目独立子页
+│   ├── embodied-dive/index.html                # EmbodiedDive：准双工流式视频 LLM 服务引擎
 │   ├── post-bemimic/index.html                 # Post-BeMimic：冻结基座人形 WBC 后训练框架
 │   ├── wammimic/index.html                     # 多种人形机器人的 Loco-manipulation 实现
 │   ├── rlinf-humanoid-embodiments/index.html   # 给 RLInf 添加人形机器人本体代码
@@ -41,6 +42,7 @@
 
 | 项目 | 方向 | 源码 |
 |:---|:---|:---|
+| [EmbodiedDive](./projects/embodied-dive/index.html) | Semi-Duplex LLM / Rust / SGLang / 4×4090 | [EmbodiedDive](https://github.com/kyokagong/EmbodiedDive) |
 | [Post-BeMimic](./projects/post-bemimic/index.html) | Humanoid WBC / Post-Training / Unitree G1 | [BeMimic](https://github.com/kyokagong/BeMimic) |
 | [跨本体 WamMimic](./projects/wammimic/index.html) | Cosmos-Policy / MorphMimic / WAM | [wammimic](https://github.com/kyokagong/wammimic) · [embodied_edge](https://github.com/kyokagong/embodied_edge) |
 | [给 RLInf 添加人形机器人本体能力](./projects/rlinf-humanoid-embodiments/index.html) | RLInf / Humanoid | [RLinf (feat/berkerley-humanoid)](https://github.com/kyokagong/RLinf/tree/feat/berkerley-humanoid) |

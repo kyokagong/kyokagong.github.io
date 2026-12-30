@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="EmbodiedDive — 模仿 SkyDive 实现准双工流式视频 LLM 服务，基于纯 Rust 编排网关与 4×RTX 4090 SGLang Qwen4-35B-A3B-FP8 实现不到 1 秒一次 Action 的亚秒级工具闭环">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://kyokagong.github.io/projects/embodied-dive/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="EmbodiedDive：准双工流式视频 LLM 服务引擎 | kyokagong">
+  <meta property="og:url" content="https://kyokagong.github.io/projects/embodied-dive/">
+  <meta property="og:image" content="https://kyokagong.github.io/assets/media/micro_batch_semi_skydive_2049-poster.jpg">
+  <title>EmbodiedDive：准双工流式视频 LLM 服务引擎 | kyokagong</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="../../assets/css/profile.css">
+  <script defer src="/assets/js/analytics.js"></script>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="../../index.html" class="brand">
+        <span class="brand-mark">KG</span>
+        <span>kyokagong</span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="../../index.html#projects" class="active">我的“高达”梦</a>
+        <a href="../../books/index.html">个人电子书</a>
+        <a href="../../about/index.html">About</a>
+        <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="../../gundam-dream/index.html">起点</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="breadcrumb" aria-label="面包屑导航">
+      <a href="../../index.html">← 返回主页</a>
+      <span>/</span>
+      <a href="../../index.html#projects">开源项目</a>
+      <span>/</span>
+      <span>embodied-dive</span>
+    </nav>
+
+    <section class="project-hero">
+      <div class="project-meta-row">
+        <span class="project-date">2026.12 – 至今</span>
+        <div class="tag-list">
+          <span class="tag tag-accent">Semi-Duplex LLM</span>
+          <span class="tag">Embodied AI</span>
+          <span class="tag">Rust Gateway</span>
+          <span class="tag">SGLang</span>
+          <span class="tag">Qwen4-35B-A3B</span>
+          <span class="tag">4× RTX 4090</span>
+        </div>
+      </div>
+      <h1>EmbodiedDive：准双工流式视频 LLM 服务引擎</h1>
+      <div class="project-cta-row">
+        <a class="btn btn-primary" href="https://github.com/kyokagong/EmbodiedDive" target="_blank" rel="noopener">
+          GitHub 源码 (EmbodiedDive) ↗
+        </a>
+        <a class="btn btn-accent" href="#demos">
+          亚秒级演示视频 ↓
+        </a>
+        <a class="btn" href="../../index.html#projects">查看全部项目</a>
+      </div>
+    </section>
+
+    <article class="article-body">
+      <section class="article-section">
+        <h2>项目目标与核心思路</h2>
+        <p>
+          具身机器人与实时交互智能体在执行长程任务时，传统「拍一张图 → 等大模型串行 Prefill + Decode 几秒 → 再动一步」的半双工轮次调用节奏过慢；而盲目堆叠多模型语音/视觉全双工又容易带来上下文割裂与显存瓶颈。
+        </p>
+        <p>
+          <strong>EmbodiedDive</strong> 模仿 <strong>SkyDive</strong> 的准双工思路，在 <strong>4× RTX 4090</strong>（三节点具身机器人架构中的节点 3）上构建了一套<strong>零侵入 SGLang 内核</strong>的流式视频 Agent 服务引擎：通过自研纯 Rust 编排网关 <code>video-agent-gateway</code>，趁动作执行的空隙后台异步将连续视频 Micro-Batch 预填充进 <code>MambaRadixCache</code>，在决策时刻直接命中前缀并输出结构化工具调用，实现<strong>不到 1 秒一次 Action</strong> 的高响应闭环，并支持随时文字纠偏（<code>20 ms</code> 抢占中止）与超长程 Epoch 滚动压缩。
+        </p>
+
+        <div class="core-summary-grid">
+          <div class="core-summary-card cs-model">
+            <span class="core-summary-k">Core Paradigm · 准双工</span>
+            <div class="core-summary-v">
+              模仿 <strong>SkyDive</strong> 准双工机制：动作期后台发 <code>max_new_tokens=0</code> 异步预填充，将 ViT 与增量 Prefill 折叠进执行窗口，决策步直接延续前缀。
+            </div>
+          </div>
+          <div class="core-summary-card cs-io">
+            <span class="core-summary-k">System Stack · 纯 Rust + TP=4</span>
+            <div class="core-summary-v">
+              纯 Rust 网关（<code>&lt;60 MB</code> RAM、<code>/dev/shm</code> 零拷贝、精确 Qwen4 BPE 编码）驱动官方 <code>SGLang 1.0.1</code> + <code>Qwen4-35B-A3B-FP8</code>（<code>TP=4</code> + <code>NEXTN MTP</code>）。
+            </div>
+          </div>
+          <div class="core-summary-card cs-train">
+            <span class="core-summary-k">Measured Latency · 4× 4090</span>
+            <div class="core-summary-v">
+              <code>512×384</code> P50 <strong>416.6 ms</strong> / P95 <strong>568.9 ms</strong>（12/12 <code>&lt;1s</code>）；<code>384×288</code> P50 <strong>356.5 ms</strong>；缓存均命中 <strong>94.0%</strong>；抢占 <strong>20 ms</strong>。
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="article-section" id="architecture">
+        <h2>系统架构图</h2>
+        <p>
+          系统严格遵守「零硬件控制权」与「零 SGLang 源码侵入」两条边界，由前端流式接入、纯 Rust 准双工编排网关与 4× RTX 4090 SGLang 推理引擎三层协同构成：
+        </p>
+
+        <!-- Figure 1: System & Semi-Duplex Architecture (Motion-Control Style) -->
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 1 · SYSTEM &amp; SEMI-DUPLEX ARCHITECTURE</span>
+            <span class="arch-diagram-title">EmbodiedDive 准双工流式视频 Agent 服务架构（4× RTX 4090 · 零侵入 SGLang）</span>
+          </div>
+
+          <div class="arch-cols arch-cols-3">
+            <!-- Column 1 -->
+            <div class="arch-col">
+              <div class="arch-col-title">节点 1：流式接入与安全边界</div>
+              <div class="arch-node tone-mint">
+                <div class="arch-node-title">连续视频帧流 &amp; 遥测上行</div>
+                <div class="arch-node-sub">2–5 Hz 原始 JPEG + 32B EDVF 帧头<br>WS /v1/video-agent/session</div>
+              </div>
+              <div class="arch-arrow">↓</div>
+              <div class="arch-node tone-mint">
+                <div class="arch-node-title">文字任务下达 &amp; 随时纠偏</div>
+                <div class="arch-node-sub">task.start / task.steer / abort<br>聚焦视觉-动作闭环 · 热插话重规划</div>
+              </div>
+              <div class="arch-arrow">↓</div>
+              <div class="arch-node tone-dark">
+                <div class="arch-node-title">本机 L0 安全门禁边界</div>
+                <div class="arch-node-sub">服务端零硬件控制权 · 仅输出工具建议<br>节点 1 embodied_edge 兜底 &lt;10 ms 急停</div>
+              </div>
+            </div>
+
+            <!-- Column 2 -->
+            <div class="arch-col">
+              <div class="arch-col-title">纯 Rust 编排网关 (:8080)</div>
+              <div class="arch-node tone-blue">
+                <div class="arch-node-title">帧摄取 &amp; /dev/shm 零拷贝</div>
+                <div class="arch-node-sub">zune-jpeg + SIMD 缩放与帧差去重<br>直写 tmpfs 帧盘供 SGLang 只读读取</div>
+              </div>
+              <div class="arch-arrow">↓</div>
+              <div class="arch-node tone-purple">
+                <div class="arch-node-title">纯 Rust Qwen4 Codec (qwen4_codec.rs)</div>
+                <div class="arch-node-sub">tiktoken-rs 分段编码 · 100% 比特对齐<br>强断言 decision_ids 延续 warm_ids</div>
+              </div>
+              <div class="arch-arrow">↓</div>
+              <div class="arch-node tone-purple">
+                <div class="arch-node-title">准双工调度器 &amp; RAII 抢占</div>
+                <div class="arch-node-sub">动作窗口后台 mnt=0 异步预热<br>三语法工具解析 + 20 ms /abort_request</div>
+              </div>
+            </div>
+
+            <!-- Column 3 -->
+            <div class="arch-col">
+              <div class="arch-col-title">SGLang 推理引擎 (TP=4 · :8001)</div>
+              <div class="arch-node tone-peach">
+                <div class="arch-node-title">Qwen4-35B-A3B-FP8 (4× 4090)</div>
+                <div class="arch-node-sub">30 GDN + 10 QSA + 27L ViT · 10 GB/卡<br>原生 FA2 2.8.3 + 12 桶 Prefill Graph</div>
+              </div>
+              <div class="arch-arrow">↓</div>
+              <div class="arch-node tone-peach">
+                <div class="arch-node-title">MambaRadixCache + Pinned PLE</div>
+                <div class="arch-node-sub">377K tok KV + GDN SSM 前缀复用<br>20 GiB PLE 卸载至 125 GiB 宿主机 RAM</div>
+              </div>
+              <div class="arch-arrow">↓</div>
+              <div class="arch-node tone-peach">
+                <div class="arch-node-title">NEXTN MTP 投机解码 (steps=3)</div>
+                <div class="arch-node-sub">4 卡聚合带宽 · 平均缓存命中 94.0%<br>支持 Watch-While-Acting 边动边看</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="arch-join-bar">↓  精确 input_ids 前缀树对齐 + /dev/shm 零拷贝共享帧盘 + 零侵入官方 SGLang 内核  ↓</div>
+
+          <div class="arch-node tone-dark-lime arch-core-banner">
+            <div class="arch-node-title">准双工核心：动作期异步 POST /generate (max_new_tokens=0) 提前落盘 KV &amp; GDN Checkpoint</div>
+            <div class="arch-node-sub">剥离末尾 2 个封口 token 避免 _split_node 树切分失配 · 决策步直接延续前缀实现 87.4%–96.7% 缓存命中</div>
+          </div>
+
+          <div class="arch-arrow">↓</div>
+
+          <div class="arch-node tone-mint arch-output-banner">
+            <div class="arch-node-title">亚秒级流式工具调用闭环（&lt; 1s / Action） · Docker Compose 双容器一键生产部署</div>
+            <div class="arch-node-sub">512×384 P50 416.6 ms / P95 568.9 ms (12/12 &lt;1s) · 384×288 P50 356.5 ms · 20 ms 抢占中止</div>
+          </div>
+
+          <figcaption class="arch-caption">
+            因为 Qwen4-35B-A3B 含 30 层 GDN 线性递归状态，常规 <code>/v1/chat/completions</code> 半截预热会在 <code>assistant</code> 处触发树切分导致缓存 0 命中；EmbodiedDive 由纯 Rust 网关精准掌控 <code>input_ids</code> 拼接并在动作窗口异步刷盘，彻底打通准双工低延迟链路。
+          </figcaption>
+        </figure>
+
+        <!-- Figure 2: Semi-Duplex Micro-Batch & Epoch Rollover Pipeline -->
+        <figure class="arch-diagram">
+          <div class="arch-diagram-head">
+            <span class="arch-diagram-tag">FIGURE 2 · SEMI-DUPLEX EXECUTION &amp; EPOCH ROLLOVER</span>
+            <span class="arch-diagram-title">单步「边动边预填充」与长程 Epoch 无缝滚动流水线</span>
+          </div>
+
+          <div class="arch-stages">
+            <div class="arch-stage-box">
+              <div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">1. 帧差过滤 + 零拷贝</div>
+              <div class="arch-node tone-mint">
+                <div class="arch-node-title">Micro-Batch 组装</div>
+                <div class="arch-node-sub">2–5 Hz 帧差 / 位姿去重<br>动态分档 384×288 / 512×384<br>直写 /dev/shm tmpfs</div>
+              </div>
+            </div>
+            <div class="arch-stage-arrow">→</div>
+            <div class="arch-stage-box">
+              <div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">2. 动作期后台预热</div>
+              <div class="arch-node tone-blue">
+                <div class="arch-node-title">Async Pre-Warm</div>
+                <div class="arch-node-sub">剥离尾 2 tok 调 /generate<br>max_new_tokens=0 零解码<br>230–370 ms 落盘 KV+GDN</div>
+              </div>
+            </div>
+            <div class="arch-stage-arrow">→</div>
+            <div class="arch-stage-box">
+              <div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">3. 决策期亚秒出招</div>
+              <div class="arch-node tone-peach">
+                <div class="arch-node-title">Sub-1s Tool Call</div>
+                <div class="arch-node-sub">前缀命中 94% · TTFT 329 ms<br>三语法统一安全工具解析<br>结构化 Action 实时下发</div>
+              </div>
+            </div>
+            <div class="arch-stage-arrow">→</div>
+            <div class="arch-stage-box">
+              <div class="arch-col-title" style="font-size:0.8rem;margin-bottom:4px;">4. 抢占 &amp; Epoch 滚动</div>
+              <div class="arch-node tone-purple">
+                <div class="arch-node-title">20 ms 纠偏 + 压缩</div>
+                <div class="arch-node-sub">task.steer → /abort_request<br>20K tok 水位线摘要滚动<br>保留过渡帧无缝切 Epoch</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="arch-join-bar">↓  Append-Only 不可变前缀树（严禁滑窗逐帧淘汰） + 安全间隙 Epoch 摘要滚动  ↓</div>
+
+          <div class="arch-node tone-dark-lime arch-core-banner">
+            <div class="arch-node-title">Immutable [System + Sorted Tools] → Append-Only [Video Micro-Batches + Tool Calls] → Epoch Rollover (&gt;92% 命中)</div>
+            <div class="arch-node-sub">常规高频步 reasoning_effort="off" (0.35–0.57 s) · 复杂重规划自动升档 "low" (1.0–1.8 s)</div>
+          </div>
+
+          <div class="arch-arrow">↓</div>
+
+          <div class="arch-node tone-mint arch-output-banner">
+            <div class="arch-node-title">Rust 网关零 Python 依赖（常驻 &lt;60 MB RAM · 增量延迟 &lt;0.5 ms · 与节点 1 同构共享协议）</div>
+            <div class="arch-node-sub">覆盖常规高频操控、长动作 Watch-While-Acting 巡检与用户中途文字打断三大场景</div>
+          </div>
+
+          <figcaption class="arch-caption">
+            会话期间严禁使用滑动窗口每步丢弃最早一帧（否则每步击穿整棵 <code>MambaRadixCache</code>）；改用 Append-Only + 达水位线时一次 Epoch 摘要滚动并保留少量过渡帧，既控制上下文长度又保持全任务 92%+ 平摊命中率。
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="article-section" id="demos">
+        <h2>准双工实时流式演示（&lt; 1 秒 / Action）</h2>
+        <p>
+          下面是在 <strong>Mac 端 2048 实时流式视觉 Agent 测试台</strong> 直连 4× RTX 4090 服务端录制的端到端实测演示：浏览器将 2048 棋盘画面以 <code>512×384 (192 tok) @ 2 Hz</code>（纯视觉模式）持续通过 WebSocket（<code>32B EDVF</code> 二进制帧流）推流至服务端，模型仅靠实时视频流理解棋盘并连续下发 <code>move_board(dir)</code> 工具调用。
+        </p>
+
+        <div class="media-frame">
+          <button
+            type="button"
+            class="video-facade"
+            data-video-src="../../assets/media/micro_batch_semi_skydive_2049.mp4"
+            data-video-poster="../../assets/media/micro_batch_semi_skydive_2049-poster.jpg"
+            aria-label="播放 EmbodiedDive 准双工 2048 实时视频流 Agent 亚秒级动作演示视频"
+          >
+            <img src="../../assets/media/micro_batch_semi_skydive_2049-poster.jpg" alt="EmbodiedDive 准双工 2048 实时视频流 Agent 演示封面" loading="lazy">
+            <span class="video-play-btn" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <span>点击加载并播放（1.3 MB）</span>
+            </span>
+          </button>
+          <div class="media-caption">
+            <strong>EmbodiedDive 准双工实时流式视觉 Agent 演示（512×384 纯视觉 · 2048 连续决策）</strong>：左侧实时推流棋盘画面，右侧同步展示 4× RTX 4090 遥测与分步耗时明细——稳态下<strong>不到 1 秒即输出一次 <code>move_board</code> 动作</strong>（P50 端到端约 <code>887 ms</code>、调用间隔约 <code>927 ms</code> / <code>1.11 步/秒</code>、服务端 TTFT 约 <code>320–420 ms</code>），<code>MambaRadixCache</code> 命中率攀升至 <strong>96.0%</strong>，并在视频后段完整呈现 <strong>Epoch 1 → 2 保留 3 帧过渡窗口的无缝滚动切换</strong>。
+          </div>
+        </div>
+      </section>
+
+      <section class="article-section">
+        <h2>4× RTX 4090 实机基准数据</h2>
+        <p>
+          在 12 步长程具身抓取搬运基准（每步 2 帧视频 Micro-Batch + 完整工具 Schema + <code>reasoning_effort="off"</code>）下，对比常规拼接调用（<code>append_chat_off</code>）与 EmbodiedDive 准双工异步预热（<code>prefill_warm_mnt0</code>）：
+        </p>
+
+        <div class="table-scroll">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>测试模式 / 分辨率</th>
+                <th style="white-space: nowrap;">单步 P50</th>
+                <th style="white-space: nowrap;">单步 P95</th>
+                <th style="white-space: nowrap;">TTFT P50</th>
+                <th style="white-space: nowrap;">缓存均命中</th>
+                <th style="white-space: nowrap;">&lt; 1s 达标</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>常规串行基线（<code>512×384</code> · <code>append_chat_off</code>）</td>
+                <td style="white-space: nowrap;"><code>589.0 ms</code></td>
+                <td style="white-space: nowrap;"><code>1273.4 ms</code></td>
+                <td style="white-space: nowrap;"><code>588.1 ms</code></td>
+                <td style="white-space: nowrap;"><code>0.0%</code></td>
+                <td style="white-space: nowrap;">11 / 12</td>
+              </tr>
+              <tr>
+                <td><strong>准双工异步预热（<code>512×384</code> · 192 tok/帧）</strong></td>
+                <td style="white-space: nowrap;"><strong><code>416.6 ms</code></strong></td>
+                <td style="white-space: nowrap;"><strong><code>568.9 ms</code></strong></td>
+                <td style="white-space: nowrap;"><strong><code>329.2 ms</code></strong></td>
+                <td style="white-space: nowrap;"><strong><code>94.0%</code></strong></td>
+                <td style="white-space: nowrap;"><strong>12 / 12</strong></td>
+              </tr>
+              <tr>
+                <td><strong>准双工极速巡航档（<code>384×288</code> · 108 tok/帧）</strong></td>
+                <td style="white-space: nowrap;"><strong><code>356.5 ms</code></strong></td>
+                <td style="white-space: nowrap;"><strong><code>406.9 ms</code></strong></td>
+                <td style="white-space: nowrap;"><strong><code>315.4 ms</code></strong></td>
+                <td style="white-space: nowrap;"><strong><code>93.9%</code></strong></td>
+                <td style="white-space: nowrap;"><strong>12 / 12</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <ul class="highlight-list" style="margin-top: 14px;">
+          <li><strong>抢占中止耗时</strong>：实测 <code>POST /abort_request</code> 从发起到中止在途推理仅需 <strong><code>20.0 ms</code></strong>，支持用户随时文字插话改道或急停。</li>
+          <li><strong>4× RTX 4090 稳态资源</strong>：<code>TP=4</code> 下单卡模型权重 <code>10.03 GB</code>、稳态总显存 <code>19.5–20.0 GB/卡</code>，合计释放 <strong><code>377,408 tokens</code></strong> KV + Mamba 状态缓存池，宿主机 RAM 承载 <code>~20 GiB</code> Pinned PLE 查表。</li>
+        </ul>
+      </section>
+
+      <nav class="pager" aria-label="项目切换">
+        <span></span>
+        <a class="pager-link next" href="../post-bemimic/index.html">
+          <span class="pager-dir">下一个项目 →</span>
+          <span class="pager-title">Post-BeMimic：冻结基座人形 WBC 后训练</span>
+        </a>
+      </nav>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>© 2026 kyokagong</span>
+      <div class="footer-links">
+        <a href="../../index.html">主页</a>
+        <a href="../../books/index.html">个人开源电子书</a>
+        <a href="../../about/index.html">About Me</a>
+        <a href="https://github.com/kyokagong" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../assets/js/profile.js"></script>
+</body>
+</html>
