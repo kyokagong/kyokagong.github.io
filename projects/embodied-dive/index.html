@@ -64,7 +64,7 @@
           GitHub 源码 (EmbodiedDive) ↗
         </a>
         <a class="btn btn-accent" href="#demos">
-          亚秒级演示视频 ↓
+          真机与流式演示 ↓
         </a>
         <a class="btn" href="../../index.html#projects">查看全部项目</a>
       </div>
@@ -255,12 +255,31 @@
       </section>
 
       <section class="article-section" id="demos">
-        <h2>准双工实时流式演示（&lt; 1 秒 / Action）</h2>
+        <h2>真机联动与准双工实时流式演示</h2>
         <p>
-          下面是在 <strong>Mac 端 2048 实时流式视觉 Agent 测试台</strong> 直连 4× RTX 4090 服务端录制的端到端实测演示：浏览器将 2048 棋盘画面以 <code>512×384 (192 tok) @ 2 Hz</code>（纯视觉模式）持续通过 WebSocket（<code>32B EDVF</code> 二进制帧流）推流至服务端，模型仅靠实时视频流理解棋盘并连续下发 <code>move_board(dir)</code> 工具调用。
+          下面依次展示 <strong>EmbodiedDive × <a href="https://github.com/kyokagong/embodied_edge" target="_blank" rel="noopener">embodied_edge</a> 联合部署的灵犀 X2 真机抓取苹果实拍（2× 加速）</strong>，以及 <strong>Mac 端 2048 实时流式视觉 Agent 测试台</strong> 直连 4× RTX 4090 服务端的亚秒级连续决策演示：
         </p>
 
         <div class="media-frame">
+          <button
+            type="button"
+            class="video-facade"
+            data-video-src="../../assets/media/x2-grasp-apple-2x.mp4"
+            data-video-poster="../../assets/media/x2-grasp-apple-2x-poster.jpg"
+            aria-label="播放 EmbodiedDive 联合 embodied_edge 灵犀 X2 真机抓取苹果 2 倍速演示视频"
+          >
+            <img src="../../assets/media/x2-grasp-apple-2x-poster.jpg" alt="EmbodiedDive 联合 embodied_edge 灵犀 X2 真机抓取苹果 2x 加速演示封面" loading="lazy">
+            <span class="video-play-btn" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <span>点击加载并播放（2× 加速 · 3.8 MB）</span>
+            </span>
+          </button>
+          <div class="media-caption">
+            <strong>灵犀 X2 真机抓取苹果演示（EmbodiedDive × <code>embodied_edge</code> 联合运行 · 视频 2× 加速）</strong>：4× RTX 4090 服务端（节点 3）持续接收机载实时视频流并下发结构化工具调用，机器人端 <code>embodied_edge</code>（节点 1）负责安全门禁与底盘/双臂动作执行，完成自主接近箱体、姿态微调、视觉闭环重试并成功抓起红苹果的全流程（画面右上角已标注 <code>2x Speed</code>）。
+          </div>
+        </div>
+
+        <div class="media-frame" style="margin-top: 18px;">
           <button
             type="button"
             class="video-facade"
@@ -275,7 +294,7 @@
             </span>
           </button>
           <div class="media-caption">
-            <strong>EmbodiedDive 准双工实时流式视觉 Agent 演示（512×384 纯视觉 · 2048 连续决策）</strong>：左侧实时推流棋盘画面，右侧同步展示 4× RTX 4090 遥测与分步耗时明细——稳态下<strong>不到 1 秒即输出一次 <code>move_board</code> 动作</strong>（P50 端到端约 <code>887 ms</code>、调用间隔约 <code>927 ms</code> / <code>1.11 步/秒</code>、服务端 TTFT 约 <code>320–420 ms</code>），<code>MambaRadixCache</code> 命中率攀升至 <strong>96.0%</strong>，并在视频后段完整呈现 <strong>Epoch 1 → 2 保留 3 帧过渡窗口的无缝滚动切换</strong>。
+            <strong>EmbodiedDive 准双工实时流式视觉 Agent 演示（512×384 纯视觉 · 2048 连续决策）</strong>：浏览器以 <code>512×384 (192 tok) @ 2 Hz</code> 通过 WebSocket（<code>32B EDVF</code> 二进制帧流）实时推流棋盘画面，右侧同步展示 4× RTX 4090 遥测与分步耗时明细——稳态下<strong>不到 1 秒即输出一次 <code>move_board</code> 动作</strong>（P50 端到端约 <code>887 ms</code>、调用间隔约 <code>927 ms</code> / <code>1.11 步/秒</code>、服务端 TTFT 约 <code>320–420 ms</code>），<code>MambaRadixCache</code> 命中率攀升至 <strong>96.0%</strong>，并在视频后段完整呈现 <strong>Epoch 1 → 2 保留 3 帧过渡窗口的无缝滚动切换</strong>。
           </div>
         </div>
       </section>
